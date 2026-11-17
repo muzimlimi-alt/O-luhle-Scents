@@ -149,6 +149,20 @@ export function Collections() {
               {canDelete && <button className="icon-btn" title="Archive" onClick={() => handleArchive(row)}><Archive size={16} /></button>}
             </>
           )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                <span style={{ fontWeight: 600 }}>{row.name}</span>
+                <StatusBadge tone={row.isActive ? 'success' : 'neutral'} label={row.isActive ? 'Active' : 'Archived'} />
+              </div>
+              <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
+                <code style={{ fontSize: '.72rem' }}>{row.slug}</code>
+                <span>{row._count?.products ?? 0} products</span>
+                {row.displayOrder != null && <span>#{row.displayOrder}</span>}
+              </div>
+              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+            </div>
+          )}
         />
       </div>
 

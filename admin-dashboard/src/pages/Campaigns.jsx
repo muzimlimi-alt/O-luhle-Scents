@@ -246,7 +246,22 @@ export function Campaigns() {
         action={canWrite ? { label: 'New Campaign', icon: <Plus size={16} />, onClick: openCreate } : undefined}
       />
 
-      <DataTable columns={columns} data={campaigns} loading={loading} emptyMessage="No campaigns yet" />
+      <DataTable
+        columns={columns}
+        data={campaigns}
+        loading={loading}
+        emptyMessage="No campaigns yet"
+        mobileCardRenderer={(row) => (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+              <span style={{ fontWeight: 600 }}>{row.name}</span>
+              <StatusBadge status={row.status} variant={STATUS_MAP[row.status] || 'default'} />
+            </div>
+            {row.heading && <div style={{ fontSize: '.82rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-1)' }}>{row.heading}</div>}
+            <div style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>Priority {row.priority}</div>
+          </div>
+        )}
+      />
 
       <Drawer open={showModal} onClose={() => setShowModal(false)} title={editing ? 'Edit Campaign' : 'New Campaign'}>
         <form onSubmit={handleSubmit}>

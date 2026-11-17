@@ -88,6 +88,24 @@ export function Journals() {
               <Eye size={14} />
             </button>
           )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', fontWeight: 600, color: 'var(--y-base)' }}>{row.journalNumber}</div>
+                  <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{row.description}</div>
+                </div>
+                <StatusBadge tone={SOURCE_TONE[row.sourceType] || 'neutral'} label={row.sourceType.replace(/_/g, ' ')} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', gap: 'var(--sp-3)' }}>
+                  <span>{new Date(row.date).toLocaleDateString()}</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{fmt(row.lines?.reduce((s, l) => s + Number(l.debit), 0))}</span>
+                </div>
+                {actions && <div>{actions(row)}</div>}
+              </div>
+            </div>
+          )}
         />
       </div>
 

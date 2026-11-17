@@ -68,6 +68,19 @@ export function AuditLogs() {
           data={logs}
           loading={loading}
           actions={null}
+          mobileCardRenderer={(row) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.adminUser?.name || 'System'}</div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.adminUser?.email}</div>
+                </div>
+                <StatusBadge tone="neutral" label={row.entity} />
+              </div>
+              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-2)' }}>{row.action}</div>
+              <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(row.createdAt).toLocaleString()}</div>
+            </div>
+          )}
         />
       </div>
     </div>

@@ -478,6 +478,19 @@ export function Newsletters() {
                   </button>
                 </>
               )}
+              mobileCardRenderer={(row, _cols, actions) => (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                    <span style={{ fontWeight: 500 }}>{row.email}</span>
+                    <StatusBadge tone={SUB_STATUS_TONE[row.status] || 'neutral'} label={row.status.toUpperCase()} />
+                  </div>
+                  <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--sp-2)' }}>
+                    <span>{row.source.toUpperCase()}{row.addedBy ? ` (${row.addedBy})` : ''}</span>
+                    <span>{new Date(row.createdAt).toLocaleDateString()}</span>
+                  </div>
+                  {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)', justifyContent: 'flex-end' }}>{actions(row)}</div>}
+                </div>
+              )}
             />
           </div>
         </div>

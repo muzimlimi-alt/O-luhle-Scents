@@ -318,6 +318,23 @@ export function CatalogueImports() {
           columns={importsColumns}
           data={imports}
           loading={loading}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <code style={{ fontSize: '.72rem' }}>{row.originalFilename}</code>
+                  <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', marginTop: 2 }}>{row.source?.name || '—'}</div>
+                </div>
+                <StatusBadge tone={IMPORT_STATUS_TONE[row.status] || 'neutral'} label={row.status} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                  {row._count?.extractedProducts ?? 0} extracted · {new Date(row.createdAt).toLocaleString()}
+                </div>
+                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+              </div>
+            </div>
+          )}
           actions={(row) => (
             <div style={{ display: 'flex', gap: 6 }}>
               {canProcess && (

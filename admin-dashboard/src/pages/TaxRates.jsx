@@ -136,6 +136,22 @@ export function TaxRates() {
                 <button className="icon-btn danger" title="Disable" onClick={() => handleDelete(r)}><Trash2 size={14} /></button>
               </div>
             )}
+            mobileCardRenderer={(r, _cols, actions) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 600 }}>{r.name}</span>
+                    {r.isDefault && <StatusBadge tone="info" label="Default" />}
+                  </div>
+                  <StatusBadge tone={r.active ? 'success' : 'neutral'} label={r.active ? 'Active' : 'Disabled'} />
+                </div>
+                <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{(Number(r.rate) * 100).toFixed(2)}%</span>
+                  <span>{r.region || 'All regions'}</span>
+                </div>
+                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(r)}</div>}
+              </div>
+            )}
           />
         </div>
       )}

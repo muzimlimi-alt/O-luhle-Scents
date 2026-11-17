@@ -138,6 +138,19 @@ export function ShippingMethods() {
                 <button className="icon-btn danger" title="Disable" onClick={() => handleDelete(m)}><Trash2 size={14} /></button>
               </div>
             )}
+            mobileCardRenderer={(m, _cols, actions) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                  <span style={{ fontWeight: 600 }}>{m.name}</span>
+                  <StatusBadge tone={m.active ? 'success' : 'neutral'} label={m.active ? 'Active' : 'Disabled'} />
+                </div>
+                <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-1)', marginBottom: 'var(--sp-2)' }}>
+                  <code style={{ fontSize: '.72rem' }}>{m.key}</code>
+                  {m.estimatedDays && <span>Est. {m.estimatedDays} days</span>}
+                </div>
+                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(m)}</div>}
+              </div>
+            )}
           />
         </div>
       )}

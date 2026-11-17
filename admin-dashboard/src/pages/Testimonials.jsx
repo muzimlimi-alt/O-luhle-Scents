@@ -233,6 +233,19 @@ export default function Testimonials() {
           actions={renderActions}
           loading={loading}
           emptyState={<EmptyState icon={<Quote size={32} />} title="No testimonials yet" description="Approved and pending submissions will appear here." />}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{row.name}</div>
+                  {row.designation && <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.designation}</div>}
+                </div>
+                <StatusBadge tone={STATUS_TONE[row.status]} label={row.status[0].toUpperCase() + row.status.slice(1)} />
+              </div>
+              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{row.quote}</div>
+              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+            </div>
+          )}
         />
       </div>
 

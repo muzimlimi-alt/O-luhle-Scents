@@ -168,13 +168,31 @@ export function Coupons() {
           data={coupons} 
           loading={loading}
           actions={(row) => (
-            <button 
-              className="icon-btn danger" 
+            <button
+              className="icon-btn danger"
               onClick={() => handleDeleteCoupon(row.id, row.code)}
               title="Delete Coupon"
             >
               <Trash2 size={16} />
             </button>
+          )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--color-primary)' }}>
+                  <Ticket size={14} /> {row.code}
+                </div>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {(row.discountType === 'PERCENT' || row.discountType === 'PERCENTAGE') ? `${row.value}%` : `R${row.value}`}
+                </span>
+              </div>
+              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
+                <span>{(row.discountType === 'PERCENT' || row.discountType === 'PERCENTAGE') ? 'Percentage' : 'Fixed'}</span>
+                <span>Used: {row.usedCount || 0} / {row.usageLimit || '∞'}</span>
+                <span>{row.expiryDate ? new Date(row.expiryDate).toLocaleDateString() : 'No expiry'}</span>
+              </div>
+              {actions && <div>{actions(row)}</div>}
+            </div>
           )}
         />
       </div>

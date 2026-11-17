@@ -158,6 +158,31 @@ function VatRegisterTab({ fetcher, path, kind }) {
             columns={kind === 'output' ? outputColumns : inputColumns}
             data={data.rows}
             emptyState={<EmptyState title="No transactions" description="Nothing posted to this VAT account in the selected range." />}
+            mobileCardRenderer={(row) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                  <div>
+                    {kind === 'output' ? (
+                      <>
+                        <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.customerName || '—'}</div>
+                        <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.orderNumber}</div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.supplierName || '—'}</div>
+                        <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.purchaseRef}</div>
+                      </>
+                    )}
+                  </div>
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{fmt(row.vatAmount)}</span>
+                </div>
+                <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', gap: 'var(--sp-3)' }}>
+                  <span>{fmtDate(row.date)}</span>
+                  <span style={{ fontFamily: 'var(--f-mono)' }}>{row.journalNumber}</span>
+                  {kind === 'output' && <StatusBadge tone={row.type === 'refund' ? 'warning' : 'success'} label={row.type === 'refund' ? 'Refund' : 'Sale'} />}
+                </div>
+              </div>
+            )}
           />
         </>
       )}

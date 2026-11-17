@@ -240,6 +240,21 @@ export function Reconciliation() {
                   </button>
                 </>
               )}
+              mobileCardRenderer={(row, _cols, actions) => (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                    <div style={{ flex: 1, paddingRight: 'var(--sp-3)' }}>
+                      <div style={{ fontWeight: 500, fontSize: '.87rem' }}>{row.description}</div>
+                      {row.reference && <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.reference}</div>}
+                    </div>
+                    <span style={{ fontWeight: 700, color: row.amount >= 0 ? 'var(--success-text)' : 'var(--error-text)', whiteSpace: 'nowrap' }}>{fmt(row.amount)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{new Date(row.date).toLocaleDateString()}</span>
+                    {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+                  </div>
+                </div>
+              )}
             />
           </div>
 
@@ -249,6 +264,21 @@ export function Reconciliation() {
               columns={lineColumns}
               data={data.unmatchedJournalLines}
               emptyState={<EmptyState title="All caught up" description="Every posted line has a matching statement entry." />}
+              mobileCardRenderer={(row) => (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                    <div>
+                      <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', color: 'var(--y-base)' }}>{row.journal?.journalNumber}</div>
+                      <div style={{ fontSize: '.84rem' }}>{row.journal?.description}</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      {Number(row.debit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--success-text)' }}>Dr {fmt(row.debit)}</div>}
+                      {Number(row.credit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--error-text)' }}>Cr {fmt(row.credit)}</div>}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(row.journal?.date).toLocaleDateString()}</div>
+                </div>
+              )}
             />
           </div>
         </div>

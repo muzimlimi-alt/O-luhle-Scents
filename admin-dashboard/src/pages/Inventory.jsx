@@ -440,6 +440,24 @@ export function Inventory() {
               ]}
               data={logs}
               emptyState={<EmptyState icon={<History size={40} />} title="No movements recorded yet" description="Stock changes will be logged here." />}
+              mobileCardRenderer={(row) => (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.variant?.product?.name}</div>
+                      <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.variant?.size}</div>
+                    </div>
+                    <span style={{ fontWeight: 700, color: row.quantityChanged > 0 ? 'var(--success-text)' : 'var(--error-text)' }}>
+                      {row.quantityChanged > 0 ? '+' : ''}{row.quantityChanged} units
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-1)' }}>
+                    <span>{row.reason || row.changeType}</span>
+                    <span style={{ fontFamily: 'monospace', color: 'var(--y-base)' }}>{row.referenceId ? `#${row.referenceId.split('-')[0].toUpperCase()}` : 'SYSTEM'}</span>
+                  </div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.createdAt ? new Date(row.createdAt).toLocaleString() : ''}</div>
+                </div>
+              )}
             />
           </div>
         )}

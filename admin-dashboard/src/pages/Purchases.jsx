@@ -255,6 +255,26 @@ export function Purchases() {
               )}
             </>
           )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', color: 'var(--y-base)', fontWeight: 600 }}>#{row.id?.split('-')[0].toUpperCase()}</div>
+                  <div style={{ fontSize: '.84rem', fontWeight: 500 }}>{row.supplier?.name || '—'}</div>
+                </div>
+                <StatusBadge tone={STATUS_TONE[row.status] || 'neutral'} label={row.status} />
+              </div>
+              <div style={{ display: 'flex', gap: 'var(--sp-4)', fontSize: '.82rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-2)', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(row.totalCost || 0).toLocaleString()}</span>
+                <span>{row.items?.length || 0} items</span>
+                <StatusBadge tone={PAYMENT_STATUS_TONE[row.paymentStatus] || 'neutral'} label={(row.paymentStatus || 'unpaid').replace('_', ' ')} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{new Date(row.createdAt).toLocaleDateString()}</span>
+                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+              </div>
+            </div>
+          )}
         />
       </div>
 

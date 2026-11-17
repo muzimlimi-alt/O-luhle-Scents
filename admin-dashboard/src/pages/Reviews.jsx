@@ -173,7 +173,26 @@ export function Reviews() {
           description="Customer reviews will appear here once submitted."
         />
       ) : (
-        <DataTable columns={columns} data={items} />
+        <DataTable
+          columns={columns}
+          data={items}
+          mobileCardRenderer={(row) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.product?.name || '—'}</div>
+                  <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.customer?.name || row.customer?.email || '—'}</div>
+                </div>
+                <StatusBadge tone={STATUS_TONE[row.status]} label={row.status} />
+              </div>
+              <div style={{ color: '#b89b6a', fontSize: '.9rem', letterSpacing: 2, marginBottom: 'var(--sp-2)' }}>
+                {[1,2,3,4,5].map(i => <span key={i} style={{ opacity: i <= row.rating ? 1 : 0.25 }}>★</span>)}
+              </div>
+              {row.title && <div style={{ fontSize: '.82rem', fontWeight: 500, marginBottom: 2 }}>{row.title}</div>}
+              {row.body && <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{row.body}</div>}
+            </div>
+          )}
+        />
       )}
 
       <Modal

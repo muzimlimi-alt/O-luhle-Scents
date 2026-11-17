@@ -100,6 +100,16 @@ export function Wishlists() {
           page={page}
           totalPages={Math.ceil(total / limit)}
           onPageChange={setPage}
+          mobileCardRenderer={(row) => (
+            <div>
+              <div style={{ fontWeight: 600, marginBottom: 'var(--sp-1)' }}>{row.customer?.name || row.customer?.email || 'Unknown'}</div>
+              <div style={{ fontSize: '.82rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)' }}>
+                <span>{row.name}</span>
+                <span>{row._count?.items ?? row.items?.length ?? 0} items</span>
+                <span style={{ color: 'var(--text-muted)' }}>{new Date(row.updatedAt).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+              </div>
+            </div>
+          )}
         />
       )}
 

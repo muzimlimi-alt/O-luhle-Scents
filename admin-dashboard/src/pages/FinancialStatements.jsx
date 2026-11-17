@@ -86,11 +86,11 @@ function IncomeStatementTab() {
           <div className="stmt-grid">
             <div>
               <h3>Revenue</h3>
-              <DataTable columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'amount', label: 'Amount', render: fmt }]} data={data.revenue} />
+              <DataTable columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'amount', label: 'Amount', render: fmt }]} data={data.revenue} mobileCardRenderer={(r) => <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.87rem' }}><span>{r.code ? <><code style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{r.code}</code> </> : ''}{r.name}</span><span style={{ fontWeight: 700 }}>{fmt(r.amount)}</span></div>} />
             </div>
             <div>
               <h3>Expenses</h3>
-              <DataTable columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'amount', label: 'Amount', render: fmt }]} data={data.expenses} />
+              <DataTable columns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'amount', label: 'Amount', render: fmt }]} data={data.expenses} mobileCardRenderer={(r) => <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.87rem' }}><span>{r.code ? <><code style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{r.code}</code> </> : ''}{r.name}</span><span style={{ fontWeight: 700 }}>{fmt(r.amount)}</span></div>} />
             </div>
           </div>
         </>
@@ -136,15 +136,15 @@ function BalanceSheetTab() {
         <div className="stmt-grid stmt-grid--three">
           <div>
             <h3>Assets <span className="stmt-total">{fmt(data.totalAssets)}</span></h3>
-            <DataTable columns={sectionCols} data={data.assets} />
+            <DataTable columns={sectionCols} data={data.assets} mobileCardRenderer={(r) => <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.87rem' }}><span>{r.name}</span><span style={{ fontWeight: 700 }}>{fmt(r.balance)}</span></div>} />
           </div>
           <div>
             <h3>Liabilities <span className="stmt-total">{fmt(data.totalLiabilities)}</span></h3>
-            <DataTable columns={sectionCols} data={data.liabilities} />
+            <DataTable columns={sectionCols} data={data.liabilities} mobileCardRenderer={(r) => <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.87rem' }}><span>{r.name}</span><span style={{ fontWeight: 700 }}>{fmt(r.balance)}</span></div>} />
           </div>
           <div>
             <h3>Equity <span className="stmt-total">{fmt(data.totalEquity)}</span></h3>
-            <DataTable columns={sectionCols} data={data.equity} />
+            <DataTable columns={sectionCols} data={data.equity} mobileCardRenderer={(r) => <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.87rem' }}><span>{r.name}</span><span style={{ fontWeight: 700 }}>{fmt(r.balance)}</span></div>} />
           </div>
         </div>
       )}

@@ -200,6 +200,23 @@ export function Banking() {
               </button>
             </>
           )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 600 }}>{row.name}</span>
+                  {row.isDefault && <StatusBadge tone="info" label="Default" />}
+                </div>
+                <StatusBadge tone={row.isActive ? 'success' : 'neutral'} label={row.isActive ? 'Active' : 'Inactive'} />
+              </div>
+              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-1)', marginBottom: 'var(--sp-2)' }}>
+                {row.bankName && <span>{row.bankName}</span>}
+                {row.accountNumber && <span>Acc: {row.accountNumber}</span>}
+                {row.chartAccountCode && <span style={{ color: 'var(--text-muted)', fontSize: '.72rem' }}>GL {row.chartAccountCode}</span>}
+              </div>
+              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+            </div>
+          )}
         />
       </div>
 

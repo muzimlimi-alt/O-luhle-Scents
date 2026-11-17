@@ -82,6 +82,23 @@ function AgingTab({ fetcher, path, partyLabel, totalLabel, idKey, partyKey, tota
             columns={columns}
             data={data.rows}
             emptyState={<EmptyState title="Nothing outstanding" description={`No unpaid ${totalLabel.toLowerCase()} as of this date.`} />}
+            mobileCardRenderer={(row) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                  <div>
+                    <div style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.8rem' }}>{row[idKey]?.split('-')[0].toUpperCase()}</div>
+                    <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{row[partyKey]}</div>
+                  </div>
+                  <StatusBadge tone={BUCKET_TONE[row.bucket] || 'neutral'} label={row.bucket} />
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-4)', fontSize: '.82rem', color: 'var(--text-secondary)' }}>
+                  <span>Total: {fmt(row[totalKey])}</span>
+                  <span>Paid: {fmt(row.amountPaid)}</span>
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Owing: {fmt(row.amountOutstanding)}</span>
+                </div>
+                <div style={{ fontSize: '.75rem', color: 'var(--text-muted)', marginTop: 'var(--sp-1)' }}>{row.daysOutstanding} days outstanding</div>
+              </div>
+            )}
           />
         </>
       )}

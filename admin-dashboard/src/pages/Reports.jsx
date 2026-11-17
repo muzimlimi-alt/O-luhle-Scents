@@ -140,6 +140,19 @@ export function Reports() {
                   { key: 'trueCostMarginPercent', label: 'True Margin', render: (val) => val != null ? `${val.toFixed(1)}%` : '—' },
                 ]}
                 data={finance.topProducts}
+                mobileCardRenderer={(row) => (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                      <span style={{ fontWeight: 600 }}>{row.productName}</span>
+                      <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{row.revenue.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                    </div>
+                    <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+                      <span>{row.unitsSold} units</span>
+                      {row.marginPercent != null && <span>Margin: {row.marginPercent.toFixed(1)}%</span>}
+                      {row.grossProfit != null && <span>GP: R{row.grossProfit.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>}
+                    </div>
+                  </div>
+                )}
               />
             )}
           </>
@@ -193,6 +206,20 @@ export function Reports() {
                 { key: 'revenueShare', label: 'Share', render: (v) => `${v.toFixed(1)}%` },
               ]}
               data={categoryRevenue.categories}
+              mobileCardRenderer={(row) => (
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                    <span style={{ fontWeight: 600 }}>{row.name}</span>
+                    <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{row.revenue.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                  </div>
+                  <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+                    <span>{row.productCount} products</span>
+                    <span>{row.unitsSold} units</span>
+                    {row.marginPercent != null && <span>Margin: {row.marginPercent.toFixed(1)}%</span>}
+                    <span>{row.revenueShare.toFixed(1)}% share</span>
+                  </div>
+                </div>
+              )}
             />
             <p className="finance-coverage-note finance-coverage-note--info" style={{ marginTop: '12px' }}>
               Revenue is attributed by each product's current category. Products reclassified after the sale show up under the new category.

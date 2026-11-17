@@ -258,6 +258,24 @@ export function AdminUsers() {
                <button className="icon-btn danger" title="Delete" onClick={() => { setSelectedUser(row); setIsDeleteOpen(true); }}><Trash2 size={14} /></button>
             </div>
           )}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '.9rem' }}>{row.name}</div>
+                  <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.email}</div>
+                </div>
+                <StatusBadge tone={row.role === 'admin' ? 'info' : 'neutral'} label={row.role.replace('_', ' ').toUpperCase()} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center', fontSize: '.8rem', color: 'var(--text-secondary)' }}>
+                  <StatusBadge tone={row.isActive ? 'success' : 'error'} label={row.isActive ? 'Authorized' : 'Denied'} />
+                  <span>{row.lastLogin ? DateTime.fromISO(row.lastLogin).toRelative() : 'Never'}</span>
+                </div>
+                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+              </div>
+            </div>
+          )}
         />
       </div>
 

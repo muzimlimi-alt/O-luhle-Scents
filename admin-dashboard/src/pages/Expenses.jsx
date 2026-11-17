@@ -92,6 +92,21 @@ export function Expenses() {
           data={expenses}
           loading={loading}
           emptyState={<EmptyState icon={<Receipt size={40} />} title="No expenses recorded yet" description="Record courier, marketing, packaging, or other business spend here." />}
+          mobileCardRenderer={(row) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.description}</div>
+                  <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.accountCode}</div>
+                </div>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(row.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              </div>
+              <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', gap: 'var(--sp-4)' }}>
+                <span>{new Date(row.date).toLocaleDateString()}</span>
+                {row.paymentMethod && <span>{row.paymentMethod}</span>}
+              </div>
+            </div>
+          )}
         />
       </div>
 
