@@ -106,6 +106,25 @@ export function Suppliers() {
             columns={columns}
             data={filteredSuppliers}
             emptyState={<EmptyState icon={<Truck size={40} />} title="No suppliers yet" description="Register your first distribution partner to get started." />}
+            mobileCardRenderer={(s) => (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                  <Truck size={16} color="var(--y-base)" />
+                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{s.name}</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-2)', fontSize: '.83rem', color: 'var(--text-secondary)' }}>
+                  <a href={`mailto:${s.contactEmail}`} style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'inherit' }}>
+                    <Mail size={12} color="var(--text-muted)" /> {s.contactEmail}
+                  </a>
+                  {s.phone && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Phone size={12} color="var(--text-muted)" /> {s.phone}
+                    </div>
+                  )}
+                  <div style={{ color: 'var(--text-muted)', fontSize: '.72rem' }}>Partner since {new Date(s.createdAt).toLocaleDateString()}</div>
+                </div>
+              </div>
+            )}
           />
         </div>
       )}

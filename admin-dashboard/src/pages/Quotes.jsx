@@ -162,6 +162,28 @@ export function Quotes() {
                 )}
               </div>
             )}
+            mobileCardRenderer={(q, _cols, actions) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                      <FileText size={13} color="var(--y-base)" />
+                      <span style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.9rem' }}>{q.quoteNumber}</span>
+                    </div>
+                    <div style={{ fontSize: '.84rem', color: 'var(--text-primary)', fontWeight: 500 }}>{q.customer?.name || 'Valued Partner'}</div>
+                    <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{q.customer?.email}</div>
+                  </div>
+                  <StatusBadge tone={STATUS_TONE[q.status] || 'neutral'} label={q.status.charAt(0).toUpperCase() + q.status.slice(1)} />
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-5)', fontSize: '.83rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)' }}>
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(q.totalAmount).toLocaleString()}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: new Date(q.expiryDate) < new Date() ? 'var(--error)' : 'inherit' }}>
+                    <Clock size={12} /> {new Date(q.expiryDate).toLocaleDateString()}
+                  </span>
+                </div>
+                {actions && <div>{actions(q)}</div>}
+              </div>
+            )}
           />
         </div>
       )}
