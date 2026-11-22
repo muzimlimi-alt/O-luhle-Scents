@@ -300,6 +300,7 @@ router.get('/imports/:id/extracted', requirePerm('catalogue', 'read'), async (re
     const rows = await prisma.extractedProduct.findMany({
       where: { importId: req.params.id },
       orderBy: [{ status: 'asc' }, { name: 'asc' }],
+      take: 500,
     })
     res.json(rows)
   } catch (err) {
@@ -339,6 +340,7 @@ router.patch('/extracted/:id', requirePerm('catalogue', 'review'), async (req, r
         attributesJson: attributesJson !== undefined ? attributesJson : undefined,
       },
     })
+    await audit(req, { action: 'EXTRACTED_PRODUCT_EDIT', entity: 'ExtractedProduct', entityId: row.id, details: { name: row.name } })
     res.json(row)
   } catch (err) {
     next(err)
@@ -403,6 +405,7 @@ router.post(
         where: { id: ep.id },
         data: { imagesJson: next },
       })
+      await audit(req, { action: 'EXTRACTED_IMAGE_UPLOAD', entity: 'ExtractedProduct', entityId: ep.id, details: { filename: req.file.filename } })
       res.status(201).json(updated)
     } catch (err) { next(err) }
   }
@@ -425,6 +428,7 @@ router.delete(
         where: { id: ep.id },
         data: { imagesJson: next.length > 0 ? next : null },
       })
+      await audit(req, { action: 'EXTRACTED_IMAGE_REMOVE', entity: 'ExtractedProduct', entityId: ep.id, details: { filename: req.params.filename } })
       res.json(updated)
     } catch (err) { next(err) }
   }
