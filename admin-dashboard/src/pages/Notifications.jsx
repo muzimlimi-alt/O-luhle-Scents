@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { adminOpsApi } from '../services/api';
 import { usePreferences } from '../context/PreferencesContext';
+import { useMessaging } from '../context/MessagingContext';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
@@ -36,6 +37,7 @@ const SEVERITY = {
 
 export default function Notifications() {
   const { prefs } = usePreferences();
+  const { showMessage } = useMessaging();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -46,6 +48,7 @@ export default function Notifications() {
       const data = await adminOpsApi.notifications.list();
       setNotifications(data || []);
     } catch (err) {
+      showMessage('error', 'Load Failed', 'Could not load notifications.');
       console.error('Failed to fetch notifications:', err);
     } finally {
       setLoading(false);
@@ -54,6 +57,7 @@ export default function Notifications() {
 
   useEffect(() => {
     fetchNotifications();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const markAsRead = async (id) => {
@@ -61,6 +65,7 @@ export default function Notifications() {
       await adminOpsApi.notifications.markRead(id);
       fetchNotifications();
     } catch (err) {
+      showMessage('error', 'Failed', 'Could not mark notification as read.');
       console.error('Mark read failed:', err);
     }
   };
@@ -70,6 +75,7 @@ export default function Notifications() {
       await adminOpsApi.notifications.delete(id);
       fetchNotifications();
     } catch (err) {
+      showMessage('error', 'Delete Failed', 'Could not delete this notification.');
       console.error('Delete failed:', err);
     }
   };
@@ -84,7 +90,7 @@ export default function Notifications() {
 
   const filtered = visibleNotifications.filter(n => {
     const matchesSearch = humanizeType(n.type).toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          n.message.toLowerCase().includes(searchTerm.toLowerCase());
+                          (n.message || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = typeFilter === '' || n.type === typeFilter;
     return matchesSearch && matchesType;
   });
