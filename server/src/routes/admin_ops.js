@@ -24,7 +24,8 @@ const router = Router()
 router.get('/coupons', requireAdmin, async (req, res, next) => {
   try {
     const coupons = await prisma.coupon.findMany({
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 500
     })
     res.json(coupons)
   } catch (err) {
@@ -115,7 +116,8 @@ router.delete('/coupons/:id', requireAdmin, async (req, res, next) => {
 router.get('/suppliers', requireAdmin, async (req, res, next) => {
   try {
     const suppliers = await prisma.supplier.findMany({
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
+      take: 500
     })
     res.json(suppliers)
   } catch (err) {
@@ -451,7 +453,8 @@ router.get('/returns', requireAdmin, async (req, res, next) => {
         orderItem: { include: { order: true, variant: { include: { product: true } } } },
         adminUser: { select: { name: true } }
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 500
     })
     res.json(returns)
   } catch (err) { next(err) }
