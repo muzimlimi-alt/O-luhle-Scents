@@ -133,6 +133,9 @@ router.post('/suppliers', requireAdmin, async (req, res, next) => {
     const supplier = await prisma.supplier.create({
       data: { name: name.trim(), contactEmail: contactEmail || null, phone: phone || null }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_SUPPLIER', entity: 'Supplier', entityId: supplier.id, details: { name: supplier.name } }
+    })
     res.status(201).json(supplier)
   } catch (err) {
     next(err)
