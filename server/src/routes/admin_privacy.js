@@ -41,6 +41,7 @@ router.get('/requests', requireAdmin, async (req, res, next) => {
       },
       include: { customer: { select: { id: true, name: true, email: true } }, resolvedByAdmin: { select: { name: true } } },
       orderBy: { requestedAt: 'desc' },
+      take: 200,
     })
     res.json(requests)
   } catch (err) { next(err) }

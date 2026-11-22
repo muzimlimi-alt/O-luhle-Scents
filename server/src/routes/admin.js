@@ -17,7 +17,8 @@ router.get('/metrics/dashboard', requireAdmin, async (req, res, next) => {
     // Prisma can't compare two columns of the same row (quantity <= lowStockThreshold)
     // in a where clause, so this is filtered in JS rather than the DB.
     const inventory = await prisma.inventory.findMany({
-      select: { quantity: true, reserved: true, lowStockThreshold: true, variant: { select: { costPrice: true } } }
+      select: { quantity: true, reserved: true, lowStockThreshold: true, variant: { select: { costPrice: true } } },
+      take: 500,
     })
     const lowStock = inventory.filter(i => i.quantity <= i.lowStockThreshold).length
     const outOfStock = inventory.filter(i => i.quantity - i.reserved <= 0).length
@@ -42,7 +43,8 @@ router.get('/metrics/predictions', requireAdmin, async (req, res, next) => {
     // 1. Fetch sales velocity for all variants
     const sales = await prisma.orderItem.findMany({
       where: { order: { createdAt: { gte: thirtyDaysAgo }, status: { in: ['paid', 'shipped'] } } },
-      select: { variantId: true, quantity: true }
+      select: { variantId: true, quantity: true },
+      take: 2000,
     })
 
     const velocityMap = {}
@@ -52,7 +54,8 @@ router.get('/metrics/predictions', requireAdmin, async (req, res, next) => {
 
     // 2. Fetch current inventory
     const inventory = await prisma.inventory.findMany({
-      include: { variant: { include: { product: true } } }
+      include: { variant: { include: { product: true } } },
+      take: 500,
     })
 
     const predictions = inventory.map(inv => {

@@ -106,6 +106,7 @@ router.get('/', requirePerm('campaigns', 'read'), async (_req, res, next) => {
   try {
     const campaigns = await prisma.homepageCampaign.findMany({
       orderBy: [{ priority: 'desc' }, { startsAt: 'desc' }],
+      take: 200,
     })
     res.json(campaigns.map(enrichCampaign))
   } catch (err) { next(err) }
