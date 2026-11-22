@@ -288,7 +288,8 @@ function FiscalPeriodsTab() {
     }
   };
 
-  const handleDecide = async (requestId, approve) => {
+  const handleDecide = async (requestId, approve, periodLabel) => {
+    if (approve && !window.confirm(`Approve reopening ${periodLabel || 'this period'}? This allows new postings to be made inside it.`)) return;
     setBusyId(requestId);
     try {
       if (approve) await approvalsApi.approve(requestId);
@@ -320,8 +321,8 @@ function FiscalPeriodsTab() {
                 <span className="periods-approval-hint">Waiting on a different administrator</span>
               ) : (
                 <div className="periods-approval-actions">
-                  <button className="btn-sm" disabled={busyId === r.id} onClick={() => handleDecide(r.id, true)}>Approve</button>
-                  <button className="btn-sm" disabled={busyId === r.id} onClick={() => handleDecide(r.id, false)}>Reject</button>
+                  <button className="btn-sm" disabled={busyId === r.id} onClick={() => handleDecide(r.id, true, r.payload?.periodLabel)}>Approve</button>
+                  <button className="btn-sm" disabled={busyId === r.id} onClick={() => handleDecide(r.id, false, r.payload?.periodLabel)}>Reject</button>
                 </div>
               )}
             </div>
