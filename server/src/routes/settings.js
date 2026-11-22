@@ -106,10 +106,16 @@ router.post('/', requireRole('admin'), async (req, res, next) => {
     if (!Array.isArray(settings)) {
       return res.status(400).json({ error: 'Settings must be an array' })
     }
+    for (const s of settings) {
+      if (!s.key || typeof s.key !== 'string' || !s.key.trim()) {
+        return res.status(400).json({ error: 'Each setting must have a non-empty string key' })
+      }
+    }
 
     await prisma.$transaction(async (tx) => {
       for (const s of settings) {
-        const value = SANITIZED_KEYS.has(s.key) ? sanitizeHtml(s.value, SANITIZE_OPTS) : s.value
+        const rawValue = s.value == null ? '' : String(s.value)
+        const value = SANITIZED_KEYS.has(s.key) ? sanitizeHtml(rawValue, SANITIZE_OPTS) : rawValue
 
         await tx.globalSetting.upsert({
           where: { key: s.key },
@@ -119,7 +125,7 @@ router.post('/', requireRole('admin'), async (req, res, next) => {
 
         // Audit Log for every change — mask sensitive values so credentials
         // never appear in the audit trail.
-        const auditValue = SENSITIVE_KEY_PATTERN.test(s.key) ? '[REDACTED]' : s.value
+        const auditValue = SENSITIVE_KEY_PATTERN.test(s.key) ? '[REDACTED]' : rawValue
         await tx.auditLog.create({
           data: {
             adminUserId: req.adminId || null,
