@@ -112,6 +112,7 @@ export function Orders() {
 
   const handleOpenFulfill = (order) => {
     setSelectedOrder(order);
+    setFulfillData({ trackingNumber: '', courierKey: 'THE_COURIER_GUY', estimatedDelivery: '' });
     setShowFulfillModal(true);
   };
 
@@ -200,6 +201,13 @@ export function Orders() {
   };
 
   const handleStatusChange = async (order, status) => {
+    if (status === 'cancelled') {
+      const ref = order.orderNumber || order.id.slice(0, 8).toUpperCase();
+      const confirmed = window.confirm(
+        `Cancel order #${ref}?\n\nThis voids the order. Any payment already received will need to be refunded manually.`
+      );
+      if (!confirmed) return;
+    }
     setStatusUpdating(order.id);
     try {
       await ordersApi.updateStatus(order.id, status);
