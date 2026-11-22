@@ -124,6 +124,10 @@ router.put('/admin/:id', requireAdmin, upload.single('photo'), validateUploadedP
     if (!existing) return res.status(404).json({ error: 'Testimonial not found' })
 
     const { name, designation, quote, displayOrder, status, clearImage } = req.body
+    const VALID_STATUSES = ['pending', 'approved', 'rejected']
+    if (status !== undefined && !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` })
+    }
     const data = {}
     if (name !== undefined) data.name = name.trim()
     if (designation !== undefined) data.designation = designation.trim() || null
