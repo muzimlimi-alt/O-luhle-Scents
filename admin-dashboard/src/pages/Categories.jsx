@@ -30,6 +30,7 @@ export function Categories() {
       setCategories(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch categories:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load categories. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -115,9 +116,10 @@ export function Categories() {
   };
 
   const handleArchive = async (category) => {
-    if (!window.confirm(`Remove "${category.name}"? This only works if it has no products or subcategories.`)) return;
+    if (!window.confirm(`Archive "${category.name}"? It will be hidden from the storefront. Categories with products or subcategories cannot be archived.`)) return;
     try {
       await categoriesApi.delete(category.id);
+      showMessage('success', 'Category Archived', `"${category.name}" is now hidden from the storefront.`);
       fetchCategories();
     } catch (err) {
       showMessage('error', 'Archive Failed', err.message);

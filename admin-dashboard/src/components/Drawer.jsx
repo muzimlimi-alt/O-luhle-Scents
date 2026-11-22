@@ -136,8 +136,8 @@ export function Drawer({ isOpen, onClose, title, eyebrow, children, footer, raw 
           }
           .drawer-panel {
             height: 100%; width: min(var(--drawer-w, 480px), 100vw); max-width: 100vw;
-            background: var(--bg-section); border-left: 1px solid var(--border-default);
-            box-shadow: var(--sh-xl, -8px 0 30px rgba(0,0,0,.3));
+            background: var(--bg-elevated); border-left: 2px solid var(--border-strong);
+            box-shadow: -8px 0 40px rgba(0,0,0,.8), -1px 0 0 rgba(255,255,255,.06);
             display: flex; flex-direction: column;
           }
           .drawer-panel--narrow { width: min(420px, 100vw); }
