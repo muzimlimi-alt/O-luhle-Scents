@@ -88,6 +88,9 @@ router.post('/accounts/:id/transactions', requireAdmin, async (req, res, next) =
     if (!date || !description || !Number.isFinite(amt) || amt === 0) {
       return res.status(400).json({ error: 'date, description, and a non-zero amount are required' })
     }
+    if (Number.isNaN(new Date(date).getTime())) {
+      return res.status(400).json({ error: 'date is not a valid date' })
+    }
     const transaction = await createBankTransaction(req.params.id, { date, description, amount: amt, reference })
     res.status(201).json(transaction)
   } catch (err) {
@@ -134,6 +137,12 @@ router.post('/accounts/:id/transactions/import', requireAdmin, statementUpload.s
 router.get('/accounts/:id/reconciliation', requireAdmin, async (req, res, next) => {
   try {
     const { from, to } = req.query
+    if (from && Number.isNaN(new Date(from).getTime())) {
+      return res.status(400).json({ error: 'from is not a valid date' })
+    }
+    if (to && Number.isNaN(new Date(to).getTime())) {
+      return res.status(400).json({ error: 'to is not a valid date' })
+    }
     const result = await getReconciliation(req.params.id, { from, to })
     res.json(result)
   } catch (err) {

@@ -319,6 +319,12 @@ router.patch('/extracted/:id', requirePerm('catalogue', 'review'), async (req, r
       variantsJson,
       attributesJson,
     } = req.body
+    if (priceHint !== undefined && priceHint !== null) {
+      const n = Number(priceHint)
+      if (!Number.isFinite(n) || n < 0) {
+        return res.status(400).json({ error: 'priceHint must be a non-negative number' })
+      }
+    }
     const row = await prisma.extractedProduct.update({
       where: { id: req.params.id },
       data: {
