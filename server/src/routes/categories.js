@@ -64,6 +64,9 @@ router.post('/', requirePerm('categories', 'write'), async (req, res, next) => {
         displayOrder: parseInt(displayOrder) || 0
       }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_CATEGORY', entity: 'Category', entityId: category.id, details: { name: category.name, slug: category.slug } }
+    })
     res.status(201).json(category)
   } catch (err) {
     if (err.code === 'P2002') return res.status(400).json({ error: 'A category with that name already exists' })
@@ -90,6 +93,9 @@ router.patch('/:id', requirePerm('categories', 'write'), async (req, res, next) 
         displayOrder: displayOrder !== undefined ? parseInt(displayOrder) : undefined,
         isActive: isActive !== undefined ? Boolean(isActive) : undefined
       }
+    })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_CATEGORY', entity: 'Category', entityId: category.id, details: { name: category.name, isActive: category.isActive } }
     })
     res.json(category)
   } catch (err) {
@@ -140,6 +146,9 @@ router.delete('/:id', requirePerm('categories', 'delete'), async (req, res, next
       })
     }
     await prisma.category.update({ where: { id: req.params.id }, data: { isActive: false } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'ARCHIVE_CATEGORY', entity: 'Category', entityId: req.params.id, details: {} }
+    })
     res.status(204).end()
   } catch (err) { next(err) }
 })

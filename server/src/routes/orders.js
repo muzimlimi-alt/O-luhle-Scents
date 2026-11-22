@@ -460,6 +460,9 @@ router.patch('/:id/notes', requireAdmin, async (req, res, next) => {
       where: { id: req.params.id },
       data: { internalNotes: req.body.internalNotes ?? null },
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_ORDER_NOTES', entity: 'Order', entityId: order.id, details: { internalNotes: req.body.internalNotes ?? null } }
+    })
     res.json(order)
   } catch (err) {
     next(err)
