@@ -5,6 +5,8 @@ import { PageHeader } from '../components/PageHeader';
 import { useMessaging } from '../context/MessagingContext';
 import { FileText, Download, User, ShoppingBag, Archive } from 'lucide-react';
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+
 export function Invoices() {
   const { showMessage } = useMessaging();
   const [invoices, setInvoices] = useState([]);
@@ -51,7 +53,7 @@ export function Invoices() {
   const handleDownload = async (invoiceId, invNum) => {
     try {
       const token = localStorage.getItem('toca_admin_token');
-      const response = await fetch(`http://localhost:3000/api/admin/ops/invoices/${invoiceId}/pdf`, {
+      const response = await fetch(`${API_BASE_URL}/admin/ops/invoices/${invoiceId}/pdf`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!response.ok) throw new Error('Failed to generate PDF');

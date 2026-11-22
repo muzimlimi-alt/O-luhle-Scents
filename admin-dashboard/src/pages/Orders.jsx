@@ -121,6 +121,7 @@ export function Orders() {
     setSubmitting(true);
     try {
       await ordersApi.fulfill(selectedOrder.id, fulfillData);
+      showMessage('success', 'Order Shipped', `Order ${selectedOrder.orderNumber || selectedOrder.id.slice(0,8).toUpperCase()} marked as shipped.`);
       setShowFulfillModal(false);
       fetchOrders();
     } catch (err) {
@@ -191,6 +192,7 @@ export function Orders() {
           });
         }
       }
+      showMessage('success', 'Return Processed', `${toProcess.length} item(s) processed. Any refunds or exchanges have been queued.`);
       setReturnOrder(null);
       fetchOrders();
     } catch (err) {
@@ -211,6 +213,7 @@ export function Orders() {
     setStatusUpdating(order.id);
     try {
       await ordersApi.updateStatus(order.id, status);
+      showMessage('success', 'Status Updated', `Order ${order.orderNumber || order.id.slice(0,8).toUpperCase()} is now ${status}.`);
       fetchOrders();
     } catch (err) {
       showMessage('error', 'Status Update Failed', err.message);
