@@ -65,11 +65,13 @@ async function audit(action, adminId, targetId, before, after) {
     await prisma.auditLog.create({
       data: {
         action,
-        resource: 'campaign',
-        resourceId: targetId,
-        adminUserId: adminId,
-        before: before ? JSON.parse(JSON.stringify(before)) : undefined,
-        after: after ? JSON.parse(JSON.stringify(after)) : undefined,
+        entity: 'HomepageCampaign',
+        entityId: targetId || null,
+        adminUserId: adminId || null,
+        details: {
+          ...(before ? { before: JSON.parse(JSON.stringify(before)) } : {}),
+          ...(after ? { after: JSON.parse(JSON.stringify(after)) } : {}),
+        },
       },
     })
   } catch (err) {
