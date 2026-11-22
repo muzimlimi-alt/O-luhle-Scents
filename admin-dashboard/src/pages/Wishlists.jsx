@@ -44,7 +44,7 @@ export function Wishlists() {
     {
       key: 'customer',
       label: 'Customer',
-      render: (row) => (
+      render: (_val, row) => (
         <span style={{ fontWeight: 500 }}>
           {row.customer?.name || row.customer?.email || 'Unknown'}
         </span>
@@ -54,19 +54,19 @@ export function Wishlists() {
     {
       key: 'itemCount',
       label: 'Items',
-      render: (row) => row._count?.items ?? row.items?.length ?? 0,
+      render: (_val, row) => row._count?.items ?? row.items?.length ?? 0,
     },
     {
       key: 'updatedAt',
       label: 'Last Updated',
-      render: (row) => new Date(row.updatedAt).toLocaleDateString('en-ZA', {
+      render: (val) => new Date(val).toLocaleDateString('en-ZA', {
         year: 'numeric', month: 'short', day: 'numeric',
       }),
     },
     {
       key: 'actions',
       label: '',
-      render: (row) => (
+      render: (_val, row) => (
         <button
           className="btn btn-sm btn-ghost"
           onClick={() => viewCustomer(row.customerId)}
@@ -113,12 +113,12 @@ export function Wishlists() {
         />
       )}
 
-      {detail && (
-        <Modal
-          title={`${detail.customer?.name || 'Customer'}'s Wishlist`}
-          onClose={() => setDetail(null)}
-        >
-          {detail.wishlists?.length > 0 ? (
+      <Modal
+        isOpen={!!detail}
+        title={`${detail?.customer?.name || 'Customer'}'s Wishlist`}
+        onClose={() => setDetail(null)}
+      >
+          {detail?.wishlists?.length > 0 ? (
             detail.wishlists.map((wl) => (
               <div key={wl.id} style={{ marginBottom: 24 }}>
                 <h4 style={{ marginBottom: 12, color: 'var(--color-gold)' }}>{wl.name}</h4>
@@ -147,8 +147,7 @@ export function Wishlists() {
           ) : (
             <p style={{ color: 'var(--color-text-muted)' }}>No wishlists found.</p>
           )}
-        </Modal>
-      )}
+      </Modal>
     </>
   );
 }
