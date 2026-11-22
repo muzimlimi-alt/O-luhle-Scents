@@ -464,6 +464,21 @@ export function Dashboard() {
             ]}
             data={recentOrders}
             emptyState={<EmptyState title="No orders yet" description="New orders will appear here as they come in." />}
+            mobileCardRenderer={(o) => (
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                  <div>
+                    <div style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.9rem', marginBottom: '2px' }}>#{o.id?.slice(0, 8).toUpperCase()}</div>
+                    <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{o.customer?.name || o.customer?.email || 'Guest'}</div>
+                  </div>
+                  <StatusBadge tone={STATUS_TONE[o.status] || 'neutral'} label={o.status?.toUpperCase()} />
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-5)', fontSize: '.83rem', color: 'var(--text-secondary)' }}>
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(o.totalAmount).toLocaleString()}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{new Date(o.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+            )}
           />
         </div>
       </div>
@@ -483,6 +498,21 @@ export function Dashboard() {
           ]}
           data={data.abandoned}
           emptyState={<EmptyState title="No abandoned carts" description="Recoverable checkouts will appear here." />}
+          mobileCardRenderer={(order, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                <div>
+                  <div style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>{order.customer?.name || order.customer?.email || 'Guest'}</div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(order.createdAt).toLocaleString()}</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontWeight: 700, fontSize: '.9rem', color: 'var(--text-primary)' }}>R{Number(order.totalAmount).toLocaleString()}</div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{order.items?.length ?? 0} items</div>
+                </div>
+              </div>
+              {actions && <div>{actions(order)}</div>}
+            </div>
+          )}
           actions={(order) => (
             <button className="btn btn--primary btn--sm" onClick={() => handleRecovery(order.id)}>
               Send Recovery Email

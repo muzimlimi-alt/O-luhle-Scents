@@ -159,6 +159,23 @@ export function Privacy() {
         <DataTable
           columns={requestColumns}
           data={requests}
+          mobileCardRenderer={(row, _cols, actions) => (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                <div>
+                  <div style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>{row.customer?.name || 'Unknown'}</div>
+                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.customer?.email}</div>
+                </div>
+                <StatusBadge tone={STATUS_TONE[row.status] || 'neutral'} label={row.status?.replace('_', ' ')} />
+              </div>
+              <div style={{ display: 'flex', gap: 'var(--sp-4)', fontSize: '.83rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 500 }}>{TYPE_LABEL[row.type] || row.type}</span>
+                <span style={{ color: 'var(--text-muted)' }}>{new Date(row.requestedAt).toLocaleDateString()}</span>
+              </div>
+              {row.details && <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', marginBottom: 'var(--sp-3)' }}>{row.details.length > 80 ? row.details.slice(0, 80) + '…' : row.details}</div>}
+              {actions && <div>{actions(row)}</div>}
+            </div>
+          )}
           actions={(row) => (
             <button className="btn-sm" onClick={() => openResolve(row)}>Review</button>
           )}
