@@ -693,6 +693,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), a
     const filenames = files.map(f => f.filename)
     const primaryImage = filenames.length > 0 ? filenames[0] : null
 
+    if (!name?.trim()) return res.status(400).json({ error: 'Product name is required' })
     const parsedVariants = JSON.parse(variants || '[]')
     const parsedTags = (() => { try { return JSON.parse(tags || '[]') } catch { return [] } })()
     if (launchDate && Number.isNaN(new Date(launchDate).getTime())) {
