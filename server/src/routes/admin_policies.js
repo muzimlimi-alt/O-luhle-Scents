@@ -45,40 +45,41 @@ router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
     const existing = await prisma.legalPolicy.findUnique({ where: { slug } })
     if (existing) return res.status(409).json({ error: 'A policy with this slug already exists' })
 
-    const policy = await prisma.legalPolicy.create({
-      data: {
-        title,
-        slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-        content,
-        summary: summary || null,
-        effectiveDate: effectiveDate ? new Date(effectiveDate) : null,
-        metaTitle: metaTitle || null,
-        metaDescription: metaDescription || null,
-        createdById: req.adminId,
-        updatedById: req.adminId,
-      },
-    })
-
-    await prisma.legalPolicyVersion.create({
-      data: {
-        policyId: policy.id,
-        version: 1,
-        title: policy.title,
-        content: policy.content,
-        status: policy.status,
-        changeNotes: 'Initial draft',
-        createdById: req.adminId,
-      },
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'CREATE',
-        entity: 'LegalPolicy',
-        entityId: policy.id,
-        details: { title, slug: policy.slug },
-      },
+    const policy = await prisma.$transaction(async (tx) => {
+      const created = await tx.legalPolicy.create({
+        data: {
+          title,
+          slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+          content,
+          summary: summary || null,
+          effectiveDate: effectiveDate ? new Date(effectiveDate) : null,
+          metaTitle: metaTitle || null,
+          metaDescription: metaDescription || null,
+          createdById: req.adminId,
+          updatedById: req.adminId,
+        },
+      })
+      await tx.legalPolicyVersion.create({
+        data: {
+          policyId: created.id,
+          version: 1,
+          title: created.title,
+          content: created.content,
+          status: created.status,
+          changeNotes: 'Initial draft',
+          createdById: req.adminId,
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'CREATE',
+          entity: 'LegalPolicy',
+          entityId: created.id,
+          details: { title, slug: created.slug },
+        },
+      })
+      return created
     })
 
     res.status(201).json(policy)
@@ -95,40 +96,41 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
     const { title, content, summary, effectiveDate, metaTitle, metaDescription, changeNotes } = req.body
     const newVersion = existing.version + 1
 
-    const policy = await prisma.legalPolicy.update({
-      where: { id: req.params.id },
-      data: {
-        title: title || existing.title,
-        content: content || existing.content,
-        summary: summary !== undefined ? summary : existing.summary,
-        effectiveDate: effectiveDate !== undefined ? (effectiveDate ? new Date(effectiveDate) : null) : existing.effectiveDate,
-        metaTitle: metaTitle !== undefined ? metaTitle : existing.metaTitle,
-        metaDescription: metaDescription !== undefined ? metaDescription : existing.metaDescription,
-        version: newVersion,
-        updatedById: req.adminId,
-      },
-    })
-
-    await prisma.legalPolicyVersion.create({
-      data: {
-        policyId: policy.id,
-        version: newVersion,
-        title: policy.title,
-        content: policy.content,
-        status: policy.status,
-        changeNotes: changeNotes || null,
-        createdById: req.adminId,
-      },
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'UPDATE',
-        entity: 'LegalPolicy',
-        entityId: policy.id,
-        details: { version: newVersion, changeNotes },
-      },
+    const policy = await prisma.$transaction(async (tx) => {
+      const updated = await tx.legalPolicy.update({
+        where: { id: req.params.id },
+        data: {
+          title: title || existing.title,
+          content: content || existing.content,
+          summary: summary !== undefined ? summary : existing.summary,
+          effectiveDate: effectiveDate !== undefined ? (effectiveDate ? new Date(effectiveDate) : null) : existing.effectiveDate,
+          metaTitle: metaTitle !== undefined ? metaTitle : existing.metaTitle,
+          metaDescription: metaDescription !== undefined ? metaDescription : existing.metaDescription,
+          version: newVersion,
+          updatedById: req.adminId,
+        },
+      })
+      await tx.legalPolicyVersion.create({
+        data: {
+          policyId: updated.id,
+          version: newVersion,
+          title: updated.title,
+          content: updated.content,
+          status: updated.status,
+          changeNotes: changeNotes || null,
+          createdById: req.adminId,
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'UPDATE',
+          entity: 'LegalPolicy',
+          entityId: updated.id,
+          details: { version: newVersion, changeNotes },
+        },
+      })
+      return updated
     })
 
     res.json(policy)
@@ -153,19 +155,21 @@ router.put('/:id/status', requirePerm('policies', 'write'), async (req, res, nex
       data.publishedAt = new Date()
     }
 
-    const policy = await prisma.legalPolicy.update({
-      where: { id: req.params.id },
-      data,
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'STATUS_CHANGE',
-        entity: 'LegalPolicy',
-        entityId: policy.id,
-        details: { from: existing.status, to: status },
-      },
+    const policy = await prisma.$transaction(async (tx) => {
+      const updated = await tx.legalPolicy.update({
+        where: { id: req.params.id },
+        data,
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'STATUS_CHANGE',
+          entity: 'LegalPolicy',
+          entityId: updated.id,
+          details: { from: existing.status, to: status },
+        },
+      })
+      return updated
     })
 
     res.json(policy)
@@ -212,36 +216,37 @@ router.post('/:id/restore/:versionId', requirePerm('policies', 'write'), async (
     const existing = await prisma.legalPolicy.findUnique({ where: { id: req.params.id } })
     const newVersion = existing.version + 1
 
-    const policy = await prisma.legalPolicy.update({
-      where: { id: req.params.id },
-      data: {
-        title: version.title,
-        content: version.content,
-        version: newVersion,
-        updatedById: req.adminId,
-      },
-    })
-
-    await prisma.legalPolicyVersion.create({
-      data: {
-        policyId: policy.id,
-        version: newVersion,
-        title: version.title,
-        content: version.content,
-        status: policy.status,
-        changeNotes: `Restored from version ${version.version}`,
-        createdById: req.adminId,
-      },
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'RESTORE',
-        entity: 'LegalPolicy',
-        entityId: policy.id,
-        details: { restoredFromVersion: version.version, newVersion },
-      },
+    const policy = await prisma.$transaction(async (tx) => {
+      const updated = await tx.legalPolicy.update({
+        where: { id: req.params.id },
+        data: {
+          title: version.title,
+          content: version.content,
+          version: newVersion,
+          updatedById: req.adminId,
+        },
+      })
+      await tx.legalPolicyVersion.create({
+        data: {
+          policyId: updated.id,
+          version: newVersion,
+          title: version.title,
+          content: version.content,
+          status: updated.status,
+          changeNotes: `Restored from version ${version.version}`,
+          createdById: req.adminId,
+        },
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'RESTORE',
+          entity: 'LegalPolicy',
+          entityId: updated.id,
+          details: { restoredFromVersion: version.version, newVersion },
+        },
+      })
+      return updated
     })
 
     res.json(policy)
@@ -255,16 +260,17 @@ router.delete('/:id', requirePerm('policies', 'delete'), async (req, res, next) 
     const existing = await prisma.legalPolicy.findUnique({ where: { id: req.params.id } })
     if (!existing) return res.status(404).json({ error: 'Policy not found' })
 
-    await prisma.legalPolicy.delete({ where: { id: req.params.id } })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'DELETE',
-        entity: 'LegalPolicy',
-        entityId: req.params.id,
-        details: { title: existing.title, slug: existing.slug },
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.legalPolicy.delete({ where: { id: req.params.id } })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'DELETE',
+          entity: 'LegalPolicy',
+          entityId: req.params.id,
+          details: { title: existing.title, slug: existing.slug },
+        },
+      })
     })
 
     res.json({ success: true })
