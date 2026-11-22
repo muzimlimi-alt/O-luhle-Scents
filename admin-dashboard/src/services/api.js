@@ -286,7 +286,7 @@ export const adminOpsApi = {
     bulkDownload: (ids) => api.post('/admin/ops/invoices/bulk-pdf', { ids }, { responseType: 'blob' }),
   },
   auditLogs: {
-    list: () => api.get('/admin/ops/audit-logs'),
+    list: (params) => api.get('/admin/ops/audit-logs', { params }),
   },
   adminUsers: {
     list: (params) => api.get('/admin/ops/admin-users', { params }),

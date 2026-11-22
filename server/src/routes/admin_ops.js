@@ -690,12 +690,35 @@ router.delete('/notifications/:id', requireAdmin, async (req, res, next) => {
 // ─── AUDIT LOGS ──────────────────────────────────────────────────────────────
 router.get('/audit-logs', requireAdmin, async (req, res, next) => {
   try {
-    const logs = await prisma.auditLog.findMany({
-      include: { adminUser: { select: { name: true, email: true } } },
-      orderBy: { createdAt: 'desc' },
-      take: 100
-    })
-    res.json(logs)
+    const pageNum = Math.max(1, parseInt(req.query.page) || 1)
+    const limitNum = Math.min(500, Math.max(1, parseInt(req.query.limit) || 50))
+    const { entity, action, adminUserId, from, to } = req.query
+
+    const where = {}
+    if (entity) where.entity = entity
+    if (action) where.action = { contains: action, mode: 'insensitive' }
+    if (adminUserId) where.adminUserId = adminUserId
+    if (from || to) {
+      where.createdAt = {}
+      if (from) where.createdAt.gte = new Date(from)
+      if (to) {
+        const end = new Date(to)
+        end.setHours(23, 59, 59, 999)
+        where.createdAt.lte = end
+      }
+    }
+
+    const [logs, total] = await Promise.all([
+      prisma.auditLog.findMany({
+        where,
+        include: { adminUser: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (pageNum - 1) * limitNum,
+        take: limitNum,
+      }),
+      prisma.auditLog.count({ where }),
+    ])
+    res.json({ logs, total, page: pageNum, limit: limitNum })
   } catch (err) {
     next(err)
   }
