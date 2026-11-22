@@ -411,16 +411,6 @@ router.post('/returns', requireAdmin, async (req, res, next) => {
 
     const result = await processReturn({ orderItemId, quantity: qty, condition, note, adminUserId: req.adminId })
 
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'PROCESS_RETURN',
-        entity: 'OrderItem',
-        entityId: orderItemId,
-        details: { quantity: qty, condition, restocked: result.restocked }
-      }
-    })
-
     res.status(201).json(result)
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message })

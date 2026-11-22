@@ -38,9 +38,21 @@ export async function processReturn({ orderItemId, quantity, condition, note, ad
       })
     }
 
-    return tx.returnItem.create({
+    const returnItem = await tx.returnItem.create({
       data: { orderItemId, quantity, condition, restocked, note: note || null, adminUserId },
       include: { orderItem: { include: { variant: { include: { product: true } } } } }
     })
+
+    await tx.auditLog.create({
+      data: {
+        adminUserId,
+        action: 'PROCESS_RETURN',
+        entity: 'OrderItem',
+        entityId: orderItemId,
+        details: { quantity, condition, restocked }
+      }
+    })
+
+    return returnItem
   })
 }
