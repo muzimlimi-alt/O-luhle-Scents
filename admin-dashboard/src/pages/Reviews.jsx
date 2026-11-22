@@ -84,46 +84,46 @@ export function Reviews() {
     {
       key: 'rating',
       label: 'Rating',
-      render: (row) => <Stars rating={row.rating} />,
+      render: (val) => <Stars rating={val} />,
     },
     {
       key: 'product',
       label: 'Product',
-      render: (row) => row.product?.name || '—',
+      render: (_val, row) => row.product?.name || '—',
     },
     {
       key: 'customer',
       label: 'Customer',
-      render: (row) => row.customer?.name || row.customer?.email || '—',
+      render: (_val, row) => row.customer?.name || row.customer?.email || '—',
     },
     {
       key: 'title',
       label: 'Title',
-      render: (row) => row.title || <span style={{ color: 'var(--text-tertiary)' }}>No title</span>,
+      render: (val) => val || <span style={{ color: 'var(--text-tertiary)' }}>No title</span>,
     },
     {
       key: 'body',
       label: 'Review',
-      render: (row) => (
+      render: (val) => (
         <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', maxWidth: 260, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {row.body || '—'}
+          {val || '—'}
         </span>
       ),
     },
     {
       key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge status={row.status} tone={STATUS_TONE[row.status]} />,
+      render: (val) => <StatusBadge status={val} tone={STATUS_TONE[val]} />,
     },
     {
       key: 'createdAt',
       label: 'Date',
-      render: (row) => new Date(row.createdAt).toLocaleDateString('en-ZA'),
+      render: (val) => new Date(val).toLocaleDateString('en-ZA'),
     },
     {
       key: 'actions',
       label: '',
-      render: (row) => (
+      render: (_val, row) => (
         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
           {canWrite && row.status !== 'approved' && (
             <button className="btn btn-icon btn-ghost" title="Approve" onClick={() => moderate(row.id, 'approved')}>
@@ -196,17 +196,18 @@ export function Reviews() {
       )}
 
       <Modal
-        open={!!deleteTarget}
+        isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         title="Delete Review"
-        footer={
-          <>
-            <button className="btn btn-outline" onClick={() => setDeleteTarget(null)}>Cancel</button>
-            <button className="btn btn-danger" onClick={handleDelete}>Delete</button>
-          </>
-        }
+        maxWidth={440}
       >
-        <p>Permanently remove this {deleteTarget?.rating}-star review by {deleteTarget?.customer?.name || 'Anonymous'}?</p>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 24, lineHeight: 1.6 }}>
+          Permanently remove this {deleteTarget?.rating}-star review by {deleteTarget?.customer?.name || 'Anonymous'}?
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--sp-3)' }}>
+          <button className="btn btn--outline" onClick={() => setDeleteTarget(null)}>Cancel</button>
+          <button className="btn btn--danger" onClick={handleDelete}>Delete</button>
+        </div>
       </Modal>
     </div>
   );
