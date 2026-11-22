@@ -364,6 +364,9 @@ function daysBetween(from, to) {
 // the queue must not make an order look paid before it actually is.
 router.get('/aged-receivables', requireAdmin, async (req, res, next) => {
   try {
+    if (req.query.asOf && Number.isNaN(new Date(req.query.asOf).getTime())) {
+      return res.status(400).json({ error: 'asOf is not a valid date' })
+    }
     const asOf = req.query.asOf ? new Date(endOfDayIfBareDate(req.query.asOf)) : new Date()
     const orders = await prisma.order.findMany({
       where: { paymentStatus: { in: ['unpaid', 'partially_paid'] }, createdAt: { lte: asOf } },
@@ -414,6 +417,9 @@ router.get('/aged-receivables', requireAdmin, async (req, res, next) => {
 // every row counts.
 router.get('/aged-payables', requireAdmin, async (req, res, next) => {
   try {
+    if (req.query.asOf && Number.isNaN(new Date(req.query.asOf).getTime())) {
+      return res.status(400).json({ error: 'asOf is not a valid date' })
+    }
     const asOf = req.query.asOf ? new Date(endOfDayIfBareDate(req.query.asOf)) : new Date()
     const purchases = await prisma.purchase.findMany({
       where: { status: 'RECEIVED', paymentStatus: { in: ['unpaid', 'partially_paid'] }, receivedAt: { lte: asOf } },
@@ -465,7 +471,11 @@ router.get('/aged-payables', requireAdmin, async (req, res, next) => {
 // on).
 router.get('/cash-flow-forecast', requireAdmin, async (req, res, next) => {
   try {
-    const days = req.query.days ? parseInt(req.query.days) : 30
+    const rawDays = req.query.days ? parseInt(req.query.days) : 30
+    if (!Number.isFinite(rawDays) || rawDays < 1 || rawDays > 365) {
+      return res.status(400).json({ error: 'days must be a number between 1 and 365' })
+    }
+    const days = rawDays
     const now = new Date()
     const windowEnd = new Date(now.getTime() + days * 86400000)
 
