@@ -44,24 +44,26 @@ router.post('/coupons', requireAdmin, async (req, res, next) => {
     }
 
     const cleanCode = code.trim().toUpperCase()
-    const coupon = await prisma.coupon.create({
-      data: {
-        code: cleanCode,
-        discountType: discountType || 'PERCENT',
-        value: parsedValue,
-        expiryDate: expiryDate ? new Date(expiryDate) : null,
-        usageLimit: usageLimit ? parseInt(usageLimit) : null
-      }
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'CREATE_COUPON',
-        entity: 'Coupon',
-        entityId: coupon.id,
-        details: { code: coupon.code, discountType: coupon.discountType, value: coupon.value }
-      }
+    const coupon = await prisma.$transaction(async (tx) => {
+      const created = await tx.coupon.create({
+        data: {
+          code: cleanCode,
+          discountType: discountType || 'PERCENT',
+          value: parsedValue,
+          expiryDate: expiryDate ? new Date(expiryDate) : null,
+          usageLimit: usageLimit ? parseInt(usageLimit) : null
+        }
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'CREATE_COUPON',
+          entity: 'Coupon',
+          entityId: created.id,
+          details: { code: created.code, discountType: created.discountType, value: created.value }
+        }
+      })
+      return created
     })
 
     res.status(201).json(coupon)
@@ -78,16 +80,17 @@ router.delete('/coupons/:id', requireAdmin, async (req, res, next) => {
     const coupon = await prisma.coupon.findUnique({ where: { id: req.params.id } })
     if (!coupon) return res.status(404).json({ error: 'Coupon not found' })
 
-    await prisma.coupon.delete({ where: { id: req.params.id } })
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'DELETE_COUPON',
-        entity: 'Coupon',
-        entityId: req.params.id,
-        details: { code: coupon.code }
-      }
+    await prisma.$transaction(async (tx) => {
+      await tx.coupon.delete({ where: { id: req.params.id } })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'DELETE_COUPON',
+          entity: 'Coupon',
+          entityId: req.params.id,
+          details: { code: coupon.code }
+        }
+      })
     })
 
     res.json({ success: true, message: 'Coupon deleted successfully' })
@@ -701,12 +704,14 @@ router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
     if (existing) return res.status(400).json({ error: 'Email already exists' })
 
     const passwordHash = await bcrypt.hash(password, 12)
-    const user = await prisma.adminUser.create({
-      data: { name, email, role, passwordHash, isActive: true }
-    })
-
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'CREATE_ADMIN', entity: 'AdminUser', entityId: user.id, details: { email: user.email, role: user.role } }
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.adminUser.create({
+        data: { name, email, role, passwordHash, isActive: true }
+      })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'CREATE_ADMIN', entity: 'AdminUser', entityId: created.id, details: { email: created.email, role: created.role } }
+      })
+      return created
     })
 
     res.status(201).json(user)
@@ -716,13 +721,15 @@ router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
 router.patch('/admin-users/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const { name, email, role, isActive } = req.body
-    const user = await prisma.adminUser.update({
-      where: { id: req.params.id },
-      data: { name, email, role, isActive }
-    })
-
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'UPDATE_ADMIN', entity: 'AdminUser', entityId: user.id, details: { name, email, role, isActive } }
+    const user = await prisma.$transaction(async (tx) => {
+      const updated = await tx.adminUser.update({
+        where: { id: req.params.id },
+        data: { name, email, role, isActive }
+      })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'UPDATE_ADMIN', entity: 'AdminUser', entityId: updated.id, details: { name, email, role, isActive } }
+      })
+      return updated
     })
 
     res.json(user)
@@ -737,13 +744,14 @@ router.patch('/admin-users/:id/password', requireRole('admin'), async (req, res,
     }
 
     const passwordHash = await bcrypt.hash(password, 12)
-    await prisma.adminUser.update({
-      where: { id: req.params.id },
-      data: { passwordHash }
-    })
-
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'RESET_PASSWORD', entity: 'AdminUser', entityId: req.params.id }
+    await prisma.$transaction(async (tx) => {
+      await tx.adminUser.update({
+        where: { id: req.params.id },
+        data: { passwordHash }
+      })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'RESET_PASSWORD', entity: 'AdminUser', entityId: req.params.id }
+      })
     })
 
     res.json({ success: true })
@@ -756,10 +764,11 @@ router.delete('/admin-users/:id', requireRole('admin'), async (req, res, next) =
       return res.status(400).json({ error: 'You cannot delete your own administrative account' })
     }
 
-    await prisma.adminUser.delete({ where: { id: req.params.id } })
-
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'DELETE_ADMIN', entity: 'AdminUser', entityId: req.params.id }
+    await prisma.$transaction(async (tx) => {
+      await tx.adminUser.delete({ where: { id: req.params.id } })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'DELETE_ADMIN', entity: 'AdminUser', entityId: req.params.id }
+      })
     })
 
     res.json({ success: true })
@@ -772,10 +781,12 @@ router.delete('/admin-users/:id', requireRole('admin'), async (req, res, next) =
 // staying valid until their token's natural expiry (POPIA audit finding F6).
 router.post('/admin-users/:id/revoke-sessions', requireRole('admin'), async (req, res, next) => {
   try {
-    const { count } = await prisma.adminSession.deleteMany({ where: { adminUserId: req.params.id } })
-
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'REVOKE_ADMIN_SESSIONS', entity: 'AdminUser', entityId: req.params.id, details: { sessionsRevoked: count } }
+    const { count } = await prisma.$transaction(async (tx) => {
+      const result = await tx.adminSession.deleteMany({ where: { adminUserId: req.params.id } })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'REVOKE_ADMIN_SESSIONS', entity: 'AdminUser', entityId: req.params.id, details: { sessionsRevoked: result.count } }
+      })
+      return result
     })
 
     res.json({ success: true, sessionsRevoked: count })
