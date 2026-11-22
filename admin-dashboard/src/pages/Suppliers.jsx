@@ -39,6 +39,7 @@ export function Suppliers() {
     setSubmitting(true);
     try {
       await adminOpsApi.suppliers.create(newSupplier);
+      showMessage('success', 'Partner Registered', `${newSupplier.name} has been added as a supplier.`);
       setShowModal(false);
       setNewSupplier({ name: '', contactEmail: '', phone: '' });
       fetchSuppliers();

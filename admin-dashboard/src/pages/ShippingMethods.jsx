@@ -66,6 +66,7 @@ export function ShippingMethods() {
           estimatedDays: form.estimatedDays || undefined,
         });
       }
+      showMessage('success', editingId ? 'Courier Updated' : 'Courier Added', `${form.name} has been saved.`);
       setShowModal(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
@@ -80,6 +81,7 @@ export function ShippingMethods() {
   const handleToggleActive = async (method) => {
     try {
       await adminOpsApi.shippingMethods.update(method.id, { active: !method.active });
+      showMessage('success', method.active ? 'Courier Disabled' : 'Courier Enabled', `${method.name} is now ${method.active ? 'hidden from' : 'available for'} future dispatches.`);
       fetchMethods();
     } catch (err) {
       showMessage('error', 'Update Failed', err.message);
@@ -87,12 +89,13 @@ export function ShippingMethods() {
   };
 
   const handleDelete = async (method) => {
-    if (!window.confirm(`Disable "${method.name}"? Historical orders keep their courier name; this only hides it from future dispatches.`)) return;
+    if (!window.confirm(`Delete "${method.name}"? Historical orders keep their courier name; this only removes it from future dispatches.`)) return;
     try {
       await adminOpsApi.shippingMethods.delete(method.id);
+      showMessage('success', 'Courier Removed', `${method.name} has been deleted.`);
       fetchMethods();
     } catch (err) {
-      showMessage('error', 'Disable Failed', err.message);
+      showMessage('error', 'Delete Failed', err.message);
     }
   };
 

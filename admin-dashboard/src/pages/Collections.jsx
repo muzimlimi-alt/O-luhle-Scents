@@ -72,8 +72,10 @@ export function Collections() {
       };
       if (editing) {
         await collectionsApi.update(editing.id, payload);
+        showMessage('success', 'Collection Updated', `${form.name} has been saved.`);
       } else {
         await collectionsApi.create(payload);
+        showMessage('success', 'Collection Created', `${form.name} is now available.`);
       }
       setShowModal(false);
       fetchCollections();
@@ -88,6 +90,7 @@ export function Collections() {
     if (!window.confirm(`Archive "${collection.name}"? This only works if it has no linked products.`)) return;
     try {
       await collectionsApi.delete(collection.id);
+      showMessage('success', 'Collection Archived', `"${collection.name}" is now hidden from the storefront.`);
       fetchCollections();
     } catch (err) {
       showMessage('error', 'Archive Failed', err.message);

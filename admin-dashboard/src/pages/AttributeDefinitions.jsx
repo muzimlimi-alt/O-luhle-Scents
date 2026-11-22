@@ -59,6 +59,7 @@ export function AttributeDefinitions() {
         isFilterable: form.isFilterable,
         displayOrder: form.displayOrder
       });
+      showMessage('success', 'Attribute Created', `${form.label} is now available in the product editor.`);
       setShowModal(false);
       fetchDefinitions();
     } catch (err) {
@@ -72,6 +73,7 @@ export function AttributeDefinitions() {
     if (!window.confirm(`Delete "${def.label}"? Any product/variant values already using it are removed too.`)) return;
     try {
       await adminOpsApi.attributeDefinitions.delete(def.id);
+      showMessage('success', 'Attribute Deleted', `${def.label} has been removed.`);
       fetchDefinitions();
     } catch (err) {
       showMessage('error', 'Delete Failed', err.message);

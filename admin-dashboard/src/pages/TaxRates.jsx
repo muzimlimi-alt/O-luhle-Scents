@@ -60,8 +60,10 @@ export function TaxRates() {
       };
       if (editingId) {
         await adminOpsApi.taxRates.update(editingId, payload);
+        showMessage('success', 'Tax Rate Updated', `${form.name} has been saved.`);
       } else {
         await adminOpsApi.taxRates.create(payload);
+        showMessage('success', 'Tax Rate Added', `${form.name} is now active.`);
       }
       setShowModal(false);
       setEditingId(null);
@@ -77,6 +79,7 @@ export function TaxRates() {
   const handleToggleActive = async (rate) => {
     try {
       await adminOpsApi.taxRates.update(rate.id, { active: !rate.active });
+      showMessage('success', rate.active ? 'Tax Rate Disabled' : 'Tax Rate Enabled', `${rate.name} is now ${rate.active ? 'disabled' : 'active'}.`);
       fetchRates();
     } catch (err) {
       showMessage('error', 'Update Failed', err.message);
@@ -84,12 +87,13 @@ export function TaxRates() {
   };
 
   const handleDelete = async (rate) => {
-    if (!window.confirm(`Disable "${rate.name}"?`)) return;
+    if (!window.confirm(`Delete "${rate.name}"? This cannot be undone.`)) return;
     try {
       await adminOpsApi.taxRates.delete(rate.id);
+      showMessage('success', 'Tax Rate Deleted', `${rate.name} has been removed.`);
       fetchRates();
     } catch (err) {
-      showMessage('error', 'Disable Failed', err.message);
+      showMessage('error', 'Delete Failed', err.message);
     }
   };
 

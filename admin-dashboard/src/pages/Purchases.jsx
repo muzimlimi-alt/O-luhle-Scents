@@ -123,6 +123,7 @@ export function Purchases() {
         expectedDelivery: form.expectedDelivery || null,
         items
       });
+      showMessage('success', 'Purchase Order Created', `Order with ${items.length} line item(s) has been raised.`);
       setShowModal(false);
       fetchPurchases();
     } catch (err) {
@@ -137,6 +138,7 @@ export function Purchases() {
     setReceivingId(purchase.id);
     try {
       await adminOpsApi.purchases.receive(purchase.id);
+      showMessage('success', 'Stock Received', `Purchase Order #${purchase.id.split('-')[0].toUpperCase()} has been received — inventory updated.`);
       fetchPurchases();
     } catch (err) {
       showMessage('error', 'Receive Failed', err.message);
@@ -164,6 +166,7 @@ export function Purchases() {
         reference: payForm.reference || null,
         notes: payForm.notes || null,
       });
+      showMessage('success', 'Payment Recorded', `R${amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} payment applied to the purchase order.`);
       setPayingPurchase(null);
       fetchPurchases();
     } catch (err) {

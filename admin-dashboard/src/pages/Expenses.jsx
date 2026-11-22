@@ -54,6 +54,7 @@ export function Expenses() {
     setSubmitting(true);
     try {
       await expensesApi.create({ ...form, amount });
+      showMessage('success', 'Expense Recorded', `R${amount.toLocaleString(undefined, { minimumFractionDigits: 2 })} posted to the ledger.`);
       setShowModal(false);
       fetchExpenses();
     } catch (err) {
