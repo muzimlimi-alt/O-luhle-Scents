@@ -23,6 +23,9 @@ router.post('/', requireAdmin, async (req, res, next) => {
     if (!accountCode || !description || !Number.isFinite(amt) || amt <= 0) {
       return res.status(400).json({ error: 'accountCode, description, and a positive amount are required' })
     }
+    if (date && Number.isNaN(new Date(date).getTime())) {
+      return res.status(400).json({ error: 'date is not a valid date' })
+    }
 
     const account = await prisma.chartOfAccount.findUnique({ where: { code: accountCode } })
     if (!account) return res.status(400).json({ error: `Unknown chart of account code: ${accountCode}` })

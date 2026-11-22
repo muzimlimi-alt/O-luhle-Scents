@@ -21,6 +21,12 @@ router.post('/', requireAdmin, async (req, res, next) => {
     if (!name || !startDate || !endDate || !Array.isArray(lines) || lines.length === 0) {
       return res.status(400).json({ error: 'name, startDate, endDate, and at least one line are required' })
     }
+    if (Number.isNaN(new Date(startDate).getTime())) {
+      return res.status(400).json({ error: 'startDate is not a valid date' })
+    }
+    if (Number.isNaN(new Date(endDate).getTime())) {
+      return res.status(400).json({ error: 'endDate is not a valid date' })
+    }
     for (const l of lines) {
       if (!l.accountCode || !Number.isFinite(parseFloat(l.budgetedAmount))) {
         return res.status(400).json({ error: 'Each line needs an accountCode and a numeric budgetedAmount' })

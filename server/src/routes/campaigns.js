@@ -120,6 +120,12 @@ router.post('/', requirePerm('campaigns', 'write'), async (req, res, next) => {
     if (!name || !heading || !startsAt) {
       return res.status(400).json({ error: 'name, heading and startsAt are required' })
     }
+    if (Number.isNaN(new Date(startsAt).getTime())) {
+      return res.status(400).json({ error: 'startsAt is not a valid date' })
+    }
+    if (endsAt && Number.isNaN(new Date(endsAt).getTime())) {
+      return res.status(400).json({ error: 'endsAt is not a valid date' })
+    }
     const campaign = await prisma.homepageCampaign.create({
       data: {
         name,
@@ -152,8 +158,18 @@ router.patch('/:id', requirePerm('campaigns', 'write'), async (req, res, next) =
     for (const f of fields) {
       if (req.body[f] !== undefined) data[f] = req.body[f]
     }
-    if (req.body.startsAt !== undefined) data.startsAt = new Date(req.body.startsAt)
-    if (req.body.endsAt !== undefined) data.endsAt = req.body.endsAt ? new Date(req.body.endsAt) : null
+    if (req.body.startsAt !== undefined) {
+      if (Number.isNaN(new Date(req.body.startsAt).getTime())) {
+        return res.status(400).json({ error: 'startsAt is not a valid date' })
+      }
+      data.startsAt = new Date(req.body.startsAt)
+    }
+    if (req.body.endsAt !== undefined) {
+      if (req.body.endsAt && Number.isNaN(new Date(req.body.endsAt).getTime())) {
+        return res.status(400).json({ error: 'endsAt is not a valid date' })
+      }
+      data.endsAt = req.body.endsAt ? new Date(req.body.endsAt) : null
+    }
     // Normalise nullable strings
     for (const f of ['eyebrow', 'subheading', 'ctaLabel', 'ctaHref']) {
       if (data[f] === '') data[f] = null
