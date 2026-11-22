@@ -88,7 +88,7 @@ export async function createBankTransaction(bankAccountId, { date, description, 
 // amount-equality requirement. Only checks the journal line actually belongs
 // to the same GL account this bank account represents, and that neither
 // side is already matched to something else.
-export async function matchTransaction(transactionId, journalLineId) {
+export async function matchTransaction(transactionId, journalLineId, { adminUserId } = {}) {
   return prisma.$transaction(async (tx) => {
     const transaction = await tx.bankTransaction.findUnique({ where: { id: transactionId }, include: { bankAccount: true } })
     if (!transaction) throw Object.assign(new Error('Bank transaction not found'), { status: 404 })
@@ -102,20 +102,34 @@ export async function matchTransaction(transactionId, journalLineId) {
       throw Object.assign(new Error('That journal line was not posted to this bank account'), { status: 400 })
     }
 
-    return tx.bankTransaction.update({
+    const updated = await tx.bankTransaction.update({
       where: { id: transactionId },
       data: { status: 'MATCHED', matchedJournalLineId: journalLineId }
     })
+
+    await tx.auditLog.create({
+      data: { adminUserId: adminUserId || null, action: 'MATCH_BANK_TRANSACTION', entity: 'BankTransaction', entityId: transactionId, details: { journalLineId } }
+    })
+
+    return updated
   })
 }
 
-export async function unmatchTransaction(transactionId) {
+export async function unmatchTransaction(transactionId, { adminUserId } = {}) {
   const transaction = await prisma.bankTransaction.findUnique({ where: { id: transactionId } })
   if (!transaction) throw Object.assign(new Error('Bank transaction not found'), { status: 404 })
 
-  return prisma.bankTransaction.update({
-    where: { id: transactionId },
-    data: { status: 'UNMATCHED', matchedJournalLineId: null }
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.bankTransaction.update({
+      where: { id: transactionId },
+      data: { status: 'UNMATCHED', matchedJournalLineId: null }
+    })
+
+    await tx.auditLog.create({
+      data: { adminUserId: adminUserId || null, action: 'UNMATCH_BANK_TRANSACTION', entity: 'BankTransaction', entityId: transactionId }
+    })
+
+    return updated
   })
 }
 
@@ -141,10 +155,16 @@ export async function createAdjustmentAndMatch(transactionId, { offsetAccountCod
     const bankAccountRow = await tx.chartOfAccount.findUnique({ where: { code: transaction.bankAccount.chartAccountCode } })
     const bankLine = journal.lines.find(l => l.accountId === bankAccountRow.id)
 
-    return tx.bankTransaction.update({
+    const updated = await tx.bankTransaction.update({
       where: { id: transactionId },
       data: { status: 'MATCHED', matchedJournalLineId: bankLine.id }
     })
+
+    await tx.auditLog.create({
+      data: { adminUserId: adminUserId || null, action: 'ADJUST_BANK_TRANSACTION', entity: 'BankTransaction', entityId: transactionId, details: { offsetAccountCode, description } }
+    })
+
+    return updated
   })
 }
 
