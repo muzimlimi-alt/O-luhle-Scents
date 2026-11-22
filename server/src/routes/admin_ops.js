@@ -531,22 +531,24 @@ router.post('/inventory/:variantId/adjust', requireAdmin, async (req, res, next)
       return res.status(400).json({ error: `changeType must be one of: ${ADJUSTMENT_TYPES.join(', ')}` })
     }
 
-    const nextQuantity = await prisma.$transaction((tx) => adjustStock(tx, {
-      variantId: req.params.variantId,
-      delta,
-      changeType,
-      reason: reason || null,
-      referenceId: null
-    }))
-
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'ADJUST_INVENTORY',
-        entity: 'ProductVariant',
-        entityId: req.params.variantId,
-        details: { delta, changeType, reason, nextQuantity }
-      }
+    const nextQuantity = await prisma.$transaction(async (tx) => {
+      const qty = await adjustStock(tx, {
+        variantId: req.params.variantId,
+        delta,
+        changeType,
+        reason: reason || null,
+        referenceId: null
+      })
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'ADJUST_INVENTORY',
+          entity: 'ProductVariant',
+          entityId: req.params.variantId,
+          details: { delta, changeType, reason, nextQuantity: qty }
+        }
+      })
+      return qty
     })
 
     res.json({ variantId: req.params.variantId, quantity: nextQuantity })
