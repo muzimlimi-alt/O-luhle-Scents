@@ -352,21 +352,23 @@ router.patch('/purchases/:id/receive', requireAdmin, async (req, res, next) => {
       // Debit Inventory + VAT Input / Credit AP. See accountingService.js.
       const { taxAmount } = await postPurchaseReceivedJournal(tx, purchase)
 
-      return tx.purchase.update({
+      const result = await tx.purchase.update({
         where: { id: purchase.id },
         data: { status: 'RECEIVED', receivedAt: new Date(), taxAmount },
         include: { supplier: true, items: { include: { variant: { include: { product: true } } } } }
       })
-    })
 
-    await prisma.auditLog.create({
-      data: {
-        adminUserId: req.adminId,
-        action: 'RECEIVE_PURCHASE_ORDER',
-        entity: 'Purchase',
-        entityId: purchase.id,
-        details: { itemCount: purchase.items.length }
-      }
+      await tx.auditLog.create({
+        data: {
+          adminUserId: req.adminId,
+          action: 'RECEIVE_PURCHASE_ORDER',
+          entity: 'Purchase',
+          entityId: purchase.id,
+          details: { itemCount: purchase.items.length }
+        }
+      })
+
+      return result
     })
 
     res.json(updated)
