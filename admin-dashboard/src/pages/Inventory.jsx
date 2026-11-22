@@ -102,6 +102,7 @@ export function Inventory() {
     if (!Number.isFinite(value) || value < 0) return;
     try {
       await adminOpsApi.inventory.updateThreshold(variantId, value);
+      showMessage('success', 'Threshold Updated', `Reorder level set to ${value} units.`);
       setEditingThreshold(null);
       fetchData();
     } catch (err) {
@@ -127,6 +128,7 @@ export function Inventory() {
         changeType: adjustForm.changeType,
         reason: adjustForm.reason || undefined
       });
+      showMessage('success', 'Stock Adjusted', `${adjustTarget.variant?.product?.name} (${adjustTarget.variant?.size}): ${quantityChange > 0 ? '+' : ''}${quantityChange} units recorded.`);
       setAdjustTarget(null);
       fetchData();
     } catch (err) {
