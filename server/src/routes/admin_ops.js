@@ -677,8 +677,12 @@ router.get('/audit-logs', requireAdmin, async (req, res, next) => {
 router.get('/admin-users', requireAdmin, async (req, res, next) => {
   try {
     const { page = 1, limit = 10, search = '', role = '', status = '', sortBy = 'name', sortOrder = 'asc' } = req.query
-    const skip = (parseInt(page) - 1) * parseInt(limit)
-    const take = parseInt(limit)
+    const ALLOWED_SORT_FIELDS = ['name', 'email', 'role', 'isActive', 'lastLogin', 'createdAt']
+    const resolvedSortBy = ALLOWED_SORT_FIELDS.includes(sortBy) ? sortBy : 'name'
+    const resolvedSortOrder = sortOrder === 'desc' ? 'desc' : 'asc'
+    const pageNum = Math.max(1, parseInt(page) || 1)
+    const take = Math.min(100, Math.max(1, parseInt(limit) || 10))
+    const skip = (pageNum - 1) * take
 
     const where = {
       AND: [
@@ -697,7 +701,7 @@ router.get('/admin-users', requireAdmin, async (req, res, next) => {
       prisma.adminUser.findMany({
         where,
         select: { id: true, name: true, email: true, role: true, isActive: true, lastLogin: true, createdAt: true },
-        orderBy: { [sortBy]: sortOrder },
+        orderBy: { [resolvedSortBy]: resolvedSortOrder },
         skip,
         take
       }),
