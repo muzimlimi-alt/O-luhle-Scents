@@ -50,6 +50,7 @@ export function Quotes() {
      setSubmitting(true);
      try {
        await quotesApi.updateStatus(id, status);
+       showMessage('success', 'Quote Updated', `Status set to ${status}.`);
        fetchQuotes();
      } catch (err) {
        showMessage('error', 'Status Update Failed', err.message);

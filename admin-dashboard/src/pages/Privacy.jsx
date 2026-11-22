@@ -73,20 +73,22 @@ export function Privacy() {
   async function submitResolve() {
     try {
       await adminPrivacyApi.requests.resolve(resolveTarget.id, { status: resolveStatus, resolutionNotes: resolveNotes });
+      showMessage('success', 'Request Resolved', `DSR marked as ${resolveStatus}.`);
       setResolveTarget(null);
       loadAll();
     } catch (err) {
-      alert(err.message);
+      showMessage('error', 'Resolve Failed', err.message);
     }
   }
 
   async function saveRetentionPolicy(policy, retentionDays, autoDelete) {
     try {
       await adminPrivacyApi.retentionPolicies.update(policy.category, { retentionDays, autoDelete });
+      showMessage('success', 'Retention Policy Saved', `${policy.category} retention updated to ${retentionDays} days.`);
       setEditPolicy(null);
       loadAll();
     } catch (err) {
-      alert(err.message);
+      showMessage('error', 'Save Failed', err.message);
     }
   }
 

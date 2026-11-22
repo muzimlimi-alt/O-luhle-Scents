@@ -74,6 +74,7 @@ export default function Notifications() {
     if (!window.confirm('Permanently delete this notification?')) return;
     try {
       await adminOpsApi.notifications.delete(id);
+      showMessage('success', 'Notification Deleted', 'The entry has been removed.');
       fetchNotifications();
     } catch (err) {
       showMessage('error', 'Delete Failed', 'Could not delete this notification.');
