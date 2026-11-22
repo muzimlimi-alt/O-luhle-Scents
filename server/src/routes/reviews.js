@@ -143,7 +143,9 @@ router.post('/', async (req, res) => {
 // ── Admin: list reviews ──────────────────────────────────────────────────────
 router.get('/', requirePerm('reviews', 'read'), async (req, res) => {
   try {
-    const { status, productId, page = 1, limit = 50 } = req.query
+    const { status, productId } = req.query
+    const pageNum = Math.max(1, parseInt(req.query.page) || 1)
+    const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50))
     const where = {}
     if (status) where.status = status
     if (productId) where.productId = productId
@@ -152,8 +154,8 @@ router.get('/', requirePerm('reviews', 'read'), async (req, res) => {
       prisma.productReview.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip: (Number(page) - 1) * Number(limit),
-        take: Number(limit),
+        skip: (pageNum - 1) * limitNum,
+        take: limitNum,
         include: {
           product: { select: { id: true, name: true, primaryImage: true } },
           customer: { select: { id: true, name: true, email: true } },
@@ -161,7 +163,7 @@ router.get('/', requirePerm('reviews', 'read'), async (req, res) => {
       }),
       prisma.productReview.count({ where }),
     ])
-    res.json({ reviews, total, page: Number(page), limit: Number(limit) })
+    res.json({ reviews, total, page: pageNum, limit: limitNum })
   } catch (err) {
     console.error('Error listing reviews:', err)
     res.status(500).json({ error: 'Failed to list reviews' })
