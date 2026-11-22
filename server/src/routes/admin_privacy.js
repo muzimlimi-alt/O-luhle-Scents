@@ -71,16 +71,21 @@ router.patch('/requests/:id', requireRole('admin', 'shop_manager'), async (req, 
 // ─── Consent statistics ───────────────────────────────────────────────────
 router.get('/consent-stats', requireAdmin, async (req, res, next) => {
   try {
+    const results = await Promise.all(
+      CONSENT_PURPOSES.map((purpose) =>
+        prisma.consentRecord.findMany({
+          where: { purpose },
+          distinct: ['customerId', 'subjectEmail'],
+          orderBy: { createdAt: 'desc' },
+        })
+      )
+    )
     const stats = {}
-    for (const purpose of CONSENT_PURPOSES) {
-      const rows = await prisma.consentRecord.findMany({
-        where: { purpose },
-        distinct: ['customerId', 'subjectEmail'],
-        orderBy: { createdAt: 'desc' },
-      })
+    for (let i = 0; i < CONSENT_PURPOSES.length; i++) {
+      const purpose = CONSENT_PURPOSES[i]
       // distinct on two nullable columns can still return a null/null "no
       // subject" row if bad data ever slips in — filter defensively.
-      const meaningful = rows.filter((r) => r.customerId || r.subjectEmail)
+      const meaningful = results[i].filter((r) => r.customerId || r.subjectEmail)
       stats[purpose] = {
         totalSubjects: meaningful.length,
         currentlyGranted: meaningful.filter((r) => r.granted).length,
