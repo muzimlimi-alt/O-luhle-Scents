@@ -13,7 +13,7 @@ let _wishlistProductIds = new Set();
 let _wishlistLoaded = false;
 
 function _getCustomerToken() {
-  return typeof getToken === 'function' ? getToken() : (localStorage.getItem('toca_customer_token') || sessionStorage.getItem('toca_customer_token'));
+  return typeof getToken === 'function' ? getToken() : (localStorage.getItem('toca_token') || null);
 }
 function _getOrCreateGuestToken() {
   try {
