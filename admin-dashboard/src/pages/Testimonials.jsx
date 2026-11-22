@@ -75,11 +75,13 @@ export default function Testimonials() {
   function handlePhotoChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview);
     setForm(prev => ({ ...prev, photo: file, clearImage: false }));
     setPhotoPreview(URL.createObjectURL(file));
   }
 
   function handleClearPhoto() {
+    if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview);
     setForm(prev => ({ ...prev, photo: null, clearImage: true }));
     setPhotoPreview(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -175,7 +177,7 @@ export default function Testimonials() {
     },
     { key: 'quote', label: 'Quote', render: (v) => <span title={v} className="testimonial-quote-cell">{v.length > 90 ? `${v.slice(0, 90)}…` : v}</span> },
     { key: 'status', label: 'Status', render: (v) => <StatusBadge tone={STATUS_TONE[v]} label={v[0].toUpperCase() + v.slice(1)} /> },
-    { key: 'submittedBy', label: 'Source', render: (v) => v[0].toUpperCase() + v.slice(1) },
+    { key: 'submittedBy', label: 'Source', render: (v) => v ? v[0].toUpperCase() + v.slice(1) : 'Admin' },
     { key: 'createdAt', label: 'Submitted', render: (v) => new Date(v).toLocaleDateString() },
   ];
 
@@ -250,7 +252,7 @@ export default function Testimonials() {
       </div>
 
       {/* ADD/EDIT DRAWER */}
-      <Drawer isOpen={drawerOpen} onClose={() => setDrawerOpen(false)} title={editing ? 'Edit Testimonial' : 'Add Testimonial'} width={480}>
+      <Drawer isOpen={drawerOpen} onClose={() => { if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview); setDrawerOpen(false); }} title={editing ? 'Edit Testimonial' : 'Add Testimonial'} width={480}>
         <form onSubmit={handleSubmit} className="testimonial-form">
           <FormField label="Name" required>
             <input type="text" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value.slice(0, 120) }))} placeholder="Client name" maxLength={120} required />
@@ -283,7 +285,7 @@ export default function Testimonials() {
           </div>
 
           <div className="drawer-actions">
-            <button type="button" className="btn btn--outline" onClick={() => setDrawerOpen(false)}>Cancel</button>
+            <button type="button" className="btn btn--outline" onClick={() => { if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview); setDrawerOpen(false); }}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Testimonial'}
             </button>
