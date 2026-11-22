@@ -48,6 +48,7 @@ export function ComplianceDashboard() {
     setAdding(true);
     try {
       await sarsApi.deadlines.add(newLabel.trim(), newDate);
+      showMessage('success', 'Deadline Added', `"${newLabel.trim()}" has been added to your compliance calendar.`);
       setNewLabel(''); setNewDate('');
       fetchAll();
     } catch (err) {
@@ -61,6 +62,7 @@ export function ComplianceDashboard() {
     if (!window.confirm(`Remove deadline "${label}"?`)) return;
     try {
       await sarsApi.deadlines.remove(id);
+      showMessage('success', 'Deadline Removed', `"${label}" has been removed.`);
       fetchAll();
     } catch (err) {
       showMessage('error', 'Could Not Remove Deadline', err.message);
