@@ -245,7 +245,9 @@ router.post('/subscribers/bulk', requireAdmin, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/subscribers', requireAdmin, async (req, res) => {
   try {
-    const { status, source, page = '1', limit = '50', startDate, endDate } = req.query
+    const { status, source, startDate, endDate } = req.query
+    const pageNum = Math.max(1, parseInt(req.query.page) || 1)
+    const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50))
     const where = {}
     if (status) where.status = status
     if (source) where.source = source
@@ -259,20 +261,18 @@ router.get('/subscribers', requireAdmin, async (req, res) => {
       }
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit)
-
     const [subscribers, total] = await Promise.all([
       prisma.subscriber.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip,
-        take: parseInt(limit),
+        skip: (pageNum - 1) * limitNum,
+        take: limitNum,
         select: { id: true, email: true, status: true, source: true, addedBy: true, createdAt: true },
       }),
       prisma.subscriber.count({ where }),
     ])
 
-    return res.json({ subscribers, total, page: parseInt(page), limit: parseInt(limit) })
+    return res.json({ subscribers, total, page: pageNum, limit: limitNum })
   } catch (err) {
     console.error('[Newsletter] Subscriber list error:', err)
     return res.status(500).json({ error: 'Failed to fetch subscribers' })
@@ -406,7 +406,6 @@ router.post('/campaigns/image-upload', requireAdmin, uploadImage.single('image')
   const host = req.headers['x-forwarded-host'] || req.get('host')
   const publicUrl = `${protocol}://${host}/images/newsletter/${req.file.filename}`
   
-  console.log(`[Newsletter] Public Image Uploaded: ${publicUrl}`)
   res.json({ url: publicUrl })
 })
 
@@ -425,7 +424,9 @@ const validateCampaign = (data) => {
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/campaigns', requireAdmin, async (req, res) => {
   try {
-    const { page = '1', limit = '50', startDate, endDate } = req.query
+    const { startDate, endDate } = req.query
+    const pageNum = Math.max(1, parseInt(req.query.page) || 1)
+    const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50))
     const where = {}
     if (startDate || endDate) {
       where.createdAt = {}
@@ -437,20 +438,18 @@ router.get('/campaigns', requireAdmin, async (req, res) => {
       }
     }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit)
-
     const [campaigns, total] = await Promise.all([
       prisma.newsletterCampaign.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip,
-        take: parseInt(limit),
+        skip: (pageNum - 1) * limitNum,
+        take: limitNum,
         include: { adminUser: { select: { name: true } } }
       }),
       prisma.newsletterCampaign.count({ where }),
     ])
     
-    return res.json({ campaigns, total, page: parseInt(page), limit: parseInt(limit) })
+    return res.json({ campaigns, total, page: pageNum, limit: limitNum })
   } catch (err) {
     console.error('[Newsletter] List campaigns error:', err)
     return res.status(500).json({ error: 'Failed to fetch campaigns' })
@@ -477,7 +476,6 @@ router.post('/campaigns', requireAdmin, async (req, res) => {
       }
     })
     
-    console.log(`[Newsletter] Campaign Draft Created: ${campaign.id} by Admin: ${req.user.name}`)
     return res.status(201).json({ campaign })
   } catch (err) {
     console.error('[Newsletter] Create campaign error:', err)
@@ -506,7 +504,6 @@ router.patch('/campaigns/:id', requireAdmin, async (req, res) => {
       }
     })
     
-    console.log(`[Newsletter] Campaign Draft Updated: ${campaign.id}`)
     return res.json({ campaign })
   } catch (err) {
     console.error('[Newsletter] Update campaign error:', err)
