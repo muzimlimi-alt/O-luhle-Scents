@@ -954,6 +954,7 @@ router.post('/email/bulk', requireAdmin, async (req, res, next) => {
     })
 
     // In production, use a queue (Bull/Redis). For now, simple loop or BCC.
+    const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     const mailOptions = {
       from: `"TOCA" <${process.env.EMAIL_USER}>`,
       bcc: emails,
@@ -962,7 +963,7 @@ router.post('/email/bulk', requireAdmin, async (req, res, next) => {
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
           <h2 style="color: #d4af37;">TOCA</h2>
           <div style="padding: 20px; border: 1px solid #eee; border-radius: 10px;">
-            ${body.replace(/\n/g, '<br>')}
+            ${escHtml(body).replace(/\n/g, '<br>')}
           </div>
           <p style="font-size: 12px; color: #999; margin-top: 20px; text-align: center;">
             You are receiving this email as a registered customer of TOCA.
@@ -1016,8 +1017,9 @@ router.post('/email/abandoned/:orderId', requireAdmin, async (req, res, next) =>
       auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
     })
 
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     const checkoutUrl = `${process.env.FRONTEND_URL}/checkout.html?recover=${order.id}`
-    const itemsHtml = order.items.map(i => `<li>${i.variant.product.name} (${i.variant.size}) x ${i.quantity}</li>`).join('')
+    const itemsHtml = order.items.map(i => `<li>${esc(i.variant.product.name)} (${esc(i.variant.size)}) x ${i.quantity}</li>`).join('')
 
     const mailOptions = {
       from: `"TOCA" <${process.env.EMAIL_USER}>`,
@@ -1026,7 +1028,7 @@ router.post('/email/abandoned/:orderId', requireAdmin, async (req, res, next) =>
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #d4af37;">TOCA</h2>
-          <p>Hi ${order.customer.name || 'there'},</p>
+          <p>Hi ${esc(order.customer.name) || 'there'},</p>
           <p>We noticed you left some exquisite items in your cart. They are still reserved for you, but not for long!</p>
           <ul>${itemsHtml}</ul>
           <p>Total: <strong>R${Number(order.totalAmount).toLocaleString()}</strong></p>
@@ -1042,6 +1044,9 @@ router.post('/email/abandoned/:orderId', requireAdmin, async (req, res, next) =>
     await prisma.order.update({
       where: { id: order.id },
       data: { abandonedEmailSent: true }
+    })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'SEND_ABANDONED_EMAIL', entity: 'Order', entityId: order.id, details: { customerEmail: order.customer.email } }
     })
 
     res.json({ success: true })
