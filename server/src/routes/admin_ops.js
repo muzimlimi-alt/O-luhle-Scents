@@ -16,6 +16,7 @@ import { createExchange } from '../lib/exchangeService.js'
 import { validateCoupon } from '../lib/couponService.js'
 import configStore from '../lib/configStore.js'
 import { createApprovalRequest } from '../lib/approvalService.js'
+import { generateInvoicePDF } from '../utils/pdfGenerator.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const router = Router()
@@ -282,6 +283,9 @@ router.post('/products/:productId/suppliers', requireAdmin, async (req, res, nex
       },
       include: { supplier: true }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'LINK_PRODUCT_SUPPLIER', entity: 'Product', entityId: req.params.productId, details: { supplierId, isPrimary: !!isPrimary } }
+    })
     res.status(201).json(productSupplier)
   } catch (err) {
     if (err.code === 'P2002') return res.status(400).json({ error: 'That supplier is already linked to this product' })
@@ -291,7 +295,12 @@ router.post('/products/:productId/suppliers', requireAdmin, async (req, res, nex
 
 router.delete('/product-suppliers/:id', requireAdmin, async (req, res, next) => {
   try {
+    const existing = await prisma.productSupplier.findUnique({ where: { id: req.params.id } })
+    if (!existing) return res.status(404).json({ error: 'Product supplier link not found' })
     await prisma.productSupplier.delete({ where: { id: req.params.id } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UNLINK_PRODUCT_SUPPLIER', entity: 'Product', entityId: existing.productId, details: { supplierId: existing.supplierId } }
+    })
     res.status(204).end()
   } catch (err) { next(err) }
 })
@@ -345,7 +354,9 @@ router.post('/purchases', requireAdmin, async (req, res, next) => {
       },
       include: { supplier: true, items: { include: { variant: { include: { product: true } } } } }
     })
-
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_PURCHASE_ORDER', entity: 'Purchase', entityId: purchase.id, details: { supplierId: supplierId || null, totalCost, itemCount: items.length } }
+    })
     res.status(201).json(purchase)
   } catch (err) { next(err) }
 })
@@ -550,6 +561,9 @@ router.patch('/inventory/:variantId/threshold', requireAdmin, async (req, res, n
     const updated = await prisma.inventory.update({
       where: { variantId: req.params.variantId },
       data: { lowStockThreshold: value }
+    })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_INVENTORY_THRESHOLD', entity: 'ProductVariant', entityId: req.params.variantId, details: { lowStockThreshold: value } }
     })
     res.json(updated)
   } catch (err) { next(err) }
@@ -861,6 +875,7 @@ router.get('/customers', requireAdmin, async (req, res, next) => {
   try {
     const customers = await prisma.customer.findMany({
       orderBy: { createdAt: 'desc' },
+      take: 500,
       include: {
         _count: { select: { orders: true } },
         orders: {
@@ -1011,32 +1026,6 @@ router.post('/email/abandoned/:orderId', requireAdmin, async (req, res, next) =>
 })
 
 import archiver from 'archiver'
-
-// ─── INVOICES ───────────────────────────────────────────────────────────────
-router.get('/invoices', requireAdmin, async (req, res, next) => {
-  try {
-    const invoices = await prisma.invoice.findMany({
-      include: { order: { include: { customer: true } } },
-      orderBy: { issuedDate: 'desc' }
-    })
-    res.json(invoices)
-  } catch (err) { next(err) }
-})
-
-// GET individual PDF
-router.get('/invoices/:id/pdf', requireAdmin, async (req, res, next) => {
-  try {
-    const inv = await prisma.invoice.findUnique({ where: { id: req.params.id } })
-    if (!inv || !inv.pdfUrl) return res.status(404).send('Invoice PDF not found')
-    
-    const filePath = path.join(__dirname, '../../../invoices', inv.pdfUrl)
-    if (!fs.existsSync(filePath)) return res.status(404).send('File missing on server')
-    
-    res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', `attachment; filename=${inv.pdfUrl}`)
-    fs.createReadStream(filePath).pipe(res)
-  } catch (err) { next(err) }
-})
 
 // POST Bulk Invoices ZIP
 router.post('/invoices/bulk-pdf', requireAdmin, async (req, res, next) => {
