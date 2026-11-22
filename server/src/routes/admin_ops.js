@@ -32,15 +32,27 @@ router.get('/coupons', requireAdmin, async (req, res, next) => {
   }
 })
 
+const VALID_DISCOUNT_TYPES = ['PERCENT', 'PERCENTAGE', 'FIXED']
+
 router.post('/coupons', requireAdmin, async (req, res, next) => {
   try {
     const { code, discountType, value, expiryDate, usageLimit } = req.body
     if (!code || !code.trim()) {
       return res.status(400).json({ error: 'Coupon code is required' })
     }
+    const resolvedType = discountType || 'PERCENT'
+    if (!VALID_DISCOUNT_TYPES.includes(resolvedType)) {
+      return res.status(400).json({ error: `discountType must be one of: ${VALID_DISCOUNT_TYPES.join(', ')}` })
+    }
     const parsedValue = parseFloat(value)
     if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
       return res.status(400).json({ error: 'Valid discount value is required' })
+    }
+    if ((resolvedType === 'PERCENT' || resolvedType === 'PERCENTAGE') && parsedValue > 100) {
+      return res.status(400).json({ error: 'Percentage discount cannot exceed 100%' })
+    }
+    if (expiryDate && Number.isNaN(new Date(expiryDate).getTime())) {
+      return res.status(400).json({ error: 'expiryDate is not a valid date' })
     }
 
     const cleanCode = code.trim().toUpperCase()
@@ -48,7 +60,7 @@ router.post('/coupons', requireAdmin, async (req, res, next) => {
       const created = await tx.coupon.create({
         data: {
           code: cleanCode,
-          discountType: discountType || 'PERCENT',
+          discountType: resolvedType,
           value: parsedValue,
           expiryDate: expiryDate ? new Date(expiryDate) : null,
           usageLimit: usageLimit ? parseInt(usageLimit) : null
