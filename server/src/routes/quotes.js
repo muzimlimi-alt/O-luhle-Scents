@@ -95,7 +95,9 @@ router.patch('/admin/:id/status', requireAdmin, async (req, res, next) => {
     if (status === 'approved') {
        await generateQuotePDF(quote.id)
     }
-    
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_QUOTE_STATUS', entity: 'Quote', entityId: quote.id, details: { status } }
+    })
     res.json(quote)
   } catch (err) { next(err) }
 })
@@ -185,6 +187,10 @@ router.post('/admin/:id/convert', requireAdmin, async (req, res, next) => {
        await tx.quote.update({
          where: { id: quoteId },
          data: { status: 'converted' }
+       })
+
+       await tx.auditLog.create({
+         data: { adminUserId: req.adminId, action: 'CONVERT_QUOTE_TO_ORDER', entity: 'Quote', entityId: quoteId, details: { orderId: order.id, paymentMethod: paymentMethod || null } }
        })
 
        return order
