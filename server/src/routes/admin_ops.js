@@ -1330,6 +1330,9 @@ router.post('/shipping-methods', requireAdmin, async (req, res, next) => {
         estimatedDays: estimatedDays ? parseInt(estimatedDays) : null
       }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_SHIPPING_METHOD', entity: 'ShippingMethod', entityId: method.id, details: { key: method.key, name: method.name } }
+    })
     res.status(201).json(method)
   } catch (err) { next(err) }
 })
@@ -1346,6 +1349,9 @@ router.patch('/shipping-methods/:id', requireAdmin, async (req, res, next) => {
         ...(active !== undefined && { active: !!active }),
       }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_SHIPPING_METHOD', entity: 'ShippingMethod', entityId: method.id, details: { name: method.name, active: method.active } }
+    })
     res.json(method)
   } catch (err) { next(err) }
 })
@@ -1356,6 +1362,9 @@ router.delete('/shipping-methods/:id', requireAdmin, async (req, res, next) => {
     // a frozen string snapshot, but keeping the row avoids ever losing which
     // key a historical fulfillment actually used.
     const method = await prisma.shippingMethod.update({ where: { id: req.params.id }, data: { active: false } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'DISABLE_SHIPPING_METHOD', entity: 'ShippingMethod', entityId: method.id, details: { key: method.key, name: method.name } }
+    })
     res.json(method)
   } catch (err) { next(err) }
 })
@@ -1379,9 +1388,13 @@ router.post('/tax-rates', requireAdmin, async (req, res, next) => {
 
     const result = await prisma.$transaction(async (tx) => {
       if (isDefault) await tx.taxRate.updateMany({ data: { isDefault: false }, where: { isDefault: true } })
-      return tx.taxRate.create({
+      const created = await tx.taxRate.create({
         data: { name: name.trim(), rate: parsedRate, region: region || null, isDefault: !!isDefault }
       })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'CREATE_TAX_RATE', entity: 'TaxRate', entityId: created.id, details: { name: created.name, rate: parsedRate, isDefault: created.isDefault } }
+      })
+      return created
     })
     res.status(201).json(result)
   } catch (err) { next(err) }
@@ -1398,7 +1411,7 @@ router.patch('/tax-rates/:id', requireAdmin, async (req, res, next) => {
     }
     const result = await prisma.$transaction(async (tx) => {
       if (isDefault) await tx.taxRate.updateMany({ data: { isDefault: false }, where: { isDefault: true } })
-      return tx.taxRate.update({
+      const updated = await tx.taxRate.update({
         where: { id: req.params.id },
         data: {
           ...(name !== undefined && { name }),
@@ -1408,6 +1421,10 @@ router.patch('/tax-rates/:id', requireAdmin, async (req, res, next) => {
           ...(active !== undefined && { active: !!active }),
         }
       })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'UPDATE_TAX_RATE', entity: 'TaxRate', entityId: updated.id, details: { name: updated.name, rate: Number(updated.rate), isDefault: updated.isDefault } }
+      })
+      return updated
     })
     res.json(result)
   } catch (err) { next(err) }
@@ -1416,6 +1433,9 @@ router.patch('/tax-rates/:id', requireAdmin, async (req, res, next) => {
 router.delete('/tax-rates/:id', requireAdmin, async (req, res, next) => {
   try {
     const rate = await prisma.taxRate.update({ where: { id: req.params.id }, data: { active: false, isDefault: false } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'DISABLE_TAX_RATE', entity: 'TaxRate', entityId: rate.id, details: { name: rate.name } }
+    })
     res.json(rate)
   } catch (err) { next(err) }
 })
