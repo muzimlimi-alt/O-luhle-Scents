@@ -85,7 +85,8 @@ router.get('/admin', requireAdmin, async (req, res, next) => {
     const { status } = req.query
     const testimonials = await prisma.testimonial.findMany({
       where: status ? { status } : undefined,
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }]
+      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+      take: 200,
     })
     res.json(testimonials)
   } catch (err) { next(err) }

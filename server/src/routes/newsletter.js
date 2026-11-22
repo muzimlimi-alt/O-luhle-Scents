@@ -222,14 +222,16 @@ router.post('/subscribers/bulk', requireAdmin, async (req, res) => {
       await prisma.subscriber.deleteMany({
         where: { id: { in: ids } }
       })
+      await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'BULK_DELETE_SUBSCRIBERS', entity: 'Subscriber', details: { count: ids.length } } }).catch(() => {})
       return res.status(200).json({ success: true, message: `Successfully deleted ${ids.length} subscribers.` })
     }
-    
+
     if (action === 'unsubscribe') {
       await prisma.subscriber.updateMany({
         where: { id: { in: ids } },
         data: { status: 'unsubscribed' }
       })
+      await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'BULK_UNSUBSCRIBE_SUBSCRIBERS', entity: 'Subscriber', details: { count: ids.length } } }).catch(() => {})
       return res.status(200).json({ success: true, message: `Successfully unsubscribed ${ids.length} entries.` })
     }
     
@@ -303,7 +305,7 @@ router.post('/subscribers', requireAdmin, async (req, res) => {
         data: { email, status: 'active', source: 'admin', addedBy: req.user.name, unsubscribeToken: token, tokenExpiresAt: tokenExpiry() }
       })
     }
-    
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'ADD_SUBSCRIBER', entity: 'Subscriber', entityId: subscriber.id, details: { email } } }).catch(() => {})
     return res.status(201).json({ subscriber })
   } catch (err) {
     console.error('[Newsletter] Add subscriber error:', err)
@@ -324,7 +326,7 @@ router.patch('/subscribers/:id', requireAdmin, async (req, res) => {
       data: { status },
       select: { id: true, email: true, status: true, source: true, addedBy: true, createdAt: true }
     })
-    
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'UPDATE_SUBSCRIBER', entity: 'Subscriber', entityId: subscriber.id, details: { status } } }).catch(() => {})
     return res.json({ subscriber })
   } catch (err) {
     console.error('[Newsletter] Update subscriber error:', err)
@@ -338,6 +340,7 @@ router.patch('/subscribers/:id', requireAdmin, async (req, res) => {
 router.delete('/subscribers/:id', requireAdmin, async (req, res) => {
   try {
     await prisma.subscriber.delete({ where: { id: req.params.id } })
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'DELETE_SUBSCRIBER', entity: 'Subscriber', entityId: req.params.id } }).catch(() => {})
     return res.status(204).send()
   } catch (err) {
     console.error('[Newsletter] Delete subscriber error:', err)
@@ -475,7 +478,7 @@ router.post('/campaigns', requireAdmin, async (req, res) => {
         adminUserId: req.user.id
       }
     })
-    
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'CREATE_NEWSLETTER_CAMPAIGN', entity: 'NewsletterCampaign', entityId: campaign.id, details: { subject: campaign.subject } } }).catch(() => {})
     return res.status(201).json({ campaign })
   } catch (err) {
     console.error('[Newsletter] Create campaign error:', err)
@@ -503,7 +506,7 @@ router.patch('/campaigns/:id', requireAdmin, async (req, res) => {
         updatedAt: new Date()
       }
     })
-    
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'UPDATE_NEWSLETTER_CAMPAIGN', entity: 'NewsletterCampaign', entityId: campaign.id, details: { subject: campaign.subject } } }).catch(() => {})
     return res.json({ campaign })
   } catch (err) {
     console.error('[Newsletter] Update campaign error:', err)
@@ -518,8 +521,9 @@ router.delete('/campaigns/:id', requireAdmin, async (req, res) => {
   try {
     const campaign = await prisma.newsletterCampaign.findUnique({ where: { id: req.params.id } })
     if (campaign?.status === 'sent') return res.status(400).json({ error: 'Cannot delete a sent campaign.' })
-    
+
     await prisma.newsletterCampaign.delete({ where: { id: req.params.id } })
+    await prisma.auditLog.create({ data: { adminUserId: req.adminId, action: 'DELETE_NEWSLETTER_CAMPAIGN', entity: 'NewsletterCampaign', entityId: req.params.id, details: { subject: campaign?.subject } } }).catch(() => {})
     return res.status(204).send()
   } catch (err) {
     console.error('[Newsletter] Delete campaign error:', err)
