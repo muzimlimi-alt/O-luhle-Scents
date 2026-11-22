@@ -10,7 +10,7 @@ const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 router.get('/', requireAdmin, async (req, res, next) => {
   try {
-    const budgets = await prisma.budget.findMany({ include: { lines: true }, orderBy: { startDate: 'desc' } })
+    const budgets = await prisma.budget.findMany({ include: { lines: true }, orderBy: { startDate: 'desc' }, take: 100 })
     res.json(budgets)
   } catch (err) { next(err) }
 })
@@ -45,6 +45,9 @@ router.post('/', requireAdmin, async (req, res, next) => {
         lines: { create: lines.map(l => ({ accountCode: l.accountCode, budgetedAmount: parseFloat(l.budgetedAmount) })) }
       },
       include: { lines: true }
+    })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_BUDGET', entity: 'Budget', entityId: budget.id, details: { name, startDate, endDate, lineCount: lines.length } }
     })
     res.status(201).json(budget)
   } catch (err) { next(err) }

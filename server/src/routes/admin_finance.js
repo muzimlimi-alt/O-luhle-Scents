@@ -140,7 +140,8 @@ router.get('/ledger/:accountCode', requireAdmin, async (req, res, next) => {
     const lines = await prisma.journalLine.findMany({
       where: { accountId: account.id, journal: dateRangeWhere(from, to) },
       include: { journal: true },
-      orderBy: { journal: { date: 'asc' } }
+      orderBy: { journal: { date: 'asc' } },
+      take: 1000
     })
 
     let running = 0
@@ -185,7 +186,8 @@ router.get('/journals', requireAdmin, async (req, res, next) => {
     const journals = await prisma.journal.findMany({
       where,
       include: { lines: { include: { account: true } } },
-      orderBy: { date: 'desc' }
+      orderBy: { date: 'desc' },
+      take: 500
     })
 
     if (format) {
