@@ -415,6 +415,9 @@ router.patch('/:id/fulfill', requireAdmin, async (req, res, next) => {
       estimatedDelivery
     })
 
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'FULFILL_ORDER', entity: 'Order', entityId: order.id, details: { trackingNumber, courierKey } }
+    })
     // Send WhatsApp notification
     await sendWhatsAppNotification(order.id, 'SHIPPED')
     await emailOnStatusChange(order.id, previousStatus, 'shipped')
