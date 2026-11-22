@@ -219,7 +219,10 @@ textarea:focus-visible {
 
 /* Used across Dashboard/AdminUsers/Analytics/Quotes to keep a wide table's
    overflow contained to itself instead of the whole page scrolling sideways. */
-.table-responsive {
+.table-responsive,
+.t-scroll,
+.table-scroll,
+.table-wrapper {
   overflow-x: auto;
 }
 

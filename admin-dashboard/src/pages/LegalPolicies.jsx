@@ -76,8 +76,8 @@ function PolicyList({ onSelect, onNew, refreshKey }) {
           <Plus size={15} style={{ marginRight: 6 }} />New Policy
         </button>
       </div>
-      <div className="data-table-wrapper">
-        <table className="data-table">
+      <div className="data-table-wrapper" style={{ overflowX: 'auto' }}>
+        <table className="data-table" style={{ minWidth: 640 }}>
           <thead>
             <tr>
               <th>Title</th>
@@ -166,7 +166,7 @@ function VersionHistory({ policyId, currentVersion, onRestore }) {
           ) : versions.length === 0 ? (
             <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>No versions recorded.</p>
           ) : (
-            <table className="data-table" style={{ fontSize: '0.82rem' }}>
+            <div style={{ overflowX: 'auto' }}><table className="data-table" style={{ fontSize: '0.82rem', minWidth: 560 }}>
               <thead>
                 <tr>
                   <th>Version</th>
@@ -199,7 +199,7 @@ function VersionHistory({ policyId, currentVersion, onRestore }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
       )}

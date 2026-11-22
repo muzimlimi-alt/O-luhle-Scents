@@ -299,7 +299,7 @@ export function Products() {
             <LoadingState label="Loading products..." />
           ) : products.length === 0 ? (
             <EmptyState icon={<Package size={40} />} title="No products found" description="Adjust your search or filters, or create your first product." />
-          ) : view === 'table' ? (
+          ) : (view === 'table' && window.innerWidth > 768) ? (
             <div className="t-scroll">
               <table className="tbl">
                 <caption className="vh">Product catalogue. Select a product name to edit it.</caption>
@@ -325,7 +325,7 @@ export function Products() {
                         <th scope="row" className="tbl-rowhead">
                           <button type="button" className="row-link" onClick={() => handleEdit(product)}>
                             {product.primaryImage ? (
-                              <img className="mono-thumb mono-thumb--img" src={`${API_ORIGIN}/images/products/${product.primaryImage}`} alt="" aria-hidden="true" />
+                              <img className="mono-thumb mono-thumb--img" src={`${API_ORIGIN}/images/products/${product.primaryImage}`} alt="" aria-hidden="true" loading="lazy" />
                             ) : (
                               <span className="mono-thumb" aria-hidden="true">{product.name?.charAt(0) || '?'}</span>
                             )}
@@ -386,7 +386,7 @@ export function Products() {
                     <div className="card-visual-sidebar">
                       <div className="image-atelier-frame">
                         {product.primaryImage ? (
-                          <img src={`${API_ORIGIN}/images/products/${product.primaryImage}`} alt={product.name} />
+                          <img src={`${API_ORIGIN}/images/products/${product.primaryImage}`} alt={product.name} loading="lazy" />
                         ) : (
                           <div className="image-placeholder">
                             <ImageIcon size={32} opacity={0.3} />
@@ -756,6 +756,7 @@ export function Products() {
           .card-visual-sidebar { width: 100%; max-width: 300px; }
           .card-main-body { width: 100%; min-width: 0; }
           .products-pagination { flex-direction: column; text-align: center; }
+          .seg { display: none; }
         }
       `}} />
     </div>
