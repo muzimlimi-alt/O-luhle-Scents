@@ -42,6 +42,9 @@ router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
     if (!title || !slug || !content) {
       return res.status(400).json({ error: 'title, slug and content are required' })
     }
+    if (effectiveDate && Number.isNaN(new Date(effectiveDate).getTime())) {
+      return res.status(400).json({ error: 'effectiveDate is not a valid date' })
+    }
     const existing = await prisma.legalPolicy.findUnique({ where: { slug } })
     if (existing) return res.status(409).json({ error: 'A policy with this slug already exists' })
 
@@ -94,6 +97,9 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
     if (!existing) return res.status(404).json({ error: 'Policy not found' })
 
     const { title, content, summary, effectiveDate, metaTitle, metaDescription, changeNotes } = req.body
+    if (effectiveDate && Number.isNaN(new Date(effectiveDate).getTime())) {
+      return res.status(400).json({ error: 'effectiveDate is not a valid date' })
+    }
     const newVersion = existing.version + 1
 
     const policy = await prisma.$transaction(async (tx) => {

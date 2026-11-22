@@ -5,6 +5,11 @@ import { sendExport } from '../lib/exportService.js'
 import { getComplianceSummary, getDeadlines, addDeadline, removeDeadline } from '../lib/complianceDashboardService.js'
 import prisma from '../lib/prisma.js'
 
+function badDate(val, name) {
+  if (val && Number.isNaN(new Date(val).getTime())) return `${name} is not a valid date`
+  return null
+}
+
 // Mounted at /api/admin/sars, admin-only at the mount point (see index.js) —
 // same treatment as finance/banking/settings. requireAdmin below is kept too
 // so auditor's read-only enforcement (middleware/auth.js) still applies
@@ -14,6 +19,8 @@ const router = Router()
 router.get('/vat/output-register', requireAdmin, async (req, res, next) => {
   try {
     const { startDate, endDate, format } = req.query
+    const dateErr = badDate(startDate, 'startDate') || badDate(endDate, 'endDate')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const data = await getOutputVatRegister({ startDate, endDate })
 
     if (format) {
@@ -33,6 +40,8 @@ router.get('/vat/output-register', requireAdmin, async (req, res, next) => {
 router.get('/vat/input-register', requireAdmin, async (req, res, next) => {
   try {
     const { startDate, endDate, format } = req.query
+    const dateErr = badDate(startDate, 'startDate') || badDate(endDate, 'endDate')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const data = await getInputVatRegister({ startDate, endDate })
 
     if (format) {
@@ -51,6 +60,8 @@ router.get('/vat/input-register', requireAdmin, async (req, res, next) => {
 router.get('/vat/summary', requireAdmin, async (req, res, next) => {
   try {
     const { startDate, endDate } = req.query
+    const dateErr = badDate(startDate, 'startDate') || badDate(endDate, 'endDate')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     res.json(await getVatSummary({ startDate, endDate }))
   } catch (err) { next(err) }
 })
