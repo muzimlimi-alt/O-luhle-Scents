@@ -40,6 +40,11 @@ const router = Router()
 // story_body is injected into the public homepage via innerHTML — strip
 // everything except a minimal formatting subset to close the stored-XSS surface.
 const SANITIZED_KEYS = new Set(['story_body'])
+
+// Keys whose values must not appear in audit logs (passwords, secrets, keys).
+// The audit log records that these settings were changed, but not what value
+// they were changed to — prevents credentials leaking into the audit trail.
+const SENSITIVE_KEY_PATTERN = /password|secret|key|token|pass|private/i
 const SANITIZE_OPTS = {
   allowedTags: ['p', 'br', 'strong', 'em', 'a', 'ul', 'ol', 'li'],
   allowedAttributes: { a: ['href'] },
@@ -112,14 +117,16 @@ router.post('/', requireRole('admin'), async (req, res, next) => {
           create: { key: s.key, value, group: s.group || 'general' }
         })
 
-        // Audit Log for every change
+        // Audit Log for every change — mask sensitive values so credentials
+        // never appear in the audit trail.
+        const auditValue = SENSITIVE_KEY_PATTERN.test(s.key) ? '[REDACTED]' : s.value
         await tx.auditLog.create({
           data: {
             adminUserId: req.adminId || null,
             action: 'UPDATE_SETTING',
             entity: 'GlobalSetting',
             entityId: null,
-            details: { key: s.key, value: s.value }
+            details: { key: s.key, value: auditValue }
           }
         })
       }
