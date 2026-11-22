@@ -838,7 +838,6 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), a
 // PATCH /api/products/:id
 router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10), async (req, res, next) => {
   try {
-    console.log('[PATCH /api/products/:id] Payload:', { id: req.params.id, body: req.body, files: req.files?.length });
     const {
       name, brand, description, categoryId, status, variants,
       collection, type, scentFamily,
@@ -891,8 +890,6 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
       const safeCategoryId = (categoryId && categoryId !== "" && categoryId !== "undefined") ? categoryId : null;
       const safeSupplierId = (req.body.supplierId && req.body.supplierId !== "" && req.body.supplierId !== "undefined") ? req.body.supplierId : null;
       const safeBrandId = (brandId && brandId !== "" && brandId !== "undefined") ? brandId : null;
-
-      console.log('[PATCH] Transaction Logic:', { safeCategoryId, safeSupplierId });
 
       // 1. Update Product details
       const p = await tx.product.update({
