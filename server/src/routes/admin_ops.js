@@ -689,6 +689,13 @@ router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
     if (!name || !email || !role || !password) {
       return res.status(400).json({ error: 'All fields are required' })
     }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' })
+    }
+    const VALID_ROLES = ['admin', 'shop_manager', 'staff', 'auditor']
+    if (!VALID_ROLES.includes(role)) {
+      return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` })
+    }
 
     const existing = await prisma.adminUser.findUnique({ where: { email } })
     if (existing) return res.status(400).json({ error: 'Email already exists' })
@@ -711,6 +718,12 @@ router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
 router.patch('/admin-users/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const { name, email, role, isActive } = req.body
+    if (role !== undefined) {
+      const VALID_ROLES = ['admin', 'shop_manager', 'staff', 'auditor']
+      if (!VALID_ROLES.includes(role)) {
+        return res.status(400).json({ error: `Role must be one of: ${VALID_ROLES.join(', ')}` })
+      }
+    }
     const user = await prisma.$transaction(async (tx) => {
       const updated = await tx.adminUser.update({
         where: { id: req.params.id },

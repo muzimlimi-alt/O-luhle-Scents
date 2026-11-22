@@ -71,6 +71,7 @@ export default function Notifications() {
   };
 
   const deleteNotification = async (id) => {
+    if (!window.confirm('Permanently delete this notification?')) return;
     try {
       await adminOpsApi.notifications.delete(id);
       fetchNotifications();
