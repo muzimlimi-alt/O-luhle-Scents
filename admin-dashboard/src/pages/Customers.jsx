@@ -6,6 +6,7 @@ import { DataTable } from '../components/DataTable';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { KpiCard } from '../components/KpiCard';
+import { useMessaging } from '../context/MessagingContext';
 import { Users, Mail, Search, ShoppingBag, Gem, Crown, UserX, Download } from 'lucide-react';
 
 // Tiers are derived live from real lifetime spend — nobody is assigned one,
@@ -28,6 +29,7 @@ const TIER_PILL = { Atelier: 'gold', Maison: 'info', 'Découverte': 'mute' };
 
 export default function Customers() {
   const navigate = useNavigate();
+  const { showMessage } = useMessaging();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -40,6 +42,7 @@ export default function Customers() {
         setCustomers(data);
       } catch (err) {
         console.error('Failed to fetch customers:', err);
+        showMessage('error', 'Load Failed', 'Could not load customer list. Please refresh.');
       } finally {
         setLoading(false);
       }
@@ -92,6 +95,7 @@ export default function Customers() {
     a.download = `customers_${segment}_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
   };
 
