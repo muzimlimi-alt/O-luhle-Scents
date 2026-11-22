@@ -56,7 +56,8 @@ export function ComplianceDashboard() {
     }
   };
 
-  const handleRemoveDeadline = async (id) => {
+  const handleRemoveDeadline = async (id, label) => {
+    if (!window.confirm(`Remove deadline "${label}"?`)) return;
     try {
       await sarsApi.deadlines.remove(id);
       fetchAll();
@@ -176,7 +177,7 @@ export function ComplianceDashboard() {
                         <StatusBadge tone={days < 0 ? 'error' : days <= 7 ? 'warning' : 'neutral'} label={days < 0 ? 'Overdue' : days === 0 ? 'Today' : `${days}d`} />
                       )}
                       {isAdminRole && (
-                        <button className="icon-btn danger" title="Remove" onClick={() => handleRemoveDeadline(d.id)}><Trash2 size={13} /></button>
+                        <button className="icon-btn danger" title="Remove" onClick={() => handleRemoveDeadline(d.id, d.label)}><Trash2 size={13} /></button>
                       )}
                     </div>
                   </div>
