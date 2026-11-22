@@ -48,6 +48,7 @@ export function Campaigns() {
       setCampaigns(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch campaigns:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load campaigns. Please refresh.');
     } finally {
       setLoading(false);
     }

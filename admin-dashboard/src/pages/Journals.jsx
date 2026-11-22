@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
 import { ExportButtons } from '../components/ExportButtons';
 import { ReceiptText, Eye } from 'lucide-react';
+import { useMessaging } from '../context/MessagingContext';
 
 const SOURCE_TYPES = ['ORDER_SALE', 'ORDER_PAYMENT', 'REFUND', 'PURCHASE_RECEIVE', 'SUPPLIER_PAYMENT', 'MANUAL'];
 const SOURCE_TONE = {
@@ -21,6 +22,7 @@ const SOURCE_TONE = {
 const fmt = (n) => `R${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function Journals() {
+  const { showMessage } = useMessaging();
   const [sourceType, setSourceType] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -39,6 +41,7 @@ export function Journals() {
       setJournals(Array.isArray(result) ? result : []);
     } catch (err) {
       console.error('Journals fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load journal entries. Please refresh.');
       setJournals([]);
     } finally {
       setLoading(false);

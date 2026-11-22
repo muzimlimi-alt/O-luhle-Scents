@@ -131,6 +131,7 @@ export function Products() {
       setTotalProducts(response.total || 0);
     } catch (err) {
       console.error('Failed to sync inventory:', err);
+      showMessage('error', 'Load Failed', 'Failed to load products. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -142,6 +143,7 @@ export function Products() {
       setCategories(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to resolve category list:', err);
+      showMessage('error', 'Load Failed', 'Failed to load category list for product editor. Please refresh.');
     }
   }, []);
 

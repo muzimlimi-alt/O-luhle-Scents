@@ -28,6 +28,7 @@ export function Suppliers() {
       setSuppliers(data);
     } catch (err) {
       console.error('Failed to fetch suppliers:', err);
+      showMessage('error', 'Load Failed', 'Failed to load suppliers. Please refresh.');
     } finally {
       setLoading(false);
     }

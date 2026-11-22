@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
 import { ExportButtons } from '../components/ExportButtons';
 import { Receipt, ArrowUpCircle, ArrowDownCircle, Scale } from 'lucide-react';
+import { useMessaging } from '../context/MessagingContext';
 
 const fmt = (n) => `R${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = (d) => new Date(d).toLocaleDateString();
@@ -39,6 +40,7 @@ function DateRangeFilter({ range }) {
 }
 
 function VatSummaryTab() {
+  const { showMessage } = useMessaging();
   const range = useVatRange();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -49,6 +51,7 @@ function VatSummaryTab() {
       setData(await sarsApi.vatSummary(range.params));
     } catch (err) {
       console.error('VAT summary fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load VAT summary. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);
@@ -93,6 +96,7 @@ function VatSummaryTab() {
 }
 
 function VatRegisterTab({ fetcher, path, kind }) {
+  const { showMessage } = useMessaging();
   const range = useVatRange();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -103,6 +107,7 @@ function VatRegisterTab({ fetcher, path, kind }) {
       setData(await fetcher(range.params));
     } catch (err) {
       console.error('VAT register fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load VAT register. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);

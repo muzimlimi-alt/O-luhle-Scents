@@ -56,6 +56,7 @@ export function Privacy() {
       setRetentionPolicies(policiesData);
     } catch (err) {
       console.error('Privacy module failed to load:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load privacy data. Please refresh.');
     } finally {
       setLoading(false);
     }

@@ -28,6 +28,7 @@ export function TaxRates() {
       setRates(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch tax rates:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load tax rates. Please refresh.');
     } finally {
       setLoading(false);
     }

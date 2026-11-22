@@ -33,6 +33,7 @@ export function ComplianceDashboard() {
       setDeadlines(d);
     } catch (err) {
       console.error('Compliance dashboard fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load compliance data. Please refresh.');
       setSummary(null);
     } finally {
       setLoading(false);

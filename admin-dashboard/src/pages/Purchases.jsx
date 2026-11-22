@@ -41,6 +41,7 @@ export function Purchases() {
       setPurchases(data);
     } catch (err) {
       console.error('Purchases API failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load purchase orders. Please refresh.');
       setPurchases([]);
     } finally {
       setLoading(false);

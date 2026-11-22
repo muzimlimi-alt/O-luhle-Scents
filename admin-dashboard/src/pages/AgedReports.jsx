@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
 import { ExportButtons } from '../components/ExportButtons';
 import { History, Users, Truck } from 'lucide-react';
+import { useMessaging } from '../context/MessagingContext';
 
 const fmt = (n) => `R${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -23,6 +24,7 @@ const TABS = [
 ];
 
 function AgingTab({ fetcher, path, partyLabel, totalLabel, idKey, partyKey, totalKey }) {
+  const { showMessage } = useMessaging();
   const [asOf, setAsOf] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -33,6 +35,7 @@ function AgingTab({ fetcher, path, partyLabel, totalLabel, idKey, partyKey, tota
       setData(await fetcher(asOf || undefined));
     } catch (err) {
       console.error('Aging report fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load aging report. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);

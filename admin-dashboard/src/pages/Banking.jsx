@@ -39,6 +39,7 @@ export function Banking() {
       setAccounts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Bank accounts fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load bank accounts. Please refresh.');
       setAccounts([]);
     } finally {
       setLoading(false);

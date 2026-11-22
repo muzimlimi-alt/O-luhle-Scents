@@ -50,6 +50,7 @@ function IncomeStatementTab() {
       setData(await financeApi.incomeStatement(params));
     } catch (err) {
       console.error('Income statement fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load income statement. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);
@@ -110,6 +111,7 @@ function BalanceSheetTab() {
       setData(await financeApi.balanceSheet(asOf || undefined));
     } catch (err) {
       console.error('Balance sheet fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load balance sheet. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);
@@ -167,6 +169,7 @@ function CashFlowTab() {
       setData(await financeApi.cashFlow(params));
     } catch (err) {
       console.error('Cash flow fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load cash flow statement. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);
@@ -251,6 +254,7 @@ function FiscalPeriodsTab() {
       setReopenRequests(approvals.filter(a => a.entityType === 'REOPEN_PERIOD'));
     } catch (err) {
       console.error('Fiscal periods fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load fiscal periods. Please refresh.');
       setPeriods([]);
     } finally {
       setLoading(false);
@@ -417,6 +421,7 @@ function FinanceOverview() {
       })));
     } catch (err) {
       console.error('Finance overview fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load finance overview. Please refresh.');
     } finally {
       setLoading(false);
     }

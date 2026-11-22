@@ -70,6 +70,7 @@ export function Reconciliation() {
       setData(await bankingApi.reconciliation(accountId, params));
     } catch (err) {
       console.error('Reconciliation fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load reconciliation data. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);

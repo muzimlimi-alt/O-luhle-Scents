@@ -91,6 +91,7 @@ export function Newsletters() {
       setSubTotal(response.total || 0);
     } catch (err) {
       console.error('Failed to load subscribers:', String(err));
+      showMessage('error', 'Load Failed', 'Failed to load subscriber list. Please refresh.');
     } finally {
       setSubLoading(false);
     }
@@ -190,6 +191,7 @@ export function Newsletters() {
       setCampTotal(response.total || 0);
     } catch (err) {
       console.error('Failed to load campaigns:', String(err));
+      showMessage('error', 'Load Failed', 'Failed to load newsletter campaigns. Please refresh.');
     } finally {
       setCampLoading(false);
     }

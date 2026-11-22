@@ -35,6 +35,7 @@ export function Collections() {
       setCollections(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch collections:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load collections. Please refresh.');
     } finally {
       setLoading(false);
     }

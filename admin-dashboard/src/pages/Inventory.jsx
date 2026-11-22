@@ -65,6 +65,7 @@ export function Inventory() {
       setLogs(logData);
     } catch (err) {
       console.error('Failed to fetch inventory data:', err);
+      showMessage('error', 'Load Failed', 'Failed to load inventory. Please refresh.');
     }
   }
 

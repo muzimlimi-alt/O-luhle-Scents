@@ -7,6 +7,7 @@ import { LoadingState } from '../components/LoadingState';
 import { EmptyState } from '../components/EmptyState';
 import { ExportButtons } from '../components/ExportButtons';
 import { BookOpen, Eye } from 'lucide-react';
+import { useMessaging } from '../context/MessagingContext';
 
 const TYPE_SECTIONS = [
   { type: 'ASSET', label: 'Assets' },
@@ -27,6 +28,7 @@ const COLUMNS = [
 ];
 
 export function GeneralLedger() {
+  const { showMessage } = useMessaging();
   const [asOf, setAsOf] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +43,7 @@ export function GeneralLedger() {
       setData(result);
     } catch (err) {
       console.error('Trial balance fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load trial balance. Please refresh.');
       setData(null);
     } finally {
       setLoading(false);
@@ -65,6 +68,7 @@ export function GeneralLedger() {
       setLedgerEntries(result);
     } catch (err) {
       console.error('Ledger fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load ledger entries. Please refresh.');
       if (requestIdRef.current === requestId) setLedgerEntries(null);
     } finally {
       if (requestIdRef.current === requestId) setLedgerLoading(false);

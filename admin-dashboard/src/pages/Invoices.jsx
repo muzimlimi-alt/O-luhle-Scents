@@ -18,6 +18,7 @@ export function Invoices() {
         setInvoices(data);
       } catch (err) {
         console.error('Invoices API failed:', err.message);
+        showMessage('error', 'Load Failed', 'Failed to load invoices. Please refresh.');
       } finally {
         setLoading(false);
       }

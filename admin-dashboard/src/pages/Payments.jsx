@@ -56,6 +56,7 @@ export default function Payments() {
       setPayments(data);
     } catch (err) {
       console.error('Failed to fetch payments:', err);
+      showMessage('error', 'Load Failed', 'Failed to load payments. Please refresh.');
     } finally {
       setLoading(false);
     }

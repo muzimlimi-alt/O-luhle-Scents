@@ -40,6 +40,7 @@ export function Quotes() {
       setQuotes(data);
     } catch (err) {
       console.error('Failed to fetch quotes:', err);
+      showMessage('error', 'Load Failed', 'Failed to load quotes. Please refresh.');
     } finally {
       setLoading(false);
     }

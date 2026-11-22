@@ -26,6 +26,7 @@ export function Expenses() {
       setExpenses(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Expenses fetch failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load expenses. Please refresh.');
       setExpenses([]);
     } finally {
       setLoading(false);

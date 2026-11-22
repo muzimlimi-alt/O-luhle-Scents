@@ -32,6 +32,7 @@ export function AttributeDefinitions() {
       setDefinitions(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch attribute definitions:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load attribute definitions. Please refresh.');
     } finally {
       setLoading(false);
     }
