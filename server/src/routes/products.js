@@ -667,7 +667,8 @@ router.get('/low-stock', requirePerm('products', 'read'), async (req, res, next)
     const threshold = parseInt(req.query.threshold) || 5
     const lowStock = await prisma.inventory.findMany({
       where: { quantity: { lt: threshold } },
-      include: { variant: { include: { product: { include: { supplier: true } } } } }
+      include: { variant: { include: { product: { include: { supplier: true } } } } },
+      take: 500,
     })
     res.json(lowStock)
   } catch (err) { next(err) }
