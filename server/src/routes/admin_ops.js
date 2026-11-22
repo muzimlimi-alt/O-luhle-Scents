@@ -710,11 +710,16 @@ router.get('/admin-users', requireAdmin, async (req, res, next) => {
 // (F1 of the POPIA audit) — admin-only, unlike the rest of this file's operational
 // routes which any of the four roles can reach. Listing (GET above) stays open to
 // all roles: seeing the staff directory is low-risk and useful for e.g. an auditor.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
   try {
     const { name, email, role, password } = req.body
     if (!name || !email || !role || !password) {
       return res.status(400).json({ error: 'All fields are required' })
+    }
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Invalid email address' })
     }
     if (password.length < 8) {
       return res.status(400).json({ error: 'Password must be at least 8 characters' })
@@ -745,6 +750,9 @@ router.post('/admin-users', requireRole('admin'), async (req, res, next) => {
 router.patch('/admin-users/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const { name, email, role, isActive } = req.body
+    if (email !== undefined && !EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Invalid email address' })
+    }
     if (role !== undefined) {
       const VALID_ROLES = ['admin', 'shop_manager', 'staff', 'auditor']
       if (!VALID_ROLES.includes(role)) {
