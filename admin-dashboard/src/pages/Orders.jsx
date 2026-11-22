@@ -64,12 +64,12 @@ export function Orders() {
         paymentStatus: paymentFilter || undefined
       });
       setOrders(items);
-    } catch (err) {
-      console.warn('Orders API failed:', err.message);
+    } catch {
+      showMessage('error', 'Load Failed', 'Failed to load orders. Please refresh.');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, paymentFilter]);
+  }, [statusFilter, paymentFilter, showMessage]);
 
   useEffect(() => {
     fetchOrders();

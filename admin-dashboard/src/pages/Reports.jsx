@@ -29,7 +29,7 @@ export function Reports() {
   useEffect(() => {
     adminOpsApi.reports.inventorySummary()
       .then(setSummary)
-      .catch(err => console.warn('Inventory summary failed:', err.message))
+      .catch(() => showMessage('error', 'Load Failed', 'Inventory summary could not be loaded.'))
       .finally(() => setSummaryLoading(false));
   }, []);
 
@@ -37,7 +37,7 @@ export function Reports() {
     setFinanceLoading(true);
     adminOpsApi.reports.financeSummary(financePeriod)
       .then(setFinance)
-      .catch(err => console.warn('Finance summary failed:', err.message))
+      .catch(() => showMessage('error', 'Load Failed', 'Finance summary could not be loaded.'))
       .finally(() => setFinanceLoading(false));
   }, [financePeriod]);
 
@@ -45,7 +45,7 @@ export function Reports() {
     setCategoryRevenueLoading(true);
     adminOpsApi.reports.revenueByCategory(financePeriod)
       .then(setCategoryRevenue)
-      .catch(err => console.warn('Category revenue failed:', err.message))
+      .catch(() => showMessage('error', 'Load Failed', 'Category revenue could not be loaded.'))
       .finally(() => setCategoryRevenueLoading(false));
   }, [financePeriod]);
 

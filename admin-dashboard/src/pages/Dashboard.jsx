@@ -135,8 +135,8 @@ export function Dashboard() {
           setReviews((testimonials || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5));
           setAnalytics(analyticsData);
         }
-      } catch (err) {
-        console.warn('Dashboard metrics failed:', err.message);
+      } catch {
+        showMessage('error', 'Load Failed', 'Dashboard metrics could not be loaded. Please refresh.');
       } finally {
         if (isMounted) setLoading(false);
       }
