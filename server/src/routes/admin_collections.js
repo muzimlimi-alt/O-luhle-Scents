@@ -70,6 +70,7 @@ router.get('/', async (req, res, next) => {
     const collections = await prisma.collection.findMany({
       where: isAdmin ? {} : { isActive: true },
       orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+      take: 200,
       select: {
         id: true,
         name: true,
@@ -249,6 +250,7 @@ router.post('/:id/products', requirePerm('collections', 'link'), async (req, res
       data: productIds.map((productId) => ({ productId, collectionId: req.params.id })),
       skipDuplicates: true,
     })
+    await audit(req, { action: 'COLLECTION_PRODUCTS_ADDED', entity: 'Collection', entityId: req.params.id, details: { productIds, added: result.count } })
     res.json({ added: result.count })
   } catch (err) {
     next(err)
@@ -266,6 +268,7 @@ router.delete('/:id/products/:productId', requirePerm('collections', 'link'), as
         },
       },
     })
+    await audit(req, { action: 'COLLECTION_PRODUCT_REMOVED', entity: 'Collection', entityId: req.params.id, details: { productId: req.params.productId } })
     res.status(204).end()
   } catch (err) {
     if (err.code === 'P2025') return res.status(404).json({ error: 'Link not found' })
