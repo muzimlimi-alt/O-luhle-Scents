@@ -165,7 +165,7 @@ export function Dashboard() {
     try {
       await metricsApi.sendRecovery(orderId);
       showMessage('success', 'Recovery Email Sent', 'The customer has been notified about their abandoned cart.');
-      window.location.reload(); // Simple refresh for state
+      setData((prev) => ({ ...prev, abandoned: prev.abandoned.filter((c) => c.id !== orderId) }));
     } catch (err) {
       showMessage('error', 'Send Failed', err.message);
     }
@@ -191,7 +191,7 @@ export function Dashboard() {
   const dailyOrders = daily.map((d) => d.count);
   const dailyAOV = daily.map((d) => (d.count > 0 ? d.revenue / d.count : 0));
 
-  const isAuditor = user?.role === 'auditor';
+  const isAuditor = user?.role?.toLowerCase() === 'auditor';
 
   const activity = useMemo(() => {
     const orderEvents = recentOrders.map((o) => ({
