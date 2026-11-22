@@ -90,19 +90,22 @@ export async function releaseReservation(tx, reservation) {
 
 // The only path allowed to change on-hand quantity outside a sale: purchase
 // receiving, manual corrections, and damage write-offs. Always ledgered.
+//
+// Uses a conditional atomic increment (updateMany WHERE quantity >= -delta)
+// to avoid the read-modify-write race: two concurrent adjustments on the
+// same variant cannot both read a stale quantity and silently overwrite
+// each other. reserveStock uses the same pattern via $executeRaw.
 export async function adjustStock(tx, { variantId, delta, changeType, reason, referenceId, productName, variantSize }) {
-  const inventory = await tx.inventory.findUnique({ where: { variantId } })
-  if (!inventory) throw new Error(`No inventory row for variant ${variantId}`)
+  const result = await tx.inventory.updateMany({
+    where: { variantId, quantity: { gte: -delta } },
+    data: { quantity: { increment: delta } }
+  })
 
-  const nextQuantity = inventory.quantity + delta
-  if (nextQuantity < 0) {
+  if (result.count === 0) {
+    const existing = await tx.inventory.findUnique({ where: { variantId } })
+    if (!existing) throw new Error(`No inventory row for variant ${variantId}`)
     throw Object.assign(new Error('Adjustment would take stock negative'), { status: 400 })
   }
-
-  await tx.inventory.update({
-    where: { variantId },
-    data: { quantity: nextQuantity }
-  })
 
   await tx.inventoryLog.create({
     data: {
@@ -116,7 +119,8 @@ export async function adjustStock(tx, { variantId, delta, changeType, reason, re
 
   await checkLowStockAndNotify(tx, variantId, productName, variantSize)
 
-  return nextQuantity
+  const updated = await tx.inventory.findUnique({ where: { variantId } })
+  return updated.quantity
 }
 
 async function checkLowStockAndNotify(tx, variantId, productName, variantSize) {
