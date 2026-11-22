@@ -101,6 +101,7 @@ export function Collections() {
     if (!editing) return;
     try {
       const updated = await collectionsApi.uploadImage(editing.id, file);
+      showMessage('success', 'Image Uploaded', 'Collection image has been updated.');
       setEditing(updated);
       fetchCollections();
     } catch (err) {
@@ -112,6 +113,7 @@ export function Collections() {
     if (!editing) return;
     try {
       const updated = await collectionsApi.removeImage(editing.id);
+      showMessage('success', 'Image Removed', 'Collection image has been cleared.');
       setEditing(updated);
       fetchCollections();
     } catch (err) {

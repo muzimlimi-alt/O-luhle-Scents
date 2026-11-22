@@ -1,18 +1,18 @@
 import { useState, useEffect } from 'react';
 import { adminOpsApi } from '../services/api';
 import { DataTable } from '../components/DataTable';
-import { Plus, Ticket, Calendar, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Plus, Ticket, Calendar, Trash2 } from 'lucide-react';
 import { Drawer } from '../components/Drawer';
 import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
+import { useMessaging } from '../context/MessagingContext';
 
 export function Coupons() {
+  const { showMessage } = useMessaging();
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
-  const [successMsg, setSuccessMsg] = useState(null);
 
   const [formData, setFormData] = useState({
     code: '',
@@ -29,7 +29,7 @@ export function Coupons() {
       setCoupons(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to fetch coupons:', err);
-      setError('Could not load coupons. Please try again.');
+      showMessage('error', 'Load Failed', 'Could not load coupons. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -45,18 +45,17 @@ export function Coupons() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(null);
 
     if (!formData.code.trim()) {
-      setError('Coupon code is required.');
+      showMessage('warning', 'Missing Field', 'Coupon code is required.');
       return;
     }
     if (!formData.value || parseFloat(formData.value) <= 0) {
-      setError('Please provide a valid discount value.');
+      showMessage('warning', 'Invalid Value', 'Please provide a valid discount value.');
       return;
     }
     if ((formData.discountType === 'PERCENT' || formData.discountType === 'PERCENTAGE') && parseFloat(formData.value) > 100) {
-      setError('Percentage discount cannot exceed 100%.');
+      showMessage('warning', 'Invalid Value', 'Percentage discount cannot exceed 100%.');
       return;
     }
 
@@ -71,6 +70,7 @@ export function Coupons() {
       };
 
       const newCoupon = await adminOpsApi.coupons.create(payload);
+      showMessage('success', 'Coupon Created', `Coupon "${newCoupon.code}" is now active.`);
       setCoupons(prev => [newCoupon, ...prev]);
       setIsModalOpen(false);
       setFormData({
@@ -80,11 +80,9 @@ export function Coupons() {
         expiryDate: '',
         usageLimit: '',
       });
-      setSuccessMsg(`Coupon "${newCoupon.code}" created successfully!`);
-      setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err) {
       console.error('Failed to create coupon:', err);
-      setError(err.message || 'Failed to create coupon.');
+      showMessage('error', 'Create Failed', err.message || 'Failed to create coupon.');
     } finally {
       setSubmitting(false);
     }
@@ -94,12 +92,11 @@ export function Coupons() {
     if (!window.confirm(`Are you sure you want to delete coupon "${code}"?`)) return;
     try {
       await adminOpsApi.coupons.delete(id);
+      showMessage('success', 'Coupon Deleted', `Coupon "${code}" has been removed.`);
       setCoupons(prev => prev.filter(c => c.id !== id));
-      setSuccessMsg(`Coupon "${code}" deleted successfully.`);
-      setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err) {
       console.error('Failed to delete coupon:', err);
-      setError(err.message || 'Failed to delete coupon.');
+      showMessage('error', 'Delete Failed', err.message || 'Failed to delete coupon.');
     }
   };
 
@@ -126,45 +123,11 @@ export function Coupons() {
         title="Coupons & Discounts"
         subtitle="Promotional codes available at checkout."
         actions={(
-          <button className="btn btn--primary" onClick={() => { setError(null); setIsModalOpen(true); }}>
+          <button className="btn btn--primary" onClick={() => setIsModalOpen(true)}>
             <Plus size={18} /> Create Coupon
           </button>
         )}
       />
-
-      {successMsg && (
-        <div style={{
-          padding: '12px 16px',
-          marginBottom: '16px',
-          borderRadius: '8px',
-          background: 'rgba(212, 175, 55, 0.1)',
-          border: '1px solid var(--color-primary, #D4AF37)',
-          color: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px'
-        }}>
-          <CheckCircle2 size={18} color="var(--color-primary, #D4AF37)" />
-          <span>{successMsg}</span>
-        </div>
-      )}
-
-      {error && !isModalOpen && (
-        <div style={{
-          padding: '12px 16px',
-          marginBottom: '16px',
-          borderRadius: '8px',
-          background: 'rgba(239, 68, 68, 0.1)',
-          border: '1px solid #ef4444',
-          color: '#ef4444',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px'
-        }}>
-          <AlertCircle size={18} />
-          <span>{error}</span>
-        </div>
-      )}
 
       <div className="card">
         <DataTable 
@@ -202,20 +165,6 @@ export function Coupons() {
       </div>
 
       <Drawer isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Create New Coupon" width={480}>
-        {error && (
-          <div style={{
-            padding: '10px 14px',
-            marginBottom: '14px',
-            borderRadius: '6px',
-            background: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid #ef4444',
-            color: '#ef4444',
-            fontSize: '0.875rem'
-          }}>
-            {error}
-          </div>
-        )}
-
         <form className="admin-form" onSubmit={handleSubmit}>
           <FormField label="Coupon Code" required>
             <input 

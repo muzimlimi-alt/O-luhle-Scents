@@ -138,6 +138,7 @@ export function Campaigns() {
     if (!editing) return;
     try {
       const updated = await campaignsApi.removeImage(editing.id, slot);
+      showMessage('success', 'Image Removed', `${slot === 'mobile' ? 'Mobile' : 'Desktop'} image cleared.`);
       setEditing(updated);
       fetchCampaigns();
     } catch (err) {
@@ -264,7 +265,7 @@ export function Campaigns() {
         )}
       />
 
-      <Drawer open={showModal} onClose={() => setShowModal(false)} title={editing ? 'Edit Campaign' : 'New Campaign'}>
+      <Drawer isOpen={showModal} onClose={() => setShowModal(false)} title={editing ? 'Edit Campaign' : 'New Campaign'}>
         <form onSubmit={handleSubmit}>
           <FormField label="Campaign Name" required>
             <input
