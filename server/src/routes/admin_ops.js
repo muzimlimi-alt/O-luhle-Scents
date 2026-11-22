@@ -114,8 +114,10 @@ router.get('/suppliers', requireAdmin, async (req, res, next) => {
 router.post('/suppliers', requireAdmin, async (req, res, next) => {
   try {
     const { name, contactEmail, phone } = req.body
+    if (!name?.trim()) return res.status(400).json({ error: 'Supplier name is required' })
+    if (name.length > 150) return res.status(400).json({ error: 'Supplier name must be 150 characters or fewer' })
     const supplier = await prisma.supplier.create({
-      data: { name, contactEmail, phone }
+      data: { name: name.trim(), contactEmail: contactEmail || null, phone: phone || null }
     })
     res.status(201).json(supplier)
   } catch (err) {
@@ -271,7 +273,8 @@ router.get('/purchases', requireAdmin, async (req, res, next) => {
   try {
     const purchases = await prisma.purchase.findMany({
       include: { supplier: true, items: { include: { variant: { include: { product: true } } } }, payments: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 500
     })
     res.json(purchases)
   } catch (err) {
@@ -285,7 +288,18 @@ router.post('/purchases', requireAdmin, async (req, res, next) => {
     const { supplierId, expectedDelivery, items = [] } = req.body
     if (!items.length) return res.status(400).json({ error: 'At least one line item is required' })
 
-    const totalCost = items.reduce((sum, i) => sum + (parseFloat(i.costPrice) || 0) * (parseInt(i.quantity) || 0), 0)
+    for (const item of items) {
+      const qty = parseInt(item.quantity)
+      const price = parseFloat(item.costPrice)
+      if (!Number.isFinite(qty) || qty <= 0) {
+        return res.status(400).json({ error: 'Each item must have a positive integer quantity' })
+      }
+      if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ error: 'Each item must have a non-negative cost price' })
+      }
+    }
+
+    const totalCost = items.reduce((sum, i) => sum + parseFloat(i.costPrice) * parseInt(i.quantity), 0)
 
     const purchase = await prisma.purchase.create({
       data: {
@@ -296,8 +310,8 @@ router.post('/purchases', requireAdmin, async (req, res, next) => {
         items: {
           create: items.map(i => ({
             variantId: i.variantId,
-            quantity: parseInt(i.quantity) || 0,
-            costPrice: parseFloat(i.costPrice) || 0
+            quantity: parseInt(i.quantity),
+            costPrice: parseFloat(i.costPrice)
           }))
         }
       },
@@ -436,7 +450,8 @@ router.get('/payments', requireAdmin, async (req, res, next) => {
   try {
     const payments = await prisma.payment.findMany({
       include: { order: { include: { customer: true } } },
-      orderBy: { paidAt: 'desc' }
+      orderBy: { paidAt: 'desc' },
+      take: 500
     })
     res.json(payments)
   } catch (err) {

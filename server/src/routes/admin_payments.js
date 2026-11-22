@@ -21,7 +21,8 @@ router.get('/', requireAdmin, async (req, res, next) => {
     const payments = await prisma.payment.findMany({
       where,
       include: { order: { include: { customer: true } }, statusHistory: { orderBy: { createdAt: 'asc' } } },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 500
     })
     res.json(payments)
   } catch (err) { next(err) }
