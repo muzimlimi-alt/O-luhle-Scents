@@ -11,7 +11,7 @@ const router = Router()
 
 router.get('/', requireAdmin, async (req, res, next) => {
   try {
-    const expenses = await prisma.expense.findMany({ orderBy: { date: 'desc' } })
+    const expenses = await prisma.expense.findMany({ orderBy: { date: 'desc' }, take: 500 })
     res.json(expenses)
   } catch (err) { next(err) }
 })

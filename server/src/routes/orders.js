@@ -374,6 +374,7 @@ router.get('/', requireAdmin, async (req, res, next) => {
       where,
       orderBy: { createdAt: 'desc' },
       include: { shippingAddress: true, items: true, customer: true },
+      take: 500,
     })
     res.json(orders)
   } catch (err) {

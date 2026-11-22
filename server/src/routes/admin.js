@@ -92,7 +92,8 @@ router.get('/metrics/abandoned', requireAdmin, async (req, res, next) => {
         abandonedEmailSent: false 
       },
       include: { customer: true, items: { include: { variant: { include: { product: true } } } } },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 200
     })
     res.json(abandonedOrders)
   } catch (err) { next(err) }
