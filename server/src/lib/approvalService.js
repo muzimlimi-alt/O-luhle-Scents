@@ -48,9 +48,19 @@ export async function approveRequest(requestId, approvedById) {
     throw Object.assign(new Error(`Unknown approval entityType: ${request.entityType}`), { status: 500 })
   }
 
-  const updated = await prisma.approvalRequest.update({
-    where: { id: requestId },
-    data: { status: 'APPROVED', approvedById, decidedAt: new Date() }
+  // Status update + audit log are atomic: if the status write fails after the
+  // domain action (refund posted, period reopened), the request stays PENDING
+  // and a second admin could approve it again — duplicate refund or double
+  // reopen. Wrapping these two writes prevents that partial-commit window.
+  const updated = await prisma.$transaction(async (tx) => {
+    const rec = await tx.approvalRequest.update({
+      where: { id: requestId },
+      data: { status: 'APPROVED', approvedById, decidedAt: new Date() }
+    })
+    await tx.auditLog.create({
+      data: { adminUserId: approvedById, action: 'APPROVE_REQUEST', entity: 'ApprovalRequest', entityId: requestId, details: { entityType: request.entityType, requestedById: request.requestedById } }
+    })
+    return rec
   })
 
   return { approvalRequest: updated, result }
@@ -64,8 +74,14 @@ export async function rejectRequest(requestId, approvedById, reason) {
     throw Object.assign(new Error('A different admin must decide this request — you cannot reject your own'), { status: 403 })
   }
 
-  return prisma.approvalRequest.update({
-    where: { id: requestId },
-    data: { status: 'REJECTED', approvedById, decidedAt: new Date(), payload: { ...request.payload, rejectionReason: reason || null } }
+  return prisma.$transaction(async (tx) => {
+    const rec = await tx.approvalRequest.update({
+      where: { id: requestId },
+      data: { status: 'REJECTED', approvedById, decidedAt: new Date(), payload: { ...request.payload, rejectionReason: reason || null } }
+    })
+    await tx.auditLog.create({
+      data: { adminUserId: approvedById, action: 'REJECT_REQUEST', entity: 'ApprovalRequest', entityId: requestId, details: { entityType: request.entityType, requestedById: request.requestedById, reason: reason || null } }
+    })
+    return rec
   })
 }
