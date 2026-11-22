@@ -72,7 +72,8 @@ router.get('/admin', requireAdmin, async (req, res, next) => {
   try {
     const quotes = await prisma.quote.findMany({
       orderBy: { createdAt: 'desc' },
-      include: { customer: true, items: { include: { variant: { include: { product: true } } } } }
+      include: { customer: true, items: { include: { variant: { include: { product: true } } } } },
+      take: 500
     })
     res.json(quotes)
   } catch (err) { next(err) }
@@ -82,6 +83,10 @@ router.get('/admin', requireAdmin, async (req, res, next) => {
 router.patch('/admin/:id/status', requireAdmin, async (req, res, next) => {
   try {
     const { status } = req.body
+    const VALID_QUOTE_STATUSES = ['draft', 'sent', 'approved', 'rejected', 'converted', 'expired']
+    if (!VALID_QUOTE_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_QUOTE_STATUSES.join(', ')}` })
+    }
     const quote = await prisma.quote.update({
       where: { id: req.params.id },
       data: { status }
