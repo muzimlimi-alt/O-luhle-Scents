@@ -108,6 +108,7 @@ export async function verifyPayment(paymentId, { adminUserId }) {
   if (!payment) throw Object.assign(new Error('Payment not found'), { status: 404 })
   if (payment.paymentMethod !== 'manual_eft') throw Object.assign(new Error('Not a Manual EFT payment'), { status: 400 })
   if (payment.eftVerificationStatus === 'VERIFIED') throw Object.assign(new Error('Already verified'), { status: 400 })
+  if (payment.eftVerificationStatus !== 'PROOF_UPLOADED') throw Object.assign(new Error('No proof of payment has been uploaded — cannot verify'), { status: 400 })
 
   const orderId = payment.orderId
   let outcome
@@ -198,6 +199,7 @@ export async function rejectPayment(paymentId, { reason, adminUserId }) {
   const payment = await prisma.payment.findUnique({ where: { id: paymentId } })
   if (!payment) throw Object.assign(new Error('Payment not found'), { status: 404 })
   if (payment.paymentMethod !== 'manual_eft') throw Object.assign(new Error('Not a Manual EFT payment'), { status: 400 })
+  if (payment.eftVerificationStatus === 'VERIFIED') throw Object.assign(new Error('Cannot reject an already-verified payment'), { status: 400 })
 
   const updated = await prisma.$transaction(async (tx) => {
     const result = await tx.payment.update({
