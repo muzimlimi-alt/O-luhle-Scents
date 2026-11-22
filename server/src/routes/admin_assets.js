@@ -21,6 +21,13 @@ router.post('/', requireAdmin, async (req, res, next) => {
     if (!name || !purchaseDate || !Number.isFinite(cost) || cost <= 0 || !Number.isInteger(life) || life <= 0) {
       return res.status(400).json({ error: 'name, purchaseDate, a positive purchaseCost, and a positive integer usefulLifeMonths are required' })
     }
+    if (Number.isNaN(new Date(purchaseDate).getTime())) {
+      return res.status(400).json({ error: 'purchaseDate is not a valid date' })
+    }
+    const salvageNum = salvageValue != null && salvageValue !== '' ? parseFloat(salvageValue) : 0
+    if (!Number.isFinite(salvageNum) || salvageNum < 0) {
+      return res.status(400).json({ error: 'salvageValue must be a non-negative number' })
+    }
 
     const asset = await prisma.$transaction(async (tx) => {
       const created = await tx.asset.create({
@@ -29,7 +36,7 @@ router.post('/', requireAdmin, async (req, res, next) => {
           category: category || null,
           purchaseDate: new Date(purchaseDate),
           purchaseCost: cost,
-          salvageValue: salvageValue != null && salvageValue !== '' ? parseFloat(salvageValue) : 0,
+          salvageValue: salvageNum,
           usefulLifeMonths: life,
           adminUserId: req.adminId
         }
@@ -92,6 +99,9 @@ router.post('/:id/dispose', requireAdmin, async (req, res, next) => {
     const proceeds = disposalProceeds != null && disposalProceeds !== '' ? parseFloat(disposalProceeds) : 0
     if (!Number.isFinite(proceeds) || proceeds < 0) {
       return res.status(400).json({ error: 'disposalProceeds must be a non-negative number' })
+    }
+    if (disposalDate && Number.isNaN(new Date(disposalDate).getTime())) {
+      return res.status(400).json({ error: 'disposalDate is not a valid date' })
     }
 
     const asset = await prisma.asset.findUnique({ where: { id: req.params.id }, include: { depreciationEntries: true } })
