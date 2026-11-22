@@ -61,6 +61,7 @@ export function Products() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [view, setView] = useState(loadView);
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 768px)').matches);
   const [draftCount, setDraftCount] = useState(null);
   const [pendingReviews, setPendingReviews] = useState([]);
 
@@ -75,6 +76,23 @@ export function Products() {
   useEffect(() => {
     try { localStorage.setItem(VIEW_KEY, view); } catch { /* noop */ }
   }, [view]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handle = (e) => setIsMobile(e.matches);
+    mq.addEventListener('change', handle);
+    return () => mq.removeEventListener('change', handle);
+  }, []);
+
+  // Force grid view on mobile — table view is hidden by CSS but the state
+  // needs to match so it doesn't snap back to table on first desktop resize.
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handler = (e) => { if (e.matches) setView('grid'); };
+    if (mq.matches) setView('grid');
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
 
   // Top-level categories first, each followed by its children — mirrors the
   // hierarchy set up in Admin -> Categories without needing a tree widget here.
@@ -231,10 +249,12 @@ export function Products() {
       <section className="card mb-6">
         <div className="card-head">
           <h3>Catalogue</h3>
-          <div className="seg" role="group" aria-label="Catalogue view">
-            <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button>
-            <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>Grid</button>
-          </div>
+          {!isMobile && (
+            <div className="seg" role="group" aria-label="Catalogue view">
+              <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button>
+              <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}>Grid</button>
+            </div>
+          )}
         </div>
 
         <div className="toolbar">
@@ -299,7 +319,7 @@ export function Products() {
             <LoadingState label="Loading products..." />
           ) : products.length === 0 ? (
             <EmptyState icon={<Package size={40} />} title="No products found" description="Adjust your search or filters, or create your first product." />
-          ) : (view === 'table' && window.innerWidth > 768) ? (
+          ) : (view === 'table' && !isMobile) ? (
             <div className="t-scroll">
               <table className="tbl">
                 <caption className="vh">Product catalogue. Select a product name to edit it.</caption>

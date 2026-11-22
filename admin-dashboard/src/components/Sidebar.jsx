@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   LayoutDashboard,
   Layers,
@@ -105,6 +106,7 @@ const NAV = [
     items: [
       {
         type: 'group', id: 'accounting', label: 'Accounting', icon: <Landmark size={18} />,
+        roles: ['admin'],
         children: [
           { path: '/finance/ledger', label: 'General Ledger', icon: <BookOpen size={16} /> },
           { path: '/finance/journals', label: 'Journals', icon: <ReceiptText size={16} /> },
@@ -116,6 +118,7 @@ const NAV = [
       },
       {
         type: 'group', id: 'sars', label: 'SARS Compliance', icon: <FileCheck size={18} />,
+        roles: ['admin', 'auditor'],
         children: [
           { path: '/sars', label: 'Dashboard', icon: <LayoutDashboard size={16} /> },
           { path: '/sars/vat', label: 'VAT Reports', icon: <Calculator size={16} /> },
@@ -143,15 +146,16 @@ const NAV = [
     items: [
       {
         type: 'group', id: 'team', label: 'Team', icon: <ShieldCheck size={18} />,
+        roles: ['admin', 'auditor'],
         children: [
           { path: '/admin-users', label: 'Admin Users', icon: <UserCog size={16} /> },
           { path: '/audit-logs', label: 'Audit Logs', icon: <ScrollText size={16} /> },
         ]
       },
-      { type: 'link', path: '/privacy', label: 'Privacy & POPIA', icon: <Lock size={18} /> },
+      { type: 'link', path: '/privacy', label: 'Privacy & POPIA', icon: <Lock size={18} />, roles: ['admin', 'auditor'] },
       { type: 'link', path: '/legal-policies', label: 'Legal Policies', icon: <Scale size={18} /> },
       { type: 'link', path: '/notifications', label: 'Notifications', icon: <Bell size={18} /> },
-      { type: 'link', path: '/settings', label: 'Settings', icon: <Cog size={18} /> },
+      { type: 'link', path: '/settings', label: 'Settings', icon: <Cog size={18} />, roles: ['admin'] },
       { type: 'link', path: '/preferences', label: 'Preferences', icon: <Sliders size={18} /> },
     ],
   },
@@ -178,6 +182,17 @@ function findActiveGroupId(pathname) {
 
 export function Sidebar({ isOpen = false, onNavigate, isRail = false, onToggleRail }) {
   const location = useLocation();
+  const { user } = useAuth();
+  const userRole = user?.role?.toLowerCase() || '';
+  const canSee = (item) => !item.roles || item.roles.includes(userRole);
+
+  // Filter nav sections — hide items the current role can't reach, then drop
+  // empty sections so their section header doesn't appear either.
+  const visibleNav = NAV.map((section) => ({
+    ...section,
+    items: section.items.filter(canSee),
+  })).filter((section) => section.items.length > 0);
+
   const [expanded, setExpanded] = useState(loadExpanded);
 
   // Auto-expand whichever group contains the current route — covers direct
@@ -204,8 +219,29 @@ export function Sidebar({ isOpen = false, onNavigate, isRail = false, onToggleRa
 
   const activeGroupId = findActiveGroupId(location.pathname);
 
+  // Swipe-left to close the sidebar drawer on mobile.
+  const asideRef = useRef(null);
+  const touchStartX = useRef(null);
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    const onStart = (e) => { touchStartX.current = e.touches[0].clientX; };
+    const onEnd = (e) => {
+      if (touchStartX.current === null) return;
+      const delta = touchStartX.current - e.changedTouches[0].clientX;
+      if (delta > 50) onNavigate();
+      touchStartX.current = null;
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchend', onEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchend', onEnd);
+    };
+  }, [onNavigate]);
+
   return (
-    <aside className={`side ${isOpen ? 'nav-open' : ''} ${isRail ? 'rail' : ''}`}>
+    <aside ref={asideRef} className={`side ${isOpen ? 'nav-open' : ''} ${isRail ? 'rail' : ''}`}>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">T</span>
         <span className="brand-txt">
@@ -215,7 +251,7 @@ export function Sidebar({ isOpen = false, onNavigate, isRail = false, onToggleRa
       </div>
 
       <nav className="nav" aria-label="Sections">
-        {NAV.map((section) => (
+        {visibleNav.map((section) => (
           <div key={section.section}>
             <p className="nav-label">{section.section}</p>
             {section.items.map((item) => {
