@@ -93,11 +93,17 @@ export default function Payments() {
     setProofPayment(null);
   };
 
-  const handleVerify = async (payment) => {
+  const handleVerify = async (payment, onSuccess) => {
+    const ref = payment.order?.orderNumber || payment.id?.slice(0, 8).toUpperCase();
+    const confirmed = window.confirm(
+      `Verify EFT payment of R${Number(payment.amount).toLocaleString()} for Order #${ref}?\n\nThis marks the order as paid.`
+    );
+    if (!confirmed) return;
     setSubmitting(true);
     try {
       await paymentsApi.verify(payment.id);
       showMessage('success', 'Payment Verified', `Order ${payment.order?.orderNumber} has been marked as paid.`);
+      onSuccess?.();
       fetchPayments();
     } catch (err) {
       showMessage('error', 'Verification Failed', err.message);
@@ -275,6 +281,24 @@ export default function Payments() {
             <img src={proofObjectUrl} alt="Proof of payment" className="proof-image" />
           )
         ) : null}
+        {!proofLoading && proofPayment?.eftVerificationStatus === 'PROOF_UPLOADED' && (
+          <div className="proof-actions">
+            <button
+              className="btn btn--outline btn--sm"
+              disabled={submitting}
+              onClick={() => { const p = proofPayment; closeProofViewer(); setRejectPaymentTarget(p); }}
+            >
+              <X size={14} /> Reject
+            </button>
+            <button
+              className="btn btn--primary btn--sm"
+              disabled={submitting}
+              onClick={() => handleVerify(proofPayment, closeProofViewer)}
+            >
+              <Check size={14} /> Verify Payment
+            </button>
+          </div>
+        )}
       </Modal>
 
       <Modal isOpen={!!rejectPayment} onClose={() => setRejectPaymentTarget(null)} title="Reject Payment" maxWidth={480}>
@@ -320,6 +344,7 @@ export default function Payments() {
 
         .proof-image { width: 100%; border-radius: var(--r); border: 1px solid var(--border-default); }
         .proof-pdf-link { text-align: center; padding: var(--sp-6) 0; }
+        .proof-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--border-default); }
         .reject-context { font-size: 0.82rem; color: var(--text-muted); margin: 0 0 var(--sp-4); }
         .attr-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
 
