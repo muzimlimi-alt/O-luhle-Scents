@@ -32,6 +32,11 @@ function dateRangeWhere(from, to) {
   return where
 }
 
+function badDate(val, name) {
+  if (val && Number.isNaN(new Date(val).getTime())) return `${name} is not a valid date`
+  return null
+}
+
 // Shared by /trial-balance, /balance-sheet, and /cash-flow's opening/closing
 // cash balances — every account (optionally filtered by accountWhere) with
 // its cumulative debit/credit/balance under journalWhere.
@@ -102,6 +107,8 @@ router.get('/chart-of-accounts', requireAdmin, async (req, res, next) => {
 router.get('/trial-balance', requireAdmin, async (req, res, next) => {
   try {
     const { asOf, format } = req.query
+    const dateErr = badDate(asOf, 'asOf')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const journalWhere = asOf ? { date: { lte: new Date(endOfDayIfBareDate(asOf)) } } : {}
 
     const rows = await computeAccountBalances(journalWhere)
@@ -128,6 +135,8 @@ router.get('/ledger/:accountCode', requireAdmin, async (req, res, next) => {
     if (!account) return res.status(404).json({ error: 'Unknown account code' })
 
     const { from, to, format } = req.query
+    const dateErr = badDate(from, 'from') || badDate(to, 'to')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const lines = await prisma.journalLine.findMany({
       where: { accountId: account.id, journal: dateRangeWhere(from, to) },
       include: { journal: true },
@@ -168,6 +177,8 @@ router.get('/ledger/:accountCode', requireAdmin, async (req, res, next) => {
 router.get('/journals', requireAdmin, async (req, res, next) => {
   try {
     const { sourceType, from, to, format } = req.query
+    const dateErr = badDate(from, 'from') || badDate(to, 'to')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const where = dateRangeWhere(from, to)
     if (sourceType) where.sourceType = sourceType
 
@@ -210,6 +221,8 @@ router.get('/journals', requireAdmin, async (req, res, next) => {
 router.get('/income-statement', requireAdmin, async (req, res, next) => {
   try {
     const { from, to } = req.query
+    const dateErr = badDate(from, 'from') || badDate(to, 'to')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const stmt = await computeIncomeStatement(dateRangeWhere(from, to))
     res.json({ from: from || null, to: to || null, ...stmt })
   } catch (err) { next(err) }
@@ -224,6 +237,8 @@ router.get('/income-statement', requireAdmin, async (req, res, next) => {
 router.get('/balance-sheet', requireAdmin, async (req, res, next) => {
   try {
     const { asOf } = req.query
+    const dateErr = badDate(asOf, 'asOf')
+    if (dateErr) return res.status(400).json({ error: dateErr })
     const journalWhere = asOf ? { date: { lte: new Date(endOfDayIfBareDate(asOf)) } } : {}
 
     const rows = await computeAccountBalances(journalWhere, { type: { in: ['ASSET', 'LIABILITY', 'EQUITY'] } })
@@ -272,6 +287,8 @@ const INVESTING_SOURCE_LABELS = {
 router.get('/cash-flow', requireAdmin, async (req, res, next) => {
   try {
     const { from, to } = req.query
+    const dateErr = badDate(from, 'from') || badDate(to, 'to')
+    if (dateErr) return res.status(400).json({ error: dateErr })
 
     const lines = await prisma.journalLine.findMany({
       where: { account: { code: { in: CASH_ACCOUNT_CODES } }, journal: dateRangeWhere(from, to) },
