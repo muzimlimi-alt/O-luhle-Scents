@@ -186,6 +186,7 @@ export default function Customers() {
                 className="input"
                 id="custSearch"
                 type="search"
+                aria-label="Search customers by name or email"
                 placeholder="Search by name or email…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}

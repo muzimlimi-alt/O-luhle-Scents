@@ -373,6 +373,7 @@ export function Orders() {
             <Search size={18} className="glass-icon" />
             <input
               type="text"
+              aria-label="Search orders by customer, ID or tracking number"
               className="search-glass-input"
               placeholder="Discovery via customer, ID or tracking..."
               value={searchTerm}

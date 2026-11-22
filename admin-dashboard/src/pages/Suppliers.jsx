@@ -90,6 +90,7 @@ export function Suppliers() {
           <Search size={18} className="glass-icon" />
           <input
             type="text"
+            aria-label="Search suppliers by name or email"
             className="search-glass-input"
             placeholder="Search by name or email..."
             value={searchTerm}

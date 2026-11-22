@@ -422,6 +422,7 @@ export function Newsletters() {
               <Search size={18} className="glass-icon" />
               <input
                 type="text"
+                aria-label="Search subscribers by email"
                 className="search-glass-input"
                 placeholder="Search by email..."
                 value={subSearch}

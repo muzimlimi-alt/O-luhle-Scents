@@ -160,6 +160,7 @@ export default function Payments() {
           <Search size={18} className="glass-icon" />
           <input
             type="text"
+            aria-label="Search payments by reference, order or customer"
             className="search-glass-input"
             placeholder="Search by reference, order, or customer name..."
             value={searchTerm}

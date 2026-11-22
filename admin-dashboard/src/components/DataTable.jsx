@@ -108,6 +108,7 @@ export function DataTable({
       <style dangerouslySetInnerHTML={{ __html: `
         .table-wrapper { position: relative; }
         .table-scroll { overflow-x: auto; }
+        .action-cell { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
         .empty-cell { padding: 0; }
         .table-footer { padding: var(--sp-4); display: flex; justify-content: flex-end; border-top: 1px solid var(--border-low); }
         .pagination { display: flex; align-items: center; gap: var(--sp-3); }

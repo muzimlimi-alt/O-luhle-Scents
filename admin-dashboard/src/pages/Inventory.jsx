@@ -242,6 +242,7 @@ export function Inventory() {
               className="input"
               id="invSearch"
               type="search"
+              aria-label="Search inventory by product or size"
               placeholder="Search by product or size…"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}

@@ -187,9 +187,10 @@ export function AdminUsers() {
         <div className="search-glass-wrapper">
           <Search size={18} className="glass-icon" />
           <input 
-            type="text" 
-            className="search-glass-input" 
-            placeholder="Discovery via name or email..." 
+            type="text"
+            aria-label="Search admin users by name or email"
+            className="search-glass-input"
+            placeholder="Discovery via name or email..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />

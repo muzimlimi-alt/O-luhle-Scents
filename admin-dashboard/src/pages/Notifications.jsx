@@ -103,9 +103,10 @@ export default function Notifications() {
         <div className="search-glass-wrapper">
           <Search size={18} className="glass-icon" />
           <input 
-            type="text" 
-            className="search-glass-input" 
-            placeholder="Discovery via alert title or content..." 
+            type="text"
+            aria-label="Search notifications by title or content"
+            className="search-glass-input"
+            placeholder="Discovery via alert title or content..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
