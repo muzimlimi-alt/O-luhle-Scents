@@ -85,6 +85,10 @@ export function AdminUsers() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (formData.password.length < 8) {
+      showMessage('warning', 'Password Too Short', 'Password must be at least 8 characters.');
+      return;
+    }
     setActionLoading(true);
     try {
       await adminOpsApi.adminUsers.create(formData);
@@ -121,8 +125,12 @@ export function AdminUsers() {
 
   const handlePasswordReset = async (e) => {
     e.preventDefault();
+    if (newPassword.length < 8) {
+      showMessage(‘warning’, ‘Password Too Short’, ‘Password must be at least 8 characters.’);
+      return;
+    }
     if (newPassword !== confirmPassword) {
-      showMessage('warning', 'Passwords Don’t Match', 'Re-enter the new password in both fields.');
+      showMessage(‘warning’, ‘Passwords Don\’t Match’, ‘Re-enter the new password in both fields.’);
       return;
     }
     setActionLoading(true);
@@ -336,7 +344,7 @@ export function AdminUsers() {
       </Drawer>
 
       {/* Password Reset Drawer */}
-      <Drawer isOpen={isPasswordOpen && !!selectedUser} onClose={() => setIsPasswordOpen(false)} title="Reset Password" width={480}>
+      <Drawer isOpen={isPasswordOpen && !!selectedUser} onClose={() => { setIsPasswordOpen(false); setNewPassword(''); setConfirmPassword(''); }} title="Reset Password" width={480}>
         {selectedUser && (
           <form className="elite-form" onSubmit={handlePasswordReset}>
              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '20px' }}>
