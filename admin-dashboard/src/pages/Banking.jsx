@@ -80,8 +80,10 @@ export function Banking() {
         // enforces exclusivity across all accounts.
         const { name, bankName, accountHolder, accountNumber, branchCode, accountType, swift } = accountForm;
         await bankingApi.accounts.update(editingId, { name, bankName, accountHolder, accountNumber, branchCode, accountType, swift });
+        showMessage('success', 'Account Updated', `${accountForm.name} has been saved.`);
       } else {
         await bankingApi.accounts.create(accountForm);
+        showMessage('success', 'Account Added', `${accountForm.name} is now available for EFT orders.`);
       }
       setShowAccountDrawer(false);
       fetchAccounts();
@@ -109,6 +111,7 @@ export function Banking() {
     setBusyAccountId(account.id);
     try {
       await bankingApi.accounts.update(account.id, { isActive: !account.isActive });
+      showMessage('success', account.isActive ? 'Account Deactivated' : 'Account Activated', `${account.name} is now ${account.isActive ? 'inactive' : 'active'}.`);
       fetchAccounts();
     } catch (err) {
       showMessage('error', 'Failed', err.message);

@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import { usePreferences } from '../context/PreferencesContext';
+import { useMessaging } from '../context/MessagingContext';
 import { AppearancePanel } from '../components/AppearancePanel';
 import {
   Palette,
   Monitor,
   Zap,
-  CheckCircle,
   RotateCcw,
   Layout,
   Table
@@ -13,19 +12,17 @@ import {
 
 export function Preferences() {
   const { prefs, updatePrefs, resetPrefs } = usePreferences();
-  const [savedStatus, setSavedStatus] = useState(null);
+  const { showMessage } = useMessaging();
 
   const handleUpdate = (updates) => {
     updatePrefs(updates);
-    setSavedStatus('Preferences updated successfully');
-    setTimeout(() => setSavedStatus(null), 3000);
+    showMessage('success', 'Preferences Saved', 'Your administrative settings have been updated.');
   };
 
   const handleReset = () => {
     if (window.confirm('Reset all administrative preferences to default?')) {
       resetPrefs();
-      setSavedStatus('Reset to defaults successfully');
-      setTimeout(() => setSavedStatus(null), 3000);
+      showMessage('success', 'Reset to Defaults', 'All preferences have been restored.');
     }
   };
 
@@ -151,11 +148,6 @@ export function Preferences() {
            <button className="btn btn--outline" onClick={handleReset}>
              <RotateCcw size={18} /> Reset to Defaults
            </button>
-           {savedStatus && (
-             <p style={{ margin: 0, color: 'var(--color-success)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-               <CheckCircle size={14} /> {savedStatus}
-             </p>
-           )}
         </div>
       </div>
 

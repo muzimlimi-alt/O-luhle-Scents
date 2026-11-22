@@ -5,6 +5,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { policiesApi } from '../services/api';
+import { useMessaging } from '../context/MessagingContext';
 
 const STATUS_FLOW = {
   DRAFT: ['PENDING_REVIEW', 'ARCHIVED'],
@@ -210,6 +211,7 @@ function VersionHistory({ policyId, currentVersion, onRestore }) {
 // ── Policy Editor ──────────────────────────────────────────────────────────────
 function PolicyEditor({ policyId, onBack, onSaved }) {
   const isNew = !policyId;
+  const { showMessage } = useMessaging();
   const [form, setForm] = useState(POLICY_DEFAULTS);
   const [policy, setPolicy] = useState(null);
   const [loading, setLoading] = useState(!isNew);
@@ -257,8 +259,10 @@ function PolicyEditor({ policyId, onBack, onSaved }) {
     try {
       if (isNew) {
         await policiesApi.create({ ...form });
+        showMessage('success', 'Policy Created', `"${form.title}" has been saved as a draft.`);
       } else {
         await policiesApi.update(policyId, { ...form, changeNotes });
+        showMessage('success', 'Policy Saved', `"${form.title}" has been updated.`);
       }
       onSaved();
     } catch (err) {
@@ -273,6 +277,7 @@ function PolicyEditor({ policyId, onBack, onSaved }) {
     setStatusSaving(true);
     try {
       await policiesApi.updateStatus(policyId, statusTarget);
+      showMessage('success', 'Status Updated', `Policy moved to ${STATUS_LABELS[statusTarget] || statusTarget}.`);
       onSaved();
     } catch (err) {
       setError(err.message || 'Status change failed.');
@@ -285,6 +290,7 @@ function PolicyEditor({ policyId, onBack, onSaved }) {
     if (!window.confirm(`Restore content from version ${version}? This will create a new version entry.`)) return;
     try {
       await policiesApi.restoreVersion(policyId, versionId);
+      showMessage('success', 'Version Restored', `Policy content restored from version ${version}.`);
       onSaved();
     } catch (err) {
       setError(err.message || 'Restore failed.');

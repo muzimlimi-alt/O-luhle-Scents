@@ -81,8 +81,10 @@ export function Categories() {
       const payload = { ...form, parentId: form.parentId || null };
       if (editing) {
         await categoriesApi.update(editing.id, payload);
+        showMessage('success', 'Category Updated', `"${payload.name}" has been saved.`);
       } else {
         await categoriesApi.create(payload);
+        showMessage('success', 'Category Created', `"${payload.name}" is now live.`);
       }
       setShowModal(false);
       fetchCategories();
@@ -99,6 +101,7 @@ export function Categories() {
       const updated = await categoriesApi.uploadImage(editing.id, file);
       setEditing(updated);
       fetchCategories();
+      showMessage('success', 'Image Uploaded', 'Category image has been updated.');
     } catch (err) {
       showMessage('error', 'Image Upload Failed', err.message);
     }
@@ -110,6 +113,7 @@ export function Categories() {
       const updated = await categoriesApi.removeImage(editing.id);
       setEditing(updated);
       fetchCategories();
+      showMessage('success', 'Image Removed', 'Category image has been cleared.');
     } catch (err) {
       showMessage('error', 'Image Remove Failed', err.message);
     }
