@@ -55,6 +55,10 @@ export function Coupons() {
       setError('Please provide a valid discount value.');
       return;
     }
+    if ((formData.discountType === 'PERCENT' || formData.discountType === 'PERCENTAGE') && parseFloat(formData.value) > 100) {
+      setError('Percentage discount cannot exceed 100%.');
+      return;
+    }
 
     setSubmitting(true);
     try {
