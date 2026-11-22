@@ -49,8 +49,15 @@ router.post('/accounts', requireAdmin, async (req, res, next) => {
     })
 
     if (!isFirstAccount && isDefault) {
-      return res.status(201).json(await setDefaultBankAccount(created.id))
+      const def = await setDefaultBankAccount(created.id)
+      await prisma.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'CREATE_BANK_ACCOUNT', entity: 'BankAccount', entityId: created.id, details: { name, bankName, chartAccountCode, isDefault: true } }
+      })
+      return res.status(201).json(def)
     }
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_BANK_ACCOUNT', entity: 'BankAccount', entityId: created.id, details: { name, bankName, chartAccountCode, isDefault: isFirstAccount } }
+    })
     res.status(201).json(created)
   } catch (err) { next(err) }
 })
@@ -64,6 +71,9 @@ router.patch('/accounts/:id', requireAdmin, async (req, res, next) => {
     const updated = await prisma.bankAccount.update({
       where: { id: req.params.id },
       data: { name, bankName, accountHolder, accountNumber, branchCode, accountType, swift }
+    })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_BANK_ACCOUNT', entity: 'BankAccount', entityId: req.params.id, details: { name, bankName, accountType } }
     })
     res.json(updated)
   } catch (err) {
@@ -92,6 +102,9 @@ router.post('/accounts/:id/transactions', requireAdmin, async (req, res, next) =
       return res.status(400).json({ error: 'date is not a valid date' })
     }
     const transaction = await createBankTransaction(req.params.id, { date, description, amount: amt, reference })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'RECORD_BANK_TRANSACTION', entity: 'BankTransaction', entityId: transaction.id, details: { accountId: req.params.id, amount: amt, description, date } }
+    })
     res.status(201).json(transaction)
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message })
@@ -122,6 +135,9 @@ router.post('/accounts/:id/transactions/import', requireAdmin, statementUpload.s
 
     const { imported, skippedDuplicates } = await importBankTransactions(req.params.id, mappedRows)
 
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'IMPORT_BANK_TRANSACTIONS', entity: 'BankAccount', entityId: req.params.id, details: { imported, skippedDuplicates, skippedInvalidRows: invalid.length } }
+    })
     res.status(201).json({
       imported,
       skippedDuplicates,
