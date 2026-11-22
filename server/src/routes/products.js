@@ -695,6 +695,12 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), a
 
     const parsedVariants = JSON.parse(variants || '[]')
     const parsedTags = (() => { try { return JSON.parse(tags || '[]') } catch { return [] } })()
+    if (launchDate && Number.isNaN(new Date(launchDate).getTime())) {
+      return res.status(400).json({ error: 'launchDate is not a valid date' })
+    }
+    if (retirementDate && Number.isNaN(new Date(retirementDate).getTime())) {
+      return res.status(400).json({ error: 'retirementDate is not a valid date' })
+    }
     const slug = await generateUniqueProductSlug(name)
 
     const product = await prisma.$transaction(async (tx) => {
@@ -873,6 +879,12 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
       resolvedSlug = requestedSlug ? await generateUniqueProductSlug(requestedSlug, previous.id) : null
     }
     const parsedTags = tags !== undefined ? (() => { try { return JSON.parse(tags) } catch { return [] } })() : undefined
+    if (launchDate && Number.isNaN(new Date(launchDate).getTime())) {
+      return res.status(400).json({ error: 'launchDate is not a valid date' })
+    }
+    if (retirementDate && Number.isNaN(new Date(retirementDate).getTime())) {
+      return res.status(400).json({ error: 'retirementDate is not a valid date' })
+    }
 
     const product = await prisma.$transaction(async (tx) => {
       // Defensive UUID handling

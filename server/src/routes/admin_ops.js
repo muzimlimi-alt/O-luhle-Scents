@@ -588,7 +588,8 @@ router.get('/invoices', requireAdmin, async (req, res, next) => {
   try {
     const invoices = await prisma.invoice.findMany({
       include: { order: { include: { customer: true } } },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: 500
     })
     res.json(invoices)
   } catch (err) {
