@@ -206,6 +206,9 @@ router.post('/attribute-definitions', requireAdmin, async (req, res, next) => {
         displayOrder: parseInt(displayOrder) || 0
       }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'CREATE_ATTRIBUTE_DEFINITION', entity: 'AttributeDefinition', entityId: definition.id, details: { key: definition.key, label: definition.label, dataType: definition.dataType } }
+    })
     res.status(201).json(definition)
   } catch (err) {
     if (err.code === 'P2002') return res.status(400).json({ error: 'An attribute with that key already exists' })
@@ -227,6 +230,9 @@ router.patch('/attribute-definitions/:id', requireAdmin, async (req, res, next) 
         displayOrder: displayOrder !== undefined ? parseInt(displayOrder) : undefined
       }
     })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_ATTRIBUTE_DEFINITION', entity: 'AttributeDefinition', entityId: definition.id, details: { key: definition.key, label: definition.label } }
+    })
     res.json(definition)
   } catch (err) { next(err) }
 })
@@ -235,7 +241,12 @@ router.delete('/attribute-definitions/:id', requireAdmin, async (req, res, next)
   try {
     // Deleting a definition cascades to any ProductAttributeValue/VariantAttributeValue
     // rows already using it (see schema) — confirm intent client-side before calling.
+    const existing = await prisma.attributeDefinition.findUnique({ where: { id: req.params.id } })
+    if (!existing) return res.status(404).json({ error: 'Attribute definition not found' })
     await prisma.attributeDefinition.delete({ where: { id: req.params.id } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'DELETE_ATTRIBUTE_DEFINITION', entity: 'AttributeDefinition', entityId: req.params.id, details: { key: existing.key, label: existing.label, dataType: existing.dataType } }
+    })
     res.status(204).end()
   } catch (err) { next(err) }
 })
