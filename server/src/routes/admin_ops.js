@@ -1329,11 +1329,15 @@ router.post('/tax-rates', requireAdmin, async (req, res, next) => {
   try {
     const { name, rate, region, isDefault } = req.body
     if (!name?.trim() || rate === undefined) return res.status(400).json({ error: 'name and rate are required' })
+    const parsedRate = parseFloat(rate)
+    if (!Number.isFinite(parsedRate) || parsedRate < 0) {
+      return res.status(400).json({ error: 'rate must be a non-negative number' })
+    }
 
     const result = await prisma.$transaction(async (tx) => {
       if (isDefault) await tx.taxRate.updateMany({ data: { isDefault: false }, where: { isDefault: true } })
       return tx.taxRate.create({
-        data: { name: name.trim(), rate: parseFloat(rate), region: region || null, isDefault: !!isDefault }
+        data: { name: name.trim(), rate: parsedRate, region: region || null, isDefault: !!isDefault }
       })
     })
     res.status(201).json(result)
@@ -1343,6 +1347,12 @@ router.post('/tax-rates', requireAdmin, async (req, res, next) => {
 router.patch('/tax-rates/:id', requireAdmin, async (req, res, next) => {
   try {
     const { name, rate, region, isDefault, active } = req.body
+    if (rate !== undefined) {
+      const parsedR = parseFloat(rate)
+      if (!Number.isFinite(parsedR) || parsedR < 0) {
+        return res.status(400).json({ error: 'rate must be a non-negative number' })
+      }
+    }
     const result = await prisma.$transaction(async (tx) => {
       if (isDefault) await tx.taxRate.updateMany({ data: { isDefault: false }, where: { isDefault: true } })
       return tx.taxRate.update({
