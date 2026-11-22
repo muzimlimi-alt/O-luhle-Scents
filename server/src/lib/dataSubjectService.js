@@ -107,8 +107,17 @@ export async function resolveDataSubjectRequest(requestId, { status, resolutionN
     status = 'completed'
   }
 
-  return prisma.dataSubjectRequest.update({
-    where: { id: requestId },
-    data: { status, resolutionNotes, resolvedByAdminId: adminId, resolvedAt: ['completed', 'rejected'].includes(status) ? new Date() : null },
+  // Status update and audit log are atomic: a failed audit write must not leave
+  // the DSR as 'pending' (it was resolved), and a resolved DSR with no trail
+  // is a POPIA compliance gap.
+  return prisma.$transaction(async (tx) => {
+    const updated = await tx.dataSubjectRequest.update({
+      where: { id: requestId },
+      data: { status, resolutionNotes, resolvedByAdminId: adminId, resolvedAt: ['completed', 'rejected'].includes(status) ? new Date() : null },
+    })
+    await tx.auditLog.create({
+      data: { adminUserId: adminId, action: 'RESOLVE_DSR', entity: 'DataSubjectRequest', entityId: requestId, details: { status, type: request.type } }
+    })
+    return updated
   })
 }

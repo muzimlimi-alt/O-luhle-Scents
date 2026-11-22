@@ -64,10 +64,6 @@ router.patch('/requests/:id', requireRole('admin', 'shop_manager'), async (req, 
 
     const updated = await resolveDataSubjectRequest(req.params.id, { status, resolutionNotes, adminId: req.adminId })
 
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'RESOLVE_DSR', entity: 'DataSubjectRequest', entityId: req.params.id, details: { status, type: target.type } },
-    })
-
     res.json(updated)
   } catch (err) { next(err) }
 })
@@ -107,12 +103,15 @@ router.patch('/retention-policies/:category', requireRole('admin'), async (req, 
     if (typeof retentionDays !== 'number' || retentionDays < 1) {
       return res.status(400).json({ error: 'retentionDays must be a positive number' })
     }
-    const policy = await prisma.dataRetentionPolicy.update({
-      where: { category: req.params.category },
-      data: { retentionDays, autoDelete: Boolean(autoDelete), updatedByAdminId: req.adminId },
-    })
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'UPDATE_RETENTION_POLICY', entity: 'DataRetentionPolicy', entityId: policy.id, details: { category: policy.category, retentionDays, autoDelete } },
+    const policy = await prisma.$transaction(async (tx) => {
+      const updated = await tx.dataRetentionPolicy.update({
+        where: { category: req.params.category },
+        data: { retentionDays, autoDelete: Boolean(autoDelete), updatedByAdminId: req.adminId },
+      })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'UPDATE_RETENTION_POLICY', entity: 'DataRetentionPolicy', entityId: updated.id, details: { category: updated.category, retentionDays, autoDelete } },
+      })
+      return updated
     })
     res.json(policy)
   } catch (err) { next(err) }

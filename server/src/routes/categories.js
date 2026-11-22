@@ -102,9 +102,12 @@ router.patch('/:id', requirePerm('categories', 'write'), async (req, res, next) 
 router.post('/:id/image', requirePerm('categories', 'write'), imageUpload.single('image'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Image file is required' })
-    const category = await prisma.category.update({ where: { id: req.params.id }, data: { image: req.file.filename } })
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'CATEGORY_IMAGE_UPLOAD', entity: 'Category', entityId: category.id, details: { filename: req.file.filename, size: req.file.size } },
+    const category = await prisma.$transaction(async (tx) => {
+      const updated = await tx.category.update({ where: { id: req.params.id }, data: { image: req.file.filename } })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'CATEGORY_IMAGE_UPLOAD', entity: 'Category', entityId: updated.id, details: { filename: req.file.filename, size: req.file.size } },
+      })
+      return updated
     })
     res.json(category)
   } catch (err) { next(err) }
@@ -113,9 +116,12 @@ router.post('/:id/image', requirePerm('categories', 'write'), imageUpload.single
 // ─── DELETE /api/categories/:id/image (admin) ─────────────────────────────────
 router.delete('/:id/image', requirePerm('categories', 'write'), async (req, res, next) => {
   try {
-    const category = await prisma.category.update({ where: { id: req.params.id }, data: { image: null } })
-    await prisma.auditLog.create({
-      data: { adminUserId: req.adminId, action: 'CATEGORY_IMAGE_REMOVE', entity: 'Category', entityId: category.id },
+    const category = await prisma.$transaction(async (tx) => {
+      const updated = await tx.category.update({ where: { id: req.params.id }, data: { image: null } })
+      await tx.auditLog.create({
+        data: { adminUserId: req.adminId, action: 'CATEGORY_IMAGE_REMOVE', entity: 'Category', entityId: updated.id },
+      })
+      return updated
     })
     res.json(category)
   } catch (err) { next(err) }
