@@ -49,7 +49,11 @@ function getCustomerFromRequest(req) {
 function requireCustomer(req, res, next) {
   const customer = getCustomerFromRequest(req)
   if (!customer) return res.status(401).json({ error: 'Sign in to manage your favourites' })
-  req.customer = customer
+  // The customers route signs tokens as { id, email, type: 'customer' } — the
+  // rest of this file reads req.customer.customerId, so normalise it here.
+  // Without this, Prisma receives `customerId: undefined` in every where clause,
+  // which it treats as "no filter at all" — a cross-customer data leak.
+  req.customer = { ...customer, customerId: customer.customerId || customer.id }
   next()
 }
 
@@ -96,6 +100,35 @@ async function getOrCreateDefaultList(customerId) {
     })
   }
   return wishlist
+}
+
+// Prisma's `upsert` on a composite unique that contains a nullable field
+// (here variantId) silently fails to match existing rows — Postgres treats
+// NULL as distinct in unique constraints, so `upsert`'s SELECT-by-unique
+// returns nothing and the follow-up INSERT then races against the
+// @@unique([wishlistId, productId, variantId]) constraint or against
+// subsequent reads. Use findFirst + create/update instead; the shape is
+// not fancy but it is correct in every variantId case.
+async function upsertWishlistItem(wishlistId, productId, variantId, note) {
+  const existing = await prisma.wishlistItem.findFirst({
+    where: { wishlistId, productId, variantId: variantId ?? null },
+    select: { id: true },
+  })
+  if (existing) {
+    if (note === undefined) return existing
+    return prisma.wishlistItem.update({
+      where: { id: existing.id },
+      data: { note: note ? note.trim().slice(0, 500) : null },
+    })
+  }
+  return prisma.wishlistItem.create({
+    data: {
+      wishlistId,
+      productId,
+      variantId: variantId ?? null,
+      note: note ? note.trim().slice(0, 500) : null,
+    },
+  })
 }
 
 async function getOrCreateGuestList(guestToken) {
@@ -241,22 +274,7 @@ router.post('/items', requireCustomer, async (req, res) => {
     } else {
       wishlist = await getOrCreateDefaultList(req.customer.customerId)
     }
-    const item = await prisma.wishlistItem.upsert({
-      where: {
-        wishlistId_productId_variantId: {
-          wishlistId: wishlist.id,
-          productId,
-          variantId: variantId || null,
-        },
-      },
-      update: { note: note !== undefined ? (note ? note.trim().slice(0, 500) : null) : undefined },
-      create: {
-        wishlistId: wishlist.id,
-        productId,
-        variantId: variantId || null,
-        note: note ? note.trim().slice(0, 500) : null,
-      },
-    })
+    const item = await upsertWishlistItem(wishlist.id, productId, variantId || null, note)
     auditLog('wishlist_add', item.id, { productId, customerId: req.customer.customerId, listId: wishlist.id })
     res.status(201).json({ id: item.id, wishlistId: wishlist.id, productId, variantId: variantId || null })
   } catch (err) {
@@ -344,22 +362,7 @@ router.post('/merge', requireCustomer, async (req, res) => {
     let merged = 0
     for (const item of guestList.items) {
       try {
-        await prisma.wishlistItem.upsert({
-          where: {
-            wishlistId_productId_variantId: {
-              wishlistId: defaultList.id,
-              productId: item.productId,
-              variantId: item.variantId,
-            },
-          },
-          update: {},
-          create: {
-            wishlistId: defaultList.id,
-            productId: item.productId,
-            variantId: item.variantId,
-            note: item.note,
-          },
-        })
+        await upsertWishlistItem(defaultList.id, item.productId, item.variantId, item.note)
         merged++
       } catch { /* skip items referencing deleted products */ }
     }
@@ -400,17 +403,7 @@ router.post('/guest/items', async (req, res) => {
   if (!productId) return res.status(400).json({ error: 'productId required' })
   try {
     const wishlist = await getOrCreateGuestList(token)
-    const item = await prisma.wishlistItem.upsert({
-      where: {
-        wishlistId_productId_variantId: {
-          wishlistId: wishlist.id,
-          productId,
-          variantId: variantId || null,
-        },
-      },
-      update: {},
-      create: { wishlistId: wishlist.id, productId, variantId: variantId || null },
-    })
+    const item = await upsertWishlistItem(wishlist.id, productId, variantId || null)
     res.status(201).json({ id: item.id, productId, variantId: variantId || null })
   } catch (err) {
     console.error('Error adding to guest wishlist:', err)
