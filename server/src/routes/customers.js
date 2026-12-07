@@ -6,7 +6,7 @@ import fs from 'fs'
 import prisma from '../lib/prisma.js'
 import { asciiFilename } from '../lib/uploadNames.js'
 import { requireCustomer } from '../middleware/auth.js'
-import { loginLimiter } from '../middleware/rateLimit.js'
+import { loginLimiter, registrationLimiter, passwordResetLimiter } from '../middleware/rateLimit.js'
 import { sendPasswordResetEmail } from '../utils/email.js'
 import { uploadProofMiddleware } from '../lib/eftUpload.js'
 import { uploadProof } from '../lib/eftPaymentService.js'
@@ -21,34 +21,80 @@ function signCustomerToken(customer) {
   )
 }
 
+// Password reset tokens live in the DB column passwordResetToken. They go in
+// hashed (SHA-256) so a DB dump or read-only breach can't be weaponised to take
+// over accounts — only the raw token in the emailed link ever works, and that
+// is fetched by hashing and matching. Same pattern as wishlist share tokens.
+function hashResetToken(raw) {
+  return crypto.createHash('sha256').update(raw).digest('hex')
+}
+
+// Permissive but not strict email validation — mirrors what the HTML
+// `type="email"` accepts, catches obvious mistakes (missing @ or domain)
+// without rejecting valid but unusual addresses.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+function isValidEmail(value) {
+  return typeof value === 'string' && value.length <= 150 && EMAIL_RE.test(value.trim())
+}
+
+// Clip to the schema's VARCHAR limits so a well-formed-but-huge payload can't
+// hit a Prisma validation error that then surfaces as a 500. Also trims.
+function sanitizeName(value) {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, 100) : undefined
+}
+function sanitizePhone(value) {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, 20) : undefined
+}
+
 // POST /api/customers/register — creates a new account, or attaches a
 // password to an existing guest Customer row for the same email (so prior
 // guest-checkout order history is automatically inherited on registration).
-router.post('/register', loginLimiter, async (req, res, next) => {
+router.post('/register', registrationLimiter, async (req, res, next) => {
   try {
-    const { name, email, password, phone } = req.body
+    const { email, password } = req.body
     if (!email || !password) return res.status(400).json({ error: 'email and password are required' })
+    if (!isValidEmail(email)) return res.status(400).json({ error: 'Please enter a valid email address' })
     if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' })
 
     const normalizedEmail = email.toLowerCase().trim()
-    const existing = await prisma.customer.findUnique({ where: { email: normalizedEmail } })
-    if (existing?.passwordHash) {
-      return res.status(409).json({ error: 'An account with that email already exists' })
-    }
+    const name = sanitizeName(req.body.name)
+    const phone = sanitizePhone(req.body.phone)
 
+    // Inside a transaction so a concurrent register with the same email can't
+    // slip past the "already exists" check. On the DB unique-constraint race
+    // we fall through to the Prisma error handler below and return 409.
     const passwordHash = await bcrypt.hash(password, 10)
-    const customer = existing
-      ? await prisma.customer.update({
-          where: { id: existing.id },
-          data: { passwordHash, name: existing.name || name, phone: existing.phone || phone }
-        })
-      : await prisma.customer.create({
-          data: { email: normalizedEmail, name, phone, passwordHash }
-        })
+    const customer = await prisma.$transaction(async (tx) => {
+      const existing = await tx.customer.findUnique({ where: { email: normalizedEmail } })
+      if (existing?.passwordHash) {
+        // Thrown and caught below so we preserve the transactional semantics.
+        const dup = new Error('An account with that email already exists')
+        dup.status = 409
+        throw dup
+      }
+      return existing
+        ? tx.customer.update({
+            where: { id: existing.id },
+            data: { passwordHash, name: existing.name || name, phone: existing.phone || phone },
+          })
+        : tx.customer.create({
+            data: { email: normalizedEmail, name, phone, passwordHash },
+          })
+    })
 
     const token = signCustomerToken(customer)
     res.status(201).json({ token, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
-  } catch (err) { next(err) }
+  } catch (err) {
+    if (err.status === 409) return res.status(409).json({ error: err.message })
+    // P2002 = unique-constraint violation; the race-winner already took the
+    // email in the microseconds between our check and insert. Same 409 surface.
+    if (err.code === 'P2002') return res.status(409).json({ error: 'An account with that email already exists' })
+    next(err)
+  }
 })
 
 router.post('/login', loginLimiter, async (req, res, next) => {
@@ -67,33 +113,45 @@ router.post('/login', loginLimiter, async (req, res, next) => {
   } catch (err) { next(err) }
 })
 
-router.post('/forgot-password', loginLimiter, async (req, res, next) => {
+router.post('/forgot-password', passwordResetLimiter, async (req, res, next) => {
   try {
     const { email } = req.body
     if (!email) return res.status(400).json({ error: 'email is required' })
+    // Don't 400 on malformed email either — leaking "we can tell you entered
+    // junk vs a real-looking email" is still enumeration-flavoured.
+    if (!isValidEmail(email)) {
+      return res.json({ message: 'If an account exists for that email, a reset link has been sent.' })
+    }
 
     const customer = await prisma.customer.findUnique({ where: { email: email.toLowerCase().trim() } })
     // Always respond 200 regardless of whether the account exists — don't
     // let this endpoint be used to enumerate registered emails.
     if (customer?.passwordHash) {
-      const token = crypto.randomBytes(32).toString('hex')
+      const rawToken = crypto.randomBytes(32).toString('hex')
       await prisma.customer.update({
         where: { id: customer.id },
-        data: { passwordResetToken: token, passwordResetExpiresAt: new Date(Date.now() + 60 * 60 * 1000) }
+        data: {
+          // Store the hash; the raw token only exists in the emailed link.
+          passwordResetToken: hashResetToken(rawToken),
+          passwordResetExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
       })
-      sendPasswordResetEmail(customer, token).catch(e => console.error('[Customers] Password reset email failed:', e.message))
+      sendPasswordResetEmail(customer, rawToken).catch(e => console.error('[Customers] Password reset email failed:', e.message))
     }
     res.json({ message: 'If an account exists for that email, a reset link has been sent.' })
   } catch (err) { next(err) }
 })
 
-router.post('/reset-password', loginLimiter, async (req, res, next) => {
+router.post('/reset-password', passwordResetLimiter, async (req, res, next) => {
   try {
     const { token, newPassword } = req.body
     if (!token || !newPassword) return res.status(400).json({ error: 'token and newPassword are required' })
     if (newPassword.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' })
 
-    const customer = await prisma.customer.findUnique({ where: { passwordResetToken: token } })
+    // Look up by hash of the presented token — matches whatever we stored in
+    // forgot-password. Any pre-existing plaintext rows (from before this fix)
+    // simply won't match and will expire naturally within the hour.
+    const customer = await prisma.customer.findUnique({ where: { passwordResetToken: hashResetToken(token) } })
     if (!customer || !customer.passwordResetExpiresAt || customer.passwordResetExpiresAt < new Date()) {
       return res.status(400).json({ error: 'This reset link is invalid or has expired' })
     }
@@ -101,9 +159,46 @@ router.post('/reset-password', loginLimiter, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(newPassword, 10)
     await prisma.customer.update({
       where: { id: customer.id },
-      data: { passwordHash, passwordResetToken: null, passwordResetExpiresAt: null }
+      data: { passwordHash, passwordResetToken: null, passwordResetExpiresAt: null },
     })
     res.json({ message: 'Password updated — you can now log in.' })
+  } catch (err) { next(err) }
+})
+
+// POST /api/customers/me/password — change password while signed in.
+// Requires the current password so a stolen JWT alone can't change it.
+router.post('/me/password', requireCustomer, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'currentPassword and newPassword are required' })
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' })
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ error: 'New password must be different from your current password' })
+    }
+
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId } })
+    if (!customer?.passwordHash) return res.status(404).json({ error: 'Account not found' })
+
+    const valid = await bcrypt.compare(currentPassword, customer.passwordHash)
+    if (!valid) return res.status(401).json({ error: 'Current password is incorrect' })
+
+    const passwordHash = await bcrypt.hash(newPassword, 10)
+    await prisma.customer.update({
+      where: { id: customer.id },
+      data: {
+        passwordHash,
+        // Invalidate any outstanding reset link once the password changes
+        // through the account UI — otherwise an attacker who saw a leaked
+        // reset email could still use it after the owner fixed things up.
+        passwordResetToken: null,
+        passwordResetExpiresAt: null,
+      },
+    })
+    res.json({ message: 'Password updated' })
   } catch (err) { next(err) }
 })
 
@@ -117,10 +212,21 @@ router.get('/me', requireCustomer, async (req, res, next) => {
 
 router.patch('/me', requireCustomer, async (req, res, next) => {
   try {
-    const { name, phone } = req.body
+    const name = req.body.name !== undefined ? sanitizeName(req.body.name) : undefined
+    const phone = req.body.phone !== undefined ? sanitizePhone(req.body.phone) : undefined
+    // We deliberately do NOT accept an email change here. Changing an email
+    // in place without re-verifying the new address lets anyone with a stolen
+    // JWT silently redirect the "forgot password" flow to themselves. Add a
+    // dedicated verification endpoint when that journey is implemented.
+    if (req.body.email !== undefined) {
+      return res.status(400).json({ error: 'Email changes are not supported on this endpoint' })
+    }
     const customer = await prisma.customer.update({
       where: { id: req.customerId },
-      data: { ...(name !== undefined && { name }), ...(phone !== undefined && { phone }) }
+      data: {
+        ...(name !== undefined && { name }),
+        ...(phone !== undefined && { phone }),
+      },
     })
     res.json({ id: customer.id, name: customer.name, email: customer.email, phone: customer.phone })
   } catch (err) { next(err) }
@@ -134,11 +240,43 @@ router.get('/me/addresses', requireCustomer, async (req, res, next) => {
   } catch (err) { next(err) }
 })
 
+// Addresses can carry an isDefault flag that checkout uses to prefill the
+// delivery address. We need exactly one default per customer — otherwise
+// checkout's prefill is undefined, and the UI badges "Default" on multiple
+// cards. All writes that touch isDefault go through this helper, which
+// unsets any other defaults in the same transaction.
+async function setDefaultAddressAtomically(tx, { customerId, addressId }) {
+  await tx.address.updateMany({
+    where: { customerId, isDefault: true, NOT: { id: addressId } },
+    data: { isDefault: false },
+  })
+}
+
 router.post('/me/addresses', requireCustomer, async (req, res, next) => {
   try {
     const { street, city, province, postalCode, country, isDefault } = req.body
-    const address = await prisma.address.create({
-      data: { customerId: req.customerId, street, city, province, postalCode, country: country || 'South Africa', isDefault: !!isDefault }
+    if (!street || !city || !province || !postalCode) {
+      return res.status(400).json({ error: 'street, city, province and postalCode are required' })
+    }
+    const existingCount = await prisma.address.count({ where: { customerId: req.customerId } })
+    // Treat the first-ever address as default even if the caller didn't say so,
+    // so new customers immediately have a usable delivery address at checkout.
+    const wantsDefault = !!isDefault || existingCount === 0
+
+    const address = await prisma.$transaction(async (tx) => {
+      const created = await tx.address.create({
+        data: {
+          customerId: req.customerId,
+          street: String(street).slice(0, 255),
+          city: String(city).slice(0, 100),
+          province: String(province).slice(0, 100),
+          postalCode: String(postalCode).slice(0, 20),
+          country: country ? String(country).slice(0, 100) : 'South Africa',
+          isDefault: wantsDefault,
+        },
+      })
+      if (wantsDefault) await setDefaultAddressAtomically(tx, { customerId: req.customerId, addressId: created.id })
+      return created
     })
     res.status(201).json(address)
   } catch (err) { next(err) }
@@ -150,16 +288,20 @@ router.patch('/me/addresses/:id', requireCustomer, async (req, res, next) => {
     if (!existing || existing.customerId !== req.customerId) return res.status(404).json({ error: 'Address not found' })
 
     const { street, city, province, postalCode, country, isDefault } = req.body
-    const address = await prisma.address.update({
-      where: { id: req.params.id },
-      data: {
-        ...(street !== undefined && { street }),
-        ...(city !== undefined && { city }),
-        ...(province !== undefined && { province }),
-        ...(postalCode !== undefined && { postalCode }),
-        ...(country !== undefined && { country }),
-        ...(isDefault !== undefined && { isDefault: !!isDefault }),
-      }
+    const address = await prisma.$transaction(async (tx) => {
+      const updated = await tx.address.update({
+        where: { id: req.params.id },
+        data: {
+          ...(street !== undefined && { street: String(street).slice(0, 255) }),
+          ...(city !== undefined && { city: String(city).slice(0, 100) }),
+          ...(province !== undefined && { province: String(province).slice(0, 100) }),
+          ...(postalCode !== undefined && { postalCode: String(postalCode).slice(0, 20) }),
+          ...(country !== undefined && { country: String(country).slice(0, 100) }),
+          ...(isDefault !== undefined && { isDefault: !!isDefault }),
+        },
+      })
+      if (isDefault === true) await setDefaultAddressAtomically(tx, { customerId: req.customerId, addressId: updated.id })
+      return updated
     })
     res.json(address)
   } catch (err) { next(err) }
@@ -170,7 +312,20 @@ router.delete('/me/addresses/:id', requireCustomer, async (req, res, next) => {
     const existing = await prisma.address.findUnique({ where: { id: req.params.id } })
     if (!existing || existing.customerId !== req.customerId) return res.status(404).json({ error: 'Address not found' })
 
-    await prisma.address.delete({ where: { id: req.params.id } })
+    await prisma.$transaction(async (tx) => {
+      await tx.address.delete({ where: { id: req.params.id } })
+      // If we just removed the default, promote the newest remaining address
+      // so the customer always has something to prefill checkout with.
+      if (existing.isDefault) {
+        const fallback = await tx.address.findFirst({
+          where: { customerId: req.customerId },
+          orderBy: { createdAt: 'desc' },
+        })
+        if (fallback) {
+          await tx.address.update({ where: { id: fallback.id }, data: { isDefault: true } })
+        }
+      }
+    })
     res.status(204).end()
   } catch (err) { next(err) }
 })
