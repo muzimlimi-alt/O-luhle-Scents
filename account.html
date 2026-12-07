@@ -26,6 +26,11 @@
     .account-tab.active { display: block; }
     .account-tab h2 { margin-bottom: 24px; font-size: 1.4rem; }
 
+    @keyframes wlShimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
     .order-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 20px; margin-bottom: 16px; }
     .order-card__header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .order-card__number { font-weight: 600; font-family: monospace; }
@@ -181,9 +186,17 @@
                 </button>
               </div>
             </div>
-            <p id="js-wishlist-empty" style="display:none;color:var(--color-text-light);font-size:0.85rem;">
-              You haven't saved anything yet. <a href="shop.html" style="color:var(--color-gold);">Browse the collection &rarr;</a>
-            </p>
+            <div id="js-wishlist-empty" style="display:none;text-align:center;padding:48px 20px;border:1px dashed var(--color-border);border-radius:var(--radius);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" width="42" height="42" style="color:var(--color-gold);margin-bottom:12px;">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+              <h3 style="margin:0 0 6px;font-size:1rem;letter-spacing:0.05em;">No favourites yet</h3>
+              <p style="margin:0 0 18px;color:var(--color-text-light);font-size:0.85rem;">Tap the heart on any product to save it here. We'll keep your favourites across devices once you sign in.</p>
+              <a href="shop.html" class="btn btn--sm btn--primary" style="min-width:180px;">Browse the collection</a>
+            </div>
+            <div id="js-wishlist-error" style="display:none;color:#c0392b;font-size:0.85rem;margin-top:14px;">
+              Couldn't load your favourites. <button id="js-wishlist-retry" style="background:none;border:none;color:var(--color-gold);cursor:pointer;text-decoration:underline;padding:0;font:inherit;">Try again</button>
+            </div>
             <div id="js-wl-share-bar" style="display:none;background:var(--color-bg-alt);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:0.82rem;align-items:center;gap:10px;flex-wrap:wrap;">
               <span style="color:var(--color-text-light);">Share link:</span>
               <input id="js-wl-share-url" readonly style="flex:1;min-width:200px;padding:4px 8px;border:1px solid var(--color-border);border-radius:var(--radius);font-size:0.82rem;font-family:monospace;background:var(--color-bg);color:var(--color-text);">
@@ -220,7 +233,9 @@
       window.location.href = `account-login.html?redirect=${encodeURIComponent(window.location.href)}`;
     }
 
-    // Merge guest wishlist on account page load (handles post-login redirect)
+    // Safety-net merge — api.js merges on login/register, but a previous
+    // attempt may have failed (offline, 5xx) and left a guest token behind.
+    // We only clear the token on an ok response so another page can retry.
     if (!_isGuest) {
       try {
         const guestToken = localStorage.getItem('toca_wishlist_guest');
@@ -229,8 +244,8 @@
             method: 'POST',
             headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ guestToken }),
-          }).then(() => {
-            localStorage.removeItem('toca_wishlist_guest');
+          }).then(res => {
+            if (res.ok) localStorage.removeItem('toca_wishlist_guest');
           }).catch(() => {});
         }
       } catch {}
@@ -274,7 +289,19 @@
       const grid = document.getElementById('js-wishlist-grid');
       const empty = document.getElementById('js-wishlist-empty');
       const jwt = getToken();
-      if (!items.length) { empty.style.display = ''; grid.innerHTML = ''; return; }
+      if (!items.length) {
+        // If some other list of this customer's has items, show a lighter
+        // per-list message instead of the "No favourites yet" splash.
+        const otherHasItems = jwt && _wlLists.some(l => l.id !== _wlActiveId && (l.items || []).length);
+        if (otherHasItems) {
+          empty.style.display = 'none';
+          grid.innerHTML = '<div class="col-12"><p style="color:var(--color-text-light);font-size:0.85rem;padding:24px 0;">This list is empty. Save something to it from any product page.</p></div>';
+        } else {
+          empty.style.display = '';
+          grid.innerHTML = '';
+        }
+        return;
+      }
       empty.style.display = 'none';
       grid.innerHTML = items.map(item => {
         const p = item.product;
@@ -304,23 +331,37 @@
         btn.addEventListener('click', async (e) => {
           e.preventDefault();
           const pid = btn.dataset.productId;
-          if (jwt && _wlActiveId) {
-            await fetch(`/api/wishlist/lists/${_wlActiveId}/items/${pid}`, { method: 'DELETE', headers: _wlAuth() });
-          } else if (jwt) {
-            await fetch(`/api/wishlist/items/${pid}`, { method: 'DELETE', headers: _wlAuth() });
-          } else {
-            const gt = (() => { try { return localStorage.getItem('toca_wishlist_guest'); } catch { return null; } })();
-            if (gt) await fetch(`/api/wishlist/guest/items/${pid}`, { method: 'DELETE', headers: { 'x-wishlist-token': gt } });
+          let ok = false;
+          try {
+            let res;
+            if (jwt && _wlActiveId) {
+              res = await fetch(`/api/wishlist/lists/${_wlActiveId}/items/${pid}`, { method: 'DELETE', headers: _wlAuth() });
+            } else if (jwt) {
+              res = await fetch(`/api/wishlist/items/${pid}`, { method: 'DELETE', headers: _wlAuth() });
+            } else {
+              const gt = (() => { try { return localStorage.getItem('toca_wishlist_guest'); } catch { return null; } })();
+              if (gt) res = await fetch(`/api/wishlist/guest/items/${pid}`, { method: 'DELETE', headers: { 'x-wishlist-token': gt } });
+            }
+            ok = res?.ok || res?.status === 404;
+          } catch {}
+          if (!ok) {
+            if (typeof showToast === 'function') showToast("Couldn't remove — please try again");
+            return;
           }
           btn.closest('.product-card').parentElement.remove();
           const remaining = grid.querySelectorAll('.product-card').length;
           if (!remaining) empty.style.display = '';
-          try { localStorage.setItem('toca_wishlist_count', remaining); } catch {}
-          document.querySelectorAll('.wishlist-count, .js-wishlist-count').forEach(el => {
-            el.textContent = remaining > 0 ? remaining : '';
-            el.style.display = remaining > 0 ? '' : 'none';
-          });
-          if (typeof _wishlistProductIds !== 'undefined') _wishlistProductIds.delete(pid);
+          // Refetch global state: a product removed from this list may still
+          // live in another, so the badge (and heart elsewhere) must reflect
+          // the union across lists, not this list's visible count.
+          if (typeof loadWishlistState === 'function') loadWishlistState();
+          // Also keep this tab's in-memory list fresh so the picker count stays right.
+          const list = _wlLists.find(l => l.id === _wlActiveId);
+          if (list) {
+            list.items = (list.items || []).filter(i => i.productId !== pid);
+            if (list._count) list._count.items = list.items.length;
+            _wlUpdatePicker();
+          }
         });
       });
 
@@ -358,20 +399,41 @@
       renameBtn.style.display = active?.isDefault ? 'none' : '';
     }
 
+    function _wlSkeleton() {
+      return Array.from({ length: 4 }).map(() =>
+        `<div class="col-6 col-md-4 col-lg-3"><div style="border:1px solid var(--color-border-light);border-radius:var(--radius);overflow:hidden;background:var(--color-bg-alt);">
+          <div style="aspect-ratio:1/1;background:linear-gradient(90deg,var(--color-bg-alt),var(--color-bg),var(--color-bg-alt));background-size:200% 100%;animation:wlShimmer 1.4s ease-in-out infinite;"></div>
+          <div style="padding:12px;">
+            <div style="height:12px;width:70%;background:var(--color-border-light);border-radius:3px;margin-bottom:8px;"></div>
+            <div style="height:12px;width:40%;background:var(--color-border-light);border-radius:3px;"></div>
+          </div>
+        </div></div>`
+      ).join('');
+    }
+
     async function loadWishlistTab() {
       const grid = document.getElementById('js-wishlist-grid');
       const empty = document.getElementById('js-wishlist-empty');
+      const errBox = document.getElementById('js-wishlist-error');
       const shareBar = document.getElementById('js-wl-share-bar');
       if (!grid) return;
       shareBar.style.display = 'none';
+      errBox.style.display = 'none';
+      empty.style.display = 'none';
       _wlActiveShareId = null;
+      grid.innerHTML = _wlSkeleton();
       try {
         const jwt = getToken();
         if (jwt) {
           const res = await fetch('/api/wishlist', { headers: _wlAuth() });
           if (!res.ok) throw new Error('fetch failed');
           _wlLists = await res.json();
-          if (!_wlLists.length) { empty.style.display = ''; grid.innerHTML = ''; return; }
+          if (!_wlLists.length || !_wlLists.some(l => (l.items || []).length)) {
+            grid.innerHTML = '';
+            empty.style.display = '';
+            _wlUpdatePicker();
+            return;
+          }
           if (!_wlActiveId || !_wlLists.find(l => l.id === _wlActiveId)) {
             _wlActiveId = _wlLists[0].id;
           }
@@ -381,7 +443,7 @@
         } else {
           document.getElementById('js-wl-actions').style.display = 'none';
           const guestToken = (() => { try { return localStorage.getItem('toca_wishlist_guest'); } catch { return null; } })();
-          if (!guestToken) { empty.style.display = ''; grid.innerHTML = ''; return; }
+          if (!guestToken) { grid.innerHTML = ''; empty.style.display = ''; return; }
           const res = await fetch('/api/wishlist/guest', { headers: { 'x-wishlist-token': guestToken } });
           if (!res.ok) throw new Error('fetch failed');
           const data = await res.json();
@@ -389,9 +451,12 @@
         }
       } catch (err) {
         console.error('Wishlist load error:', err);
-        grid.innerHTML = '<p style="color:var(--color-text-light);font-size:0.85rem;">Could not load your favourites.</p>';
+        grid.innerHTML = '';
+        errBox.style.display = '';
       }
     }
+
+    document.getElementById('js-wishlist-retry')?.addEventListener('click', loadWishlistTab);
 
     // List picker change
     document.getElementById('js-wl-picker')?.addEventListener('change', (e) => {

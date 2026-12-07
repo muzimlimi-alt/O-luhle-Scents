@@ -77,6 +77,26 @@
     </div>
   </section>
 
+  <!-- Wishlist Section -->
+  <section class="section" id="cart-wishlist-section" style="display:none;border-top:1px solid var(--color-border-light);padding-top:48px;">
+    <div class="container" style="max-width:780px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;flex-wrap:wrap;gap:12px;">
+        <h2 style="margin:0;font-size:1.3rem;text-transform:uppercase;letter-spacing:0.08em;">Your Wishlist</h2>
+        <div style="display:flex;gap:16px;align-items:center;">
+          <button id="js-cart-wl-copy" class="btn-link" style="display:flex;align-items:center;gap:5px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;background:none;border:none;font-family:inherit;color:var(--color-text);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="15" height="15"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            Copy Link
+          </button>
+          <button id="js-cart-wl-share" class="btn-link" style="display:flex;align-items:center;gap:5px;font-size:0.78rem;text-transform:uppercase;letter-spacing:0.06em;cursor:pointer;background:none;border:none;font-family:inherit;color:var(--color-text);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="15" height="15"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+            Share
+          </button>
+        </div>
+      </div>
+      <div id="js-cart-wl-items"></div>
+    </div>
+  </section>
+
   <!-- Footer -->
   <footer class="footer">
     <div class="container">
@@ -164,5 +184,116 @@
   <script src="js/cookie-consent.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
+  <script>
+  (async function loadCartWishlist() {
+    const section = document.getElementById('cart-wishlist-section');
+    const container = document.getElementById('js-cart-wl-items');
+    if (!section || !container) return;
+
+    const jwt = localStorage.getItem('toca_token');
+    const guestToken = (() => { try { return localStorage.getItem('toca_wishlist_guest'); } catch { return null; } })();
+    if (!jwt && !guestToken) return;
+
+    let data, listId;
+    try {
+      let res;
+      if (jwt) {
+        res = await fetch('/api/wishlist/default', { headers: { Authorization: 'Bearer ' + jwt } });
+      } else {
+        res = await fetch('/api/wishlist/guest', { headers: { 'x-wishlist-token': guestToken } });
+      }
+      if (!res.ok) return;
+      data = await res.json();
+      listId = data.id;
+    } catch { return; }
+
+    const items = (data.items || []).filter(i => i.product);
+    if (!items.length) return;
+    section.style.display = '';
+
+    function renderItems() {
+      if (!items.length) { section.style.display = 'none'; return; }
+      container.innerHTML = items.map(item => {
+        const p = item.product;
+        const variants = (p.variants || []).sort((a, b) => Number(a.price) - Number(b.price));
+        const price = variants[0] ? (typeof window.formatPrice === 'function' ? window.formatPrice(variants[0].price) : 'R ' + Number(variants[0].price).toLocaleString()) : '';
+        const origPrice = variants.length > 1 && Number(variants[variants.length - 1].price) > Number(variants[0].price)
+          ? (typeof window.formatPrice === 'function' ? window.formatPrice(variants[variants.length - 1].price) : 'R ' + Number(variants[variants.length - 1].price).toLocaleString())
+          : '';
+        const img = p.primaryImage ? 'images/products/' + p.primaryImage : '';
+        return '<div style="display:flex;align-items:center;gap:20px;padding:20px 0;border-bottom:1px solid var(--color-border-light);">'
+          + '<a href="product-detail.html?id=' + p.id + '" style="flex-shrink:0;width:80px;height:80px;">'
+          + (img ? '<img src="' + img + '" alt="' + (p.name || '') + '" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" onerror="this.style.display=\'none\'">' : '')
+          + '</a>'
+          + '<div style="flex:1;min-width:0;">'
+          + '<div style="font-weight:500;font-size:0.9rem;text-transform:uppercase;letter-spacing:0.04em;">' + (p.name || '') + '</div>'
+          + '<div style="margin-top:4px;font-size:0.85rem;">'
+          + (origPrice ? '<span style="text-decoration:line-through;color:var(--color-text-light);margin-right:8px;">' + origPrice + '</span>' : '')
+          + '<span>From ' + price + '</span>'
+          + '</div>'
+          + '</div>'
+          + '<a href="product-detail.html?id=' + p.id + '" class="btn btn--outline-dark btn--sm" style="white-space:nowrap;text-transform:uppercase;letter-spacing:0.06em;font-size:0.72rem;">View Product</a>'
+          + '<button class="js-cart-wl-remove" data-product-id="' + p.id + '" style="background:none;border:none;cursor:pointer;color:var(--color-text-light);padding:4px;font-size:1.2rem;" title="Remove from wishlist" aria-label="Remove from wishlist">&times;</button>'
+          + '</div>';
+      }).join('');
+
+      container.querySelectorAll('.js-cart-wl-remove').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const pid = btn.dataset.productId;
+          try {
+            if (jwt) {
+              await fetch('/api/wishlist/items/' + pid, { method: 'DELETE', headers: { Authorization: 'Bearer ' + jwt } });
+            } else if (guestToken) {
+              await fetch('/api/wishlist/guest/items/' + pid, { method: 'DELETE', headers: { 'x-wishlist-token': guestToken } });
+            }
+          } catch {}
+          const idx = items.findIndex(i => i.product?.id === pid);
+          if (idx >= 0) items.splice(idx, 1);
+          // Resync the Set and badge from the server — the product may still
+          // live in a non-default list, so we can't just drop it locally.
+          if (typeof loadWishlistState === 'function') loadWishlistState();
+          renderItems();
+        });
+      });
+    }
+    renderItems();
+
+    // Share: generate link and copy
+    let _shareToken = null;
+    document.getElementById('js-cart-wl-copy')?.addEventListener('click', async () => {
+      if (!jwt || !listId) { if (typeof showToast === 'function') showToast('Sign in to share your wishlist'); return; }
+      try {
+        if (!_shareToken) {
+          const res = await fetch('/api/wishlist/share/' + listId, { method: 'POST', headers: { Authorization: 'Bearer ' + jwt } });
+          if (!res.ok) throw new Error();
+          const d = await res.json();
+          _shareToken = d.token;
+        }
+        const url = window.location.origin + '/wishlist-shared.html?token=' + _shareToken;
+        await navigator.clipboard.writeText(url);
+        if (typeof showToast === 'function') showToast('Link copied!');
+      } catch { if (typeof showToast === 'function') showToast('Could not copy link'); }
+    });
+
+    document.getElementById('js-cart-wl-share')?.addEventListener('click', async () => {
+      if (!jwt || !listId) { if (typeof showToast === 'function') showToast('Sign in to share your wishlist'); return; }
+      try {
+        if (!_shareToken) {
+          const res = await fetch('/api/wishlist/share/' + listId, { method: 'POST', headers: { Authorization: 'Bearer ' + jwt } });
+          if (!res.ok) throw new Error();
+          const d = await res.json();
+          _shareToken = d.token;
+        }
+        const url = window.location.origin + '/wishlist-shared.html?token=' + _shareToken;
+        if (navigator.share) {
+          await navigator.share({ title: 'My TOCA Favourites', url: url });
+        } else {
+          await navigator.clipboard.writeText(url);
+          if (typeof showToast === 'function') showToast('Link copied!');
+        }
+      } catch { if (typeof showToast === 'function') showToast('Could not share'); }
+    });
+  })();
+  </script>
 </body>
 </html>
