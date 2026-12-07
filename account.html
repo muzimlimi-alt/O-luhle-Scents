@@ -210,6 +210,20 @@
     </div>
   </section>
 
+  <!-- Wishlist modal — replaces prompt()/confirm() for list rename/create/delete.
+       Reused by all three flows; the handler wires up text or confirm mode. -->
+  <div id="js-wl-modal" role="dialog" aria-modal="true" aria-labelledby="js-wl-modal-title" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;padding:20px;">
+    <div style="background:var(--color-bg);border-radius:var(--radius-lg);max-width:420px;width:100%;padding:24px;box-shadow:0 10px 40px rgba(0,0,0,0.15);">
+      <h3 id="js-wl-modal-title" style="margin:0 0 8px;font-size:1.05rem;letter-spacing:0.04em;"></h3>
+      <p id="js-wl-modal-desc" style="margin:0 0 16px;color:var(--color-text-light);font-size:0.85rem;line-height:1.5;"></p>
+      <input id="js-wl-modal-input" type="text" maxlength="100" style="display:none;width:100%;padding:10px 12px;border:1px solid var(--color-border);border-radius:var(--radius);font-size:0.9rem;font-family:inherit;background:var(--color-bg);color:var(--color-text);margin-bottom:16px;">
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button id="js-wl-modal-cancel" class="btn btn--sm btn--outline-dark">Cancel</button>
+        <button id="js-wl-modal-confirm" class="btn btn--sm btn--primary"></button>
+      </div>
+    </div>
+  </div>
+
   <footer style="padding:32px 0;text-align:center;color:var(--color-text-light);font-size:0.72rem;border-top:1px solid var(--color-border-light);">
     <div class="container">
       <p>&copy; 2026 TOCA (Pty) Ltd &middot; <a href="tel:0761112096" style="color:var(--color-gold);">076 111 2096</a></p>
@@ -458,6 +472,58 @@
 
     document.getElementById('js-wishlist-retry')?.addEventListener('click', loadWishlistTab);
 
+    // Modal helper — returns a Promise<string|null> for text mode (null on
+    // cancel, trimmed string on confirm) or Promise<bool> for confirm mode.
+    // One shared DOM node, one escape/overlay close path; replaces the
+    // browser prompt()/confirm() dialogs on the list rename / new / delete
+    // flows, which blocked the page thread and read as not-us UX.
+    function _wlModal({ title, desc = '', initialValue = '', confirmLabel = 'Save', mode = 'text', confirmDanger = false }) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('js-wl-modal');
+        const input = document.getElementById('js-wl-modal-input');
+        const cancelBtn = document.getElementById('js-wl-modal-cancel');
+        const confirmBtn = document.getElementById('js-wl-modal-confirm');
+        document.getElementById('js-wl-modal-title').textContent = title;
+        document.getElementById('js-wl-modal-desc').textContent = desc;
+        confirmBtn.textContent = confirmLabel;
+        // Danger styling matches the inline red-outline pattern used on
+        // the existing Delete list / Revoke share buttons in this tab.
+        confirmBtn.style.background = confirmDanger ? '#c0392b' : '';
+        confirmBtn.style.borderColor = confirmDanger ? '#c0392b' : '';
+
+        if (mode === 'text') {
+          input.style.display = '';
+          input.value = initialValue;
+        } else {
+          input.style.display = 'none';
+          input.value = '';
+        }
+        modal.style.display = 'flex';
+        if (mode === 'text') setTimeout(() => { input.focus(); input.select(); }, 0);
+
+        const close = (value) => {
+          modal.style.display = 'none';
+          cancelBtn.removeEventListener('click', onCancel);
+          confirmBtn.removeEventListener('click', onConfirm);
+          modal.removeEventListener('click', onOverlay);
+          document.removeEventListener('keydown', onKey);
+          input.removeEventListener('keydown', onInputKey);
+          resolve(value);
+        };
+        const onCancel = () => close(mode === 'confirm' ? false : null);
+        const onConfirm = () => close(mode === 'confirm' ? true : input.value.trim());
+        const onOverlay = (e) => { if (e.target === modal) onCancel(); };
+        const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
+        const onInputKey = (e) => { if (e.key === 'Enter') { e.preventDefault(); onConfirm(); } };
+
+        cancelBtn.addEventListener('click', onCancel);
+        confirmBtn.addEventListener('click', onConfirm);
+        modal.addEventListener('click', onOverlay);
+        document.addEventListener('keydown', onKey);
+        input.addEventListener('keydown', onInputKey);
+      });
+    }
+
     // List picker change
     document.getElementById('js-wl-picker')?.addEventListener('change', (e) => {
       _wlActiveId = e.target.value;
@@ -469,8 +535,12 @@
 
     // New list
     document.getElementById('js-wl-new')?.addEventListener('click', async () => {
-      const name = prompt('New list name:');
-      if (!name?.trim()) return;
+      const name = await _wlModal({
+        title: 'New list',
+        desc: 'Give this list a short name (e.g. "Gift Ideas", "Future Purchases").',
+        confirmLabel: 'Create list',
+      });
+      if (!name) return;
       try {
         const res = await fetch('/api/wishlist/lists', { method: 'POST', headers: { ...(_wlAuth()), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
         if (res.status === 409) { if (typeof showToast === 'function') showToast('A list with that name already exists'); return; }
@@ -488,10 +558,15 @@
     document.getElementById('js-wl-rename')?.addEventListener('click', async () => {
       const active = _wlLists.find(l => l.id === _wlActiveId);
       if (!active || active.isDefault) return;
-      const name = prompt('Rename list:', active.name);
-      if (!name?.trim() || name.trim() === active.name) return;
+      const name = await _wlModal({
+        title: 'Rename list',
+        desc: `Rename "${active.name}" to…`,
+        initialValue: active.name,
+        confirmLabel: 'Save',
+      });
+      if (!name || name === active.name) return;
       try {
-        const res = await fetch(`/api/wishlist/lists/${_wlActiveId}`, { method: 'PATCH', headers: { ...(_wlAuth()), 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
+        const res = await fetch(`/api/wishlist/lists/${_wlActiveId}`, { method: 'PATCH', headers: { ...(_wlAuth()), 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
         if (!res.ok) throw new Error();
         const updated = await res.json();
         const idx = _wlLists.findIndex(l => l.id === _wlActiveId);
@@ -505,7 +580,14 @@
     document.getElementById('js-wl-delete')?.addEventListener('click', async () => {
       const active = _wlLists.find(l => l.id === _wlActiveId);
       if (!active || active.isDefault) return;
-      if (!confirm(`Delete "${active.name}"? Items in this list will be removed.`)) return;
+      const confirmed = await _wlModal({
+        mode: 'confirm',
+        title: `Delete "${active.name}"?`,
+        desc: 'This list and all of its saved products will be removed from your account. Favourites in other lists are not affected.',
+        confirmLabel: 'Delete list',
+        confirmDanger: true,
+      });
+      if (!confirmed) return;
       try {
         const res = await fetch(`/api/wishlist/lists/${_wlActiveId}`, { method: 'DELETE', headers: _wlAuth() });
         if (!res.ok) throw new Error();
