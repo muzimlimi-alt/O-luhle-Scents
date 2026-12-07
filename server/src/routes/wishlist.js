@@ -75,6 +75,15 @@ const LIST_INCLUDE = {
   _count: { select: { items: true } },
 }
 
+// Fields we hand back to the client. The DB row carries internal identifiers
+// (guestTokenHash, customerId) that must not leak — the guest hash especially,
+// because surfacing it plus the raw token would make the hashing pointless.
+function scrubList(list) {
+  if (!list) return list
+  const { guestTokenHash, ...safe } = list
+  return safe
+}
+
 async function getOrCreateDefaultList(customerId) {
   let wishlist = await prisma.wishlist.findFirst({
     where: { customerId, isDefault: true },
@@ -124,9 +133,9 @@ router.get('/', requireCustomer, async (req, res) => {
     })
     if (!lists.length) {
       const defaultList = await getOrCreateDefaultList(req.customer.customerId)
-      return res.json([defaultList])
+      return res.json([scrubList(defaultList)])
     }
-    res.json(lists)
+    res.json(lists.map(scrubList))
   } catch (err) {
     console.error('Error fetching wishlists:', err)
     res.status(500).json({ error: 'Failed to fetch wishlists' })
@@ -137,7 +146,7 @@ router.get('/', requireCustomer, async (req, res) => {
 router.get('/default', requireCustomer, async (req, res) => {
   try {
     const wishlist = await getOrCreateDefaultList(req.customer.customerId)
-    res.json(wishlist)
+    res.json(scrubList(wishlist))
   } catch (err) {
     console.error('Error fetching default wishlist:', err)
     res.status(500).json({ error: 'Failed to fetch wishlist' })
@@ -376,7 +385,7 @@ router.get('/guest', async (req, res) => {
   if (!token) return res.json({ items: [] })
   try {
     const wishlist = await getOrCreateGuestList(token)
-    res.json(wishlist)
+    res.json(scrubList(wishlist))
   } catch (err) {
     console.error('Error fetching guest wishlist:', err)
     res.status(500).json({ error: 'Failed to fetch wishlist' })
@@ -450,7 +459,9 @@ router.post('/share/:listId', requireCustomer, async (req, res) => {
         accessType: 'view',
       },
     })
-    res.status(201).json({ shareId: share.id, token, url: `/wishlist/shared/${token}` })
+    // Client builds the actual share URL (points at wishlist-shared.html with
+    // the raw token in the query string); we hand back only the primitives.
+    res.status(201).json({ shareId: share.id, token })
   } catch (err) {
     console.error('Error creating share:', err)
     res.status(500).json({ error: 'Failed to create share link' })
@@ -578,10 +589,12 @@ router.get('/admin/stats', requirePerm('wishlists', 'read'), async (req, res) =>
       totalLists,
       totalItems,
       activeLists,
-      topProducts: topProducts.map(t => ({
-        ...productMap[t.productId],
-        savedCount: t._count.productId,
-      })),
+      topProducts: topProducts
+        .filter(t => productMap[t.productId])
+        .map(t => ({
+          ...productMap[t.productId],
+          savedCount: t._count.productId,
+        })),
     })
   } catch (err) {
     console.error('Error fetching wishlist stats:', err)
