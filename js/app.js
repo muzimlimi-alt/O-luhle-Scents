@@ -36,71 +36,121 @@ function _updateWishlistBadges() {
 async function loadWishlistState() {
   const jwt = _getCustomerToken();
   try {
-    let res;
+    let productIds = [];
     if (jwt) {
-      res = await fetch('/api/wishlist/default', { headers: { Authorization: `Bearer ${jwt}` } });
+      // Signed-in: a customer can have several named lists. Hearts on product
+      // cards reflect "saved anywhere", so we union productIds across lists.
+      const res = await fetch('/api/wishlist', { headers: { Authorization: `Bearer ${jwt}` } });
+      if (!res.ok) return;
+      const lists = await res.json();
+      const seen = new Set();
+      for (const l of (Array.isArray(lists) ? lists : [])) {
+        for (const item of (l.items || [])) if (item.productId) seen.add(item.productId);
+      }
+      productIds = [...seen];
     } else {
       const guest = _getOrCreateGuestToken();
       if (!guest) return;
-      res = await fetch('/api/wishlist/guest', { headers: { 'x-wishlist-token': guest } });
+      const res = await fetch('/api/wishlist/guest', { headers: { 'x-wishlist-token': guest } });
+      if (!res.ok) return;
+      const data = await res.json();
+      productIds = (data.items || []).map(i => i.productId).filter(Boolean);
     }
-    if (!res.ok) return;
-    const data = await res.json();
-    _wishlistProductIds = new Set((data.items || []).map(i => i.productId));
+    _wishlistProductIds = new Set(productIds);
     _wishlistLoaded = true;
     _updateWishlistBadges();
-    document.querySelectorAll('.js-wishlist-toggle[data-product-id]').forEach(btn => {
-      if (_wishlistProductIds.has(btn.dataset.productId)) btn.classList.add('product-card__wishlist--saved');
-    });
+    _applyHeartStateToDom();
   } catch {}
 }
 
-async function mergeGuestWishlist() {
-  const jwt = _getCustomerToken();
-  const guest = (() => { try { return localStorage.getItem('toca_wishlist_guest'); } catch { return null; } })();
-  if (!jwt || !guest) return;
-  try {
-    await fetch('/api/wishlist/merge', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guestToken: guest }),
-    });
-    try { localStorage.removeItem('toca_wishlist_guest'); } catch {}
-    await loadWishlistState();
-  } catch {}
+function _applyHeartStateToDom() {
+  document.querySelectorAll('.js-wishlist-toggle[data-product-id]').forEach(btn => {
+    const saved = _wishlistProductIds.has(btn.dataset.productId);
+    btn.classList.toggle('product-card__wishlist--saved', saved);
+  });
+  // PDP button lives outside .js-wishlist-toggle class but swaps svg fill.
+  document.querySelectorAll('.js-pdp-wishlist[data-product-id]').forEach(btn => {
+    const saved = _wishlistProductIds.has(btn.dataset.productId);
+    btn.classList.toggle('product-card__wishlist--saved', saved);
+    const svg = btn.querySelector('svg');
+    if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
+  });
 }
 
-async function toggleWishlist(productId, btn) {
+// Guest→customer wishlist merge now lives in js/api.js's mergeGuestWishlistSafe
+// (called from loginCustomer/registerCustomer there, which is the point at which
+// we know a fresh JWT is available on the auth pages that don't load this file).
+
+async function toggleWishlist(productId, btn, opts = {}) {
+  if (!productId) return;
   const jwt = _getCustomerToken();
-  const isGuest = !jwt;
-  const saved = _wishlistProductIds.has(productId);
+  const variantId = opts.variantId || null;
+  const wasSaved = _wishlistProductIds.has(productId);
+  const willBeSaved = !wasSaved;
+
+  // Optimistic update — mirror across every button for this product.
+  if (willBeSaved) _wishlistProductIds.add(productId);
+  else _wishlistProductIds.delete(productId);
+  _syncHeartButtons(productId, willBeSaved);
+  _updateWishlistBadges();
+
+  let ok = false;
   try {
+    let res;
     if (jwt) {
-      if (saved) {
-        await fetch(`/api/wishlist/items/${productId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${jwt}` } });
-      } else {
-        await fetch('/api/wishlist/items', { method: 'POST', headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ productId }) });
-      }
+      res = willBeSaved
+        ? await fetch('/api/wishlist/items', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId, variantId }),
+          })
+        : await fetch(`/api/wishlist/items/${productId}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${jwt}` },
+          });
     } else {
       const guest = _getOrCreateGuestToken();
-      if (!guest) return;
-      if (saved) {
-        await fetch(`/api/wishlist/guest/items/${productId}`, { method: 'DELETE', headers: { 'x-wishlist-token': guest } });
-      } else {
-        await fetch('/api/wishlist/guest/items', { method: 'POST', headers: { 'x-wishlist-token': guest, 'Content-Type': 'application/json' }, body: JSON.stringify({ productId }) });
-      }
+      if (!guest) throw new Error('No guest token');
+      res = willBeSaved
+        ? await fetch('/api/wishlist/guest/items', {
+            method: 'POST',
+            headers: { 'x-wishlist-token': guest, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productId, variantId }),
+          })
+        : await fetch(`/api/wishlist/guest/items/${productId}`, {
+            method: 'DELETE',
+            headers: { 'x-wishlist-token': guest },
+          });
     }
-    if (saved) { _wishlistProductIds.delete(productId); btn?.classList.remove('product-card__wishlist--saved'); }
-    else { _wishlistProductIds.add(productId); btn?.classList.add('product-card__wishlist--saved'); }
-    document.querySelectorAll(`.js-wishlist-toggle[data-product-id="${productId}"]`).forEach(b => {
-      if (_wishlistProductIds.has(productId)) b.classList.add('product-card__wishlist--saved');
-      else b.classList.remove('product-card__wishlist--saved');
-    });
-    _updateWishlistBadges();
-    if (typeof showToast === 'function') showToast(saved ? 'Removed from favourites' : 'Saved to favourites');
+    // DELETE returns 404 when the item wasn't there — a stale optimistic view;
+    // treat as success so we don't bounce back.
+    ok = res.ok || (res.status === 404 && !willBeSaved);
   } catch (err) {
     console.error('Wishlist toggle failed:', err);
   }
+
+  if (!ok) {
+    // Roll back — the server didn't accept the change.
+    if (willBeSaved) _wishlistProductIds.delete(productId);
+    else _wishlistProductIds.add(productId);
+    _syncHeartButtons(productId, !willBeSaved);
+    _updateWishlistBadges();
+    if (typeof showToast === 'function') showToast("Couldn't update favourites — please try again");
+    return;
+  }
+
+  if (typeof showToast === 'function') {
+    showToast(willBeSaved ? 'Saved to favourites' : 'Removed from favourites');
+  }
+}
+
+function _syncHeartButtons(productId, saved) {
+  const sel = `.js-wishlist-toggle[data-product-id="${productId}"], .js-pdp-wishlist[data-product-id="${productId}"]`;
+  document.querySelectorAll(sel).forEach(b => {
+    b.classList.toggle('product-card__wishlist--saved', saved);
+    const svg = b.querySelector('svg');
+    if (svg && b.classList.contains('js-pdp-wishlist')) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
+  });
 }
 
 const CURRENCY_SYMBOLS = {

@@ -187,6 +187,7 @@ export async function registerCustomer({ name, email, password, phone }) {
   })
   setToken(data.token)
   setUser(data.customer)
+  await mergeGuestWishlistSafe(data.token)
   return data
 }
 
@@ -197,8 +198,32 @@ export async function loginCustomer(email, password) {
   })
   setToken(data.token)
   setUser(data.customer)
-  if (typeof mergeGuestWishlist === 'function') mergeGuestWishlist();
+  await mergeGuestWishlistSafe(data.token)
   return data
+}
+
+// Merge any guest wishlist into the newly-signed-in customer's account.
+// Lives in api.js (not app.js) so the auth pages, which only load this module,
+// still trigger the merge on submit — before navigation away. Idempotent: if
+// the merge call fails, the guest token is preserved so a later retry can
+// recover it. On success the token is cleared so a subsequent sign-in doesn't
+// "re-merge" an empty guest list.
+async function mergeGuestWishlistSafe(token) {
+  let guestToken = null
+  try { guestToken = localStorage.getItem('toca_wishlist_guest') } catch {}
+  if (!guestToken) return
+  try {
+    const res = await fetch(`${API_BASE}/api/wishlist/merge`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestToken }),
+    })
+    if (res.ok) {
+      try { localStorage.removeItem('toca_wishlist_guest') } catch {}
+    }
+  } catch {
+    // Network failure — keep the guest token so a later page can retry.
+  }
 }
 
 export function forgotPassword(email) {

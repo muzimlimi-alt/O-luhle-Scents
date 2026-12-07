@@ -435,18 +435,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     function initPdpWishlist(pid) {
         const btn = document.querySelector('.js-pdp-wishlist');
         if (!btn) return;
-        if (typeof _wishlistProductIds !== 'undefined' && _wishlistProductIds.has(pid)) {
-            btn.classList.add('product-card__wishlist--saved');
-            btn.querySelector('svg').setAttribute('fill', 'currentColor');
-        }
+        btn.dataset.productId = pid;
+        const saved = typeof _wishlistProductIds !== 'undefined' && _wishlistProductIds.has(pid);
+        btn.classList.toggle('product-card__wishlist--saved', saved);
+        const svg = btn.querySelector('svg');
+        if (svg) svg.setAttribute('fill', saved ? 'currentColor' : 'none');
         btn.addEventListener('click', async () => {
-            if (typeof toggleWishlist === 'function') {
-                await toggleWishlist(pid, btn);
-                const saved = typeof _wishlistProductIds !== 'undefined' && _wishlistProductIds.has(pid);
-                btn.querySelector('svg').setAttribute('fill', saved ? 'currentColor' : 'none');
-            } else {
-                if (typeof showToast === 'function') showToast('Sign in to save favourites', 'info');
+            if (typeof toggleWishlist !== 'function') {
+                if (typeof showToast === 'function') showToast('Favourites unavailable — please reload the page');
+                return;
             }
+            // Attach the currently selected variant — the backend's uniqueness
+            // constraint is (wishlistId, productId, variantId), so each size
+            // can be saved on its own. Without a chosen variant we still save
+            // the product (variantId null) so the heart still works in the
+            // period between page load and first variant click.
+            const variantId = selectedVariant?.id || null;
+            await toggleWishlist(pid, btn, { variantId });
         });
     }
 });
