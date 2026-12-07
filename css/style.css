@@ -1977,6 +1977,32 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   gap: 16px;
 }
 
+/* Password field with an inline show/hide toggle. Used on login, register,
+   forgot/reset-password and the account change-password form. */
+.password-wrap { position: relative; }
+.password-wrap input { padding-right: 44px; }
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  color: var(--color-text-light);
+  cursor: pointer;
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.password-toggle:hover { color: var(--color-text); }
+.password-toggle:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.password-toggle[aria-pressed="true"] { color: var(--color-gold); }
+
 /* --- Cart Sidebar Panel --- */
 .cart-panel {
   position: fixed;

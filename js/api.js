@@ -234,6 +234,13 @@ export function resetPassword(token, newPassword) {
   return apiFetch('/api/customers/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) })
 }
 
+export function changeMyPassword(currentPassword, newPassword) {
+  return apiFetch('/api/customers/me/password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  })
+}
+
 export function getMyProfile() {
   return apiFetch('/api/customers/me')
 }
