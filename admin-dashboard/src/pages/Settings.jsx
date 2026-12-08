@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { settingsApi } from '../services/api';
 import {
@@ -14,6 +14,9 @@ import {
   Percent,
   Store,
   Loader2,
+  Mail,
+  Package,
+  Briefcase,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -115,6 +118,20 @@ const SECTIONS = [
   },
 ];
 
+// Top-level workspace tabs — each groups one or more cards from SECTIONS by
+// functional theme. Ids are kept short because they're also used as the
+// URL hash (e.g. /admin/settings#payments) so an admin can bookmark or
+// refresh on a specific tab. The brief's "Documents & Store" category has
+// no matching cards yet, so it is deliberately omitted — adding it would
+// create an empty tab.
+const TABS = [
+  { id: 'business', label: 'Business Profile', icon: Briefcase, sectionIds: ['business'] },
+  { id: 'tax', label: 'Tax & Compliance', icon: Percent, sectionIds: ['tax'] },
+  { id: 'payments', label: 'Payments & Finance', icon: CreditCard, sectionIds: ['eft', 'reminders'] },
+  { id: 'communications', label: 'Communications', icon: Mail, sectionIds: ['smtp', 'whatsapp'] },
+  { id: 'shipping', label: 'Shipping & Fulfilment', icon: Package, sectionIds: ['logistics', 'thresholds'] },
+];
+
 export function Settings() {
   const { showMessage } = useMessaging();
   const [settings, setSettings] = useState({});
@@ -122,6 +139,20 @@ export function Settings() {
   // Per-section saving flags. Keyed by section id so pressing Save on one
   // card only spins that button, not every button on the page.
   const [sectionSaving, setSectionSaving] = useState({});
+  // Baseline snapshot of every key's server value at load (or last save)
+  // time. Dirty detection = current value differs from baseline. A key the
+  // server has never seen (brand-new) is baseline === undefined, treated
+  // the same as ''. Stored in state so React re-renders the dirty dots
+  // reactively — a ref would stay stale.
+  const [baseline, setBaseline] = useState({});
+  // Active workspace tab. Defaults to the first tab, but a URL hash like
+  // /admin/settings#payments overrides it on mount so admins can share
+  // deep links or refresh into a specific category.
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return TABS[0].id;
+    const hash = (window.location.hash || '').replace('#', '');
+    return TABS.find((t) => t.id === hash)?.id || TABS[0].id;
+  });
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -137,6 +168,12 @@ export function Settings() {
         });
       });
       setSettings(flat);
+      // Baseline is the authoritative "last known server value" for every
+      // key. Re-fetch would reset it; a successful section save bumps only
+      // the saved keys (see handleSectionSave).
+      const base = {};
+      Object.keys(flat).forEach((k) => { base[k] = flat[k].value; });
+      setBaseline(base);
     } catch (err) {
       showMessage('error', 'Load Failed', 'Failed to load system configuration.');
     } finally {
@@ -147,6 +184,17 @@ export function Settings() {
   useEffect(() => {
     fetchSettings();
   }, []);
+
+  // Keep the URL hash in sync with the active tab so a refresh lands on
+  // the same category. replaceState (not pushState) — nobody wants a
+  // back-button entry per tab switch.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const desired = `#${activeTab}`;
+    if (window.location.hash !== desired) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search + desired);
+    }
+  }, [activeTab]);
 
   // `group` is only needed the first time a key is ever set — once it's been
   // saved and re-fetched, prev[key].group is already correct and this param
@@ -176,6 +224,13 @@ export function Settings() {
           group: settings[k].group || section.group,
         }));
       await settingsApi.update(payload);
+      // Bump baseline only for the keys that actually got written — leaves
+      // other sections' dirty indicators accurate.
+      setBaseline((prev) => {
+        const next = { ...prev };
+        for (const { key, value } of payload) next[key] = value;
+        return next;
+      });
       showMessage('success', `${section.title} saved`, 'Your changes have been synchronized.');
     } catch (err) {
       showMessage('error', `${section.title} — Save Failed`, err.message || 'Please try again.');
@@ -185,6 +240,44 @@ export function Settings() {
   };
 
   const val = (key) => settings[key]?.value || '';
+
+  // Dirty detection — recomputed whenever the underlying state changes.
+  // Strings are normalised with String(x ?? '') so an undefined baseline
+  // and an empty-string current value compare equal (not-yet-saved key
+  // that nobody has touched shouldn't light the dirty dot).
+  const dirtyKeys = useMemo(() => {
+    const dirty = new Set();
+    for (const k of Object.keys(settings)) {
+      const current = String(settings[k]?.value ?? '');
+      const base = String(baseline[k] ?? '');
+      if (current !== base) dirty.add(k);
+    }
+    return dirty;
+  }, [settings, baseline]);
+
+  const sectionDirty = (sectionId) =>
+    SECTIONS.find((s) => s.id === sectionId)?.keys.some((k) => dirtyKeys.has(k));
+
+  const tabDirty = (tabId) =>
+    TABS.find((t) => t.id === tabId)?.sectionIds.some((sid) => sectionDirty(sid));
+
+  const anyDirty = dirtyKeys.size > 0;
+
+  // Prompt before leaving if something is unsaved. Covers close/reload/
+  // address-bar nav — SPA navigation within the dashboard is governed by
+  // React Router and left as-is for this pass (hash swaps don't trigger
+  // beforeunload anyway, which keeps tab switching smooth).
+  useEffect(() => {
+    if (!anyDirty) return undefined;
+    const handler = (e) => {
+      e.preventDefault();
+      // Chrome requires both of these to show the native dialog.
+      e.returnValue = '';
+      return '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [anyDirty]);
 
   if (loading) return <LoadingState label="Loading settings..." />;
 
@@ -209,9 +302,12 @@ export function Settings() {
 
   // Section wrapper — each card is its own <form> so the Save button's
   // `type="submit"` only submits that section. Prevents cross-card submission
-  // and lets browsers surface per-section validation naturally.
+  // and lets browsers surface per-section validation naturally. The header
+  // shows a small gold dot when this section's state differs from baseline,
+  // so an admin can see at a glance which cards still need saving.
   const SectionCard = ({ section, children }) => {
     const Icon = section.icon;
+    const isDirty = sectionDirty(section.id);
     return (
       <form
         className="card settings-card"
@@ -223,6 +319,12 @@ export function Settings() {
         <div className="settings-card-header">
           <Icon size={20} color="var(--y-base)" />
           <h3>{section.title}</h3>
+          {isDirty && (
+            <span className="settings-card-dirty" title="Unsaved changes">
+              <span className="settings-card-dirty__dot" aria-hidden="true" />
+              Unsaved
+            </span>
+          )}
         </div>
         <div className="settings-card-body">{children}</div>
         <SectionFooter section={section} />
@@ -231,6 +333,14 @@ export function Settings() {
   };
 
   const section = (id) => SECTIONS.find((s) => s.id === id);
+  const activeTabCfg = TABS.find((t) => t.id === activeTab) || TABS[0];
+  // Returns true when the given section id belongs to the currently
+  // selected workspace tab. Used to conditionally render cards — note
+  // that cards are *unmounted* rather than hidden with display:none.
+  // That's fine because every input is controlled by the page-level
+  // `settings` state hook, so remounting re-reads the same values and
+  // no form state is lost.
+  const inActiveTab = (sectionId) => activeTabCfg.sectionIds.includes(sectionId);
 
   return (
     <div className="settings-page">
@@ -259,8 +369,44 @@ export function Settings() {
         <div className="settings-hero__divider" aria-hidden="true" />
       </header>
 
-      <div className="settings-stack">
-        <SectionCard section={section('business')}>
+      {/* Workspace tabs — grouping cards by functional theme so admins can
+          pick what they're configuring before scrolling. A small gold dot
+          on a tab's label signals that one of its cards has unsaved edits
+          elsewhere, so switching away doesn't hide forgotten work. */}
+      <nav className="settings-tabs" role="tablist" aria-label="Settings categories">
+        <div className="settings-tabs__scroll">
+          {TABS.map((tab) => {
+            const TabIcon = tab.icon;
+            const isActive = tab.id === activeTab;
+            const hasDirty = tabDirty(tab.id);
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={`settings-panel-${tab.id}`}
+                id={`settings-tab-${tab.id}`}
+                tabIndex={isActive ? 0 : -1}
+                className={`settings-tab${isActive ? ' settings-tab--active' : ''}${hasDirty ? ' settings-tab--dirty' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <TabIcon size={14} aria-hidden="true" />
+                <span className="settings-tab__label">{tab.label}</span>
+                {hasDirty && <span className="settings-tab__dot" aria-label="Unsaved changes" />}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <div
+        className="settings-stack"
+        role="tabpanel"
+        id={`settings-panel-${activeTab}`}
+        aria-labelledby={`settings-tab-${activeTab}`}
+      >
+        {inActiveTab('business') && <SectionCard section={section('business')}>
           <FormField label="Trading Name">
             <input type="text" value={val('company_trading_name')} onChange={(e) => handleChange('company_trading_name', e.target.value, 'tax')} placeholder="TOCA" />
           </FormField>
@@ -283,9 +429,9 @@ export function Settings() {
               <input type="email" value={val('business_email')} onChange={(e) => handleChange('business_email', e.target.value)} placeholder="info@toca.co.za" />
             </FormField>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('tax')}>
+        {inActiveTab('tax') && <SectionCard section={section('tax')}>
           <FormField label="VAT Vendor Status" hint="Only a business actually registered with SARS as a VAT vendor may legally charge VAT. Leave off until registration is confirmed — checkout charges zero VAT while off, regardless of what rate is configured on the Tax Rates page.">
             <select value={val('vat_registered') || 'false'} onChange={(e) => handleChange('vat_registered', e.target.value, 'tax')}>
               <option value="false">Not registered — charge no VAT</option>
@@ -339,9 +485,9 @@ export function Settings() {
               </select>
             </FormField>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('smtp')}>
+        {inActiveTab('smtp') && <SectionCard section={section('smtp')}>
           <div className="settings-row">
             <FormField label="SMTP Host">
               <input type="text" value={val('EMAIL_HOST')} onChange={(e) => handleChange('EMAIL_HOST', e.target.value)} placeholder="smtp.gmail.com (leave blank to use Gmail service)" />
@@ -358,9 +504,9 @@ export function Settings() {
               <input type="password" value={val('EMAIL_PASS')} onChange={(e) => handleChange('EMAIL_PASS', e.target.value)} autoComplete="new-password" />
             </FormField>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('whatsapp')}>
+        {inActiveTab('whatsapp') && <SectionCard section={section('whatsapp')}>
           <div className="settings-row">
             <FormField label="Account SID">
               <input type="text" value={val('TWILIO_ACCOUNT_SID')} onChange={(e) => handleChange('TWILIO_ACCOUNT_SID', e.target.value)} />
@@ -372,9 +518,9 @@ export function Settings() {
           <FormField label="WhatsApp From" hint="e.g. whatsapp:+14155238886">
             <input type="text" value={val('TWILIO_WHATSAPP_FROM')} onChange={(e) => handleChange('TWILIO_WHATSAPP_FROM', e.target.value)} />
           </FormField>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('eft')}>
+        {inActiveTab('eft') && <SectionCard section={section('eft')}>
           <div className="settings-row">
             <FormField label="Order Number Prefix" hint="Used for both order references and EFT payment references, e.g. TCA-100548.">
               <input type="text" value={val('order_number_prefix')} onChange={(e) => handleChange('order_number_prefix', e.target.value)} placeholder="TCA" />
@@ -406,9 +552,9 @@ export function Settings() {
               <input type="number" min="1" value={val('eft_balance_payment_hours')} onChange={(e) => handleChange('eft_balance_payment_hours', e.target.value)} placeholder="48" />
             </FormField>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('reminders')}>
+        {inActiveTab('reminders') && <SectionCard section={section('reminders')}>
           <FormField label="Automatic Reminders" hint="Off by default — nudges customers whose orders are still unpaid or awaiting a deposit balance, by email and/or WhatsApp.">
             <select value={val('payment_reminder_enabled') || 'false'} onChange={(e) => handleChange('payment_reminder_enabled', e.target.value)}>
               <option value="false">Disabled</option>
@@ -435,18 +581,18 @@ export function Settings() {
               </select>
             </FormField>
           </div>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('logistics')}>
+        {inActiveTab('logistics') && <SectionCard section={section('logistics')}>
           <FormField label="Fulfillment Center Address">
             <textarea rows={2} value={val('WAREHOUSE_ADDRESS')} onChange={(e) => handleChange('WAREHOUSE_ADDRESS', e.target.value)} />
           </FormField>
           <FormField label="Default Courier API Key">
             <input type="password" value={val('COURIER_API_KEY')} onChange={(e) => handleChange('COURIER_API_KEY', e.target.value)} autoComplete="new-password" />
           </FormField>
-        </SectionCard>
+        </SectionCard>}
 
-        <SectionCard section={section('thresholds')}>
+        {inActiveTab('thresholds') && <SectionCard section={section('thresholds')}>
           <div className="settings-row">
             <FormField label="Low Stock Threshold">
               <input type="number" value={val('low_stock_limit') || '5'} onChange={(e) => handleChange('low_stock_limit', e.target.value)} />
@@ -459,7 +605,7 @@ export function Settings() {
             <AlertCircle size={14} />
             <span>These parameters affect the storefront globally.</span>
           </div>
-        </SectionCard>
+        </SectionCard>}
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
@@ -545,6 +691,109 @@ export function Settings() {
             rgba(var(--y-rgb), 0.35),
             transparent
           );
+        }
+
+        /* ── Workspace tabs ──────────────────────────────────────────────
+           Horizontal tab bar grouping settings cards by functional theme.
+           Lives between the hero and the card stack. On mobile the row
+           scrolls horizontally and the scrollbar is hidden so the UX
+           reads as a native tab switcher, not a browser scroller. */
+        .settings-tabs {
+          margin-bottom: 20px;
+          border-bottom: 1px solid var(--border-default);
+          /* Faint gold wash so the bar feels tied to the atelier palette
+             rather than a bolt-on nav strip. */
+          background: linear-gradient(
+            180deg,
+            rgba(var(--y-rgb), 0.015),
+            transparent
+          );
+        }
+        .settings-tabs__scroll {
+          display: flex;
+          gap: 4px;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scroll-behavior: smooth;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          padding: 0 2px;
+        }
+        .settings-tabs__scroll::-webkit-scrollbar { display: none; }
+
+        .settings-tab {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+          background: none;
+          border: none;
+          padding: 14px 18px;
+          color: var(--text-muted);
+          font-family: var(--f-body);
+          font-size: 0.82rem;
+          font-weight: 400;
+          letter-spacing: 0.04em;
+          cursor: pointer;
+          position: relative;
+          transition: color 0.18s ease, background 0.18s ease;
+          border-radius: var(--r) var(--r) 0 0;
+        }
+        .settings-tab__label { white-space: nowrap; }
+        .settings-tab:hover { color: var(--text-primary); background: rgba(var(--y-rgb), 0.04); }
+        .settings-tab:focus-visible {
+          outline: 2px solid var(--y-base);
+          outline-offset: 2px;
+        }
+
+        /* Active tab — gold-anchored underline that sits over the
+           container's border so the two read as "this is the chosen
+           panel's header rail". */
+        .settings-tab--active {
+          color: var(--text-primary);
+          font-weight: 500;
+        }
+        .settings-tab--active::after {
+          content: '';
+          position: absolute;
+          left: 10px;
+          right: 10px;
+          bottom: -1px;
+          height: 2px;
+          background: var(--y-base);
+          box-shadow: 0 0 10px rgba(var(--y-rgb), 0.35);
+        }
+
+        /* Small gold dot on the tab's label when one of its cards has
+           unsaved edits — visible even when the tab isn't active. */
+        .settings-tab__dot {
+          display: inline-block;
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--y-base);
+          box-shadow: 0 0 6px rgba(var(--y-rgb), 0.6);
+          flex-shrink: 0;
+        }
+
+        /* Dirty badge inside a card's header — ties the per-section
+           indicator back to the Atelier Obsidian palette. */
+        .settings-card-dirty {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 0.68rem;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          color: var(--y-base);
+        }
+        .settings-card-dirty__dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: var(--y-base);
+          box-shadow: 0 0 6px rgba(var(--y-rgb), 0.6);
         }
 
         /* Single-column vertical stack. Previously a multi-column auto-fit grid;
@@ -644,6 +893,7 @@ export function Settings() {
           .settings-row--3 { grid-template-columns: 1fr; }
           .settings-hero__line { width: 40px; }
           .settings-hero { margin-bottom: 16px; }
+          .settings-tab { padding: 12px 14px; font-size: 0.78rem; }
         }
         @media (max-width: 480px) {
           .settings-page { padding: 20px 16px; }
@@ -653,6 +903,17 @@ export function Settings() {
           .settings-hero__eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; }
           .settings-hero__sub { font-size: 0.8rem; }
           .settings-hero__divider { max-width: 220px; margin-top: 12px; }
+          /* Fade the right edge of the tab strip so admins can tell there
+             is more to swipe to without a visible scrollbar. */
+          .settings-tabs {
+            margin-left: -16px;
+            margin-right: -16px;
+            padding-right: 8px;
+            mask-image: linear-gradient(to right, black 90%, transparent);
+            -webkit-mask-image: linear-gradient(to right, black 90%, transparent);
+          }
+          .settings-tabs__scroll { padding: 0 16px; }
+          .settings-tab { padding: 12px; font-size: 0.76rem; letter-spacing: 0.02em; }
           .settings-card-header { padding: 16px 18px; }
           .settings-card-body { padding: 18px; }
           .settings-card-footer { padding: 14px 18px; }
