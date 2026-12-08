@@ -33,6 +33,58 @@
     .account-tab.active { display: block; }
     .account-tab h2 { margin-bottom: 24px; font-size: clamp(1.4rem, 2.4vw, 1.8rem); font-family: var(--font-display); font-weight: 400; }
 
+    /* Overview tab — a welcome surface for the signed-in customer.
+       Uses storefront tokens throughout: var(--color-surface) cards on
+       the --color-bg page, gold accent for tap targets, serif headings. */
+    .overview-greeting { margin-bottom: 28px; }
+    .overview-greeting h2 { margin-bottom: 4px; }
+    .overview-sub { color: var(--color-text-light); font-size: 0.88rem; margin: 0; }
+    .overview-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+    .overview-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 18px 20px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      transition: border-color var(--transition), transform var(--transition);
+      color: inherit;
+    }
+    .overview-card:hover { border-color: var(--color-gold); transform: translateY(-2px); }
+    .overview-card__label { font-size: 0.7rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--color-gold); }
+    .overview-card__value { font-family: var(--font-display); font-size: 1.8rem; color: var(--color-dark); line-height: 1; }
+    .overview-card__hint { font-size: 0.78rem; color: var(--color-text-light); }
+    .overview-section { margin-bottom: 36px; }
+    .overview-section__head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
+    .overview-section h3 { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; margin: 0; }
+    .overview-link { background: none; border: none; color: var(--color-gold); font-family: inherit; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; padding: 0; }
+    .overview-link:hover { color: var(--color-gold-dark); }
+    .overview-empty { color: var(--color-text-light); font-size: 0.85rem; margin: 0; padding: 20px 0; }
+    .overview-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .overview-order {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 14px;
+      align-items: center;
+      padding: 14px 16px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-light);
+      border-radius: var(--radius-lg);
+      margin-bottom: 8px;
+    }
+    .overview-order__num { font-family: monospace; font-size: 0.85rem; color: var(--color-dark); }
+    .overview-order__meta { font-size: 0.78rem; color: var(--color-text-light); }
+    .overview-order__total { font-size: 0.9rem; font-weight: 500; }
+    .overview-order__pill { display: inline-block; font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 8px; border-radius: 12px; background: var(--color-bg-alt); color: var(--color-text-light); margin-top: 4px; }
+
     @keyframes wlShimmer {
       0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
@@ -79,7 +131,8 @@
 
       <div class="account-layout">
         <nav class="account-nav">
-          <button data-tab="orders" class="active">Order History</button>
+          <button data-tab="overview" class="active">Overview</button>
+          <button data-tab="orders">Order History</button>
           <button data-tab="addresses">Addresses</button>
           <button data-tab="profile">Profile</button>
           <button data-tab="privacy">Privacy</button>
@@ -88,7 +141,52 @@
         </nav>
 
         <div class="account-content">
-          <div class="account-tab active" id="tab-orders">
+          <!-- Overview — Phase 4 of the account audit: a welcome surface with
+               a greeting, a recent-orders summary, and quick jumps into the
+               other tabs. Lands by default for signed-in customers. -->
+          <div class="account-tab active" id="tab-overview">
+            <div class="overview-greeting">
+              <h2>Welcome back<span id="overview-name"></span></h2>
+              <p id="overview-sub" class="overview-sub">We're glad you're here.</p>
+            </div>
+
+            <div class="overview-cards">
+              <a href="#" data-tab-link="orders" class="overview-card">
+                <span class="overview-card__label">Order History</span>
+                <span class="overview-card__value" id="overview-orders-count">—</span>
+                <span class="overview-card__hint">View details &amp; EFT proof</span>
+              </a>
+              <a href="#" data-tab-link="wishlist" class="overview-card">
+                <span class="overview-card__label">Favourites</span>
+                <span class="overview-card__value" id="overview-wishlist-count">—</span>
+                <span class="overview-card__hint">Products saved for later</span>
+              </a>
+              <a href="#" data-tab-link="addresses" class="overview-card">
+                <span class="overview-card__label">Saved Addresses</span>
+                <span class="overview-card__value" id="overview-address-count">—</span>
+                <span class="overview-card__hint">Delivery &amp; billing</span>
+              </a>
+            </div>
+
+            <div class="overview-section">
+              <div class="overview-section__head">
+                <h3>Recent orders</h3>
+                <button type="button" class="overview-link" data-tab-link="orders">View all &rarr;</button>
+              </div>
+              <div id="overview-orders"><p class="overview-empty">Loading…</p></div>
+            </div>
+
+            <div class="overview-section">
+              <h3>Quick actions</h3>
+              <div class="overview-actions">
+                <a href="shop.html" class="btn btn--outline-dark btn--sm">Continue shopping</a>
+                <a href="track.html" class="btn btn--outline-dark btn--sm">Track an order</a>
+                <button type="button" class="btn btn--outline-dark btn--sm" data-tab-link="profile">Update password</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="account-tab" id="tab-orders">
             <h2>Order History</h2>
             <div id="orders-list"><p style="color:var(--color-text-light);font-size:0.85rem;">Loading your orders…</p></div>
           </div>
@@ -1159,7 +1257,77 @@
       else alert(msg);
     }
 
+    // --- Overview tab ---
+    // Fast summary of the signed-in customer: their name (first-name only
+    // so the greeting fits the h2), top-3 recent orders, counts on each
+    // of the cross-nav cards. All data is fetched fresh here — no reliance
+    // on cached globals — so refreshing the tab reflects server truth.
+    async function loadOverview() {
+      // Greeting — fill as soon as we have a profile.
+      try {
+        const profile = await getMyProfile();
+        const firstName = (profile?.name || '').trim().split(/\s+/)[0];
+        document.getElementById('overview-name').textContent = firstName ? `, ${firstName}` : '';
+      } catch { /* leave bare "Welcome back" greeting */ }
+
+      // Orders summary.
+      const ordersEl = document.getElementById('overview-orders');
+      const ordersCountEl = document.getElementById('overview-orders-count');
+      try {
+        const orders = await getMyOrders();
+        ordersCountEl.textContent = orders.length;
+        if (!orders.length) {
+          ordersEl.innerHTML = `<p class="overview-empty">No orders yet. <a href="shop.html" style="color:var(--color-gold);">Browse the collection &rarr;</a></p>`;
+        } else {
+          ordersEl.innerHTML = orders.slice(0, 3).map(o => `
+            <div class="overview-order">
+              <div>
+                <div class="overview-order__num">${o.orderNumber || o.id.slice(0, 8)}</div>
+                <div class="overview-order__meta">${new Date(o.createdAt).toLocaleDateString()}</div>
+              </div>
+              <div>
+                <span class="overview-order__pill">${(o.status || '').toLowerCase()}</span>
+              </div>
+              <div class="overview-order__total">R${Number(o.totalAmount || 0).toLocaleString()}</div>
+            </div>`).join('');
+        }
+      } catch {
+        ordersCountEl.textContent = '—';
+        ordersEl.innerHTML = `<p class="overview-empty">Couldn't load your recent orders.</p>`;
+      }
+
+      // Wishlist count — union across lists (matches the header badge logic
+      // in js/app.js, which is already loaded on this page).
+      try {
+        const res = await fetch('/api/wishlist', { headers: _wlAuth() });
+        if (res.ok) {
+          const lists = await res.json();
+          const unique = new Set();
+          for (const l of lists) for (const it of (l.items || [])) if (it.productId) unique.add(it.productId);
+          document.getElementById('overview-wishlist-count').textContent = unique.size;
+        }
+      } catch { /* leave em-dash */ }
+
+      // Address count.
+      try {
+        const addresses = await getMyAddresses();
+        document.getElementById('overview-address-count').textContent = addresses.length;
+      } catch { /* leave em-dash */ }
+    }
+
+    // Any button with data-tab-link="<tab>" jumps to that tab via the
+    // existing .account-nav click handler. Lets the overview cards and
+    // quick-action buttons route without a second set of selectors.
+    document.querySelectorAll('[data-tab-link]').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (el.tagName === 'A') e.preventDefault();
+        const btn = document.querySelector(`.account-nav button[data-tab="${el.dataset.tabLink}"]`);
+        if (btn) btn.click();
+      });
+    });
+
     if (getToken()) {
+      loadOverview();
       loadOrders();
       loadAddresses();
       loadProfile();
