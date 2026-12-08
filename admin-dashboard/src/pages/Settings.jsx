@@ -473,15 +473,15 @@ export function Settings() {
            column body below reads as its subject rather than an aside. */
         .settings-hero {
           text-align: center;
-          padding: 24px 0 36px;
-          margin-bottom: 32px;
+          padding: 0;
+          margin-bottom: 20px;
           position: relative;
         }
         .settings-hero__ornament {
           display: inline-flex;
           align-items: center;
           gap: 16px;
-          margin-bottom: 18px;
+          margin-bottom: 10px;
         }
         .settings-hero__line {
           display: block;
@@ -520,23 +520,23 @@ export function Settings() {
           color: var(--text-primary);
           letter-spacing: 0.02em;
           line-height: 1.1;
-          margin: 0 0 14px;
+          margin: 0 0 8px;
         }
         .settings-hero__sub {
-          font-size: 0.88rem;
-          line-height: 1.7;
+          font-size: 0.86rem;
+          line-height: 1.55;
           color: var(--text-muted);
           max-width: 56ch;
           margin: 0 auto;
         }
         .settings-hero__sub--muted {
           display: inline-block;
-          margin-top: 4px;
-          font-size: 0.8rem;
-          opacity: 0.8;
+          margin-top: 2px;
+          font-size: 0.78rem;
+          opacity: 0.75;
         }
         .settings-hero__divider {
-          margin: 32px auto 0;
+          margin: 16px auto 0;
           max-width: 320px;
           height: 1px;
           background: linear-gradient(
@@ -643,16 +643,16 @@ export function Settings() {
           .settings-row,
           .settings-row--3 { grid-template-columns: 1fr; }
           .settings-hero__line { width: 40px; }
-          .settings-hero { padding: 16px 0 28px; margin-bottom: 24px; }
+          .settings-hero { margin-bottom: 16px; }
         }
         @media (max-width: 480px) {
           .settings-page { padding: 20px 16px; }
-          .settings-hero__ornament { gap: 12px; margin-bottom: 14px; }
+          .settings-hero__ornament { gap: 12px; margin-bottom: 8px; }
           .settings-hero__line { width: 28px; }
           .settings-hero__icon { width: 38px; height: 38px; }
           .settings-hero__eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; }
-          .settings-hero__sub { font-size: 0.82rem; }
-          .settings-hero__divider { max-width: 220px; margin-top: 24px; }
+          .settings-hero__sub { font-size: 0.8rem; }
+          .settings-hero__divider { max-width: 220px; margin-top: 12px; }
           .settings-card-header { padding: 16px 18px; }
           .settings-card-body { padding: 18px; }
           .settings-card-footer { padding: 14px 18px; }
