@@ -15,7 +15,6 @@ import {
   Store,
   Loader2,
 } from 'lucide-react';
-import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
@@ -235,11 +234,30 @@ export function Settings() {
 
   return (
     <div className="settings-page">
-      <PageHeader
-        icon={<SettingsIcon size={22} />}
-        title="Settings"
-        subtitle="Business identity, integrations, and fulfillment parameters. Each section saves independently."
-      />
+      {/* Settings-specific hero — richer than the shared PageHeader. Matches
+          the ornament pattern used on the Admin Portal login card so the
+          page announces itself as "part of the atelier" rather than a plain
+          admin table. Shared PageHeader is deliberately untouched so every
+          other admin page keeps its existing header treatment. */}
+      <header className="settings-hero">
+        <div className="settings-hero__ornament" aria-hidden="true">
+          <span className="settings-hero__line" />
+          <span className="settings-hero__icon">
+            <SettingsIcon size={18} />
+          </span>
+          <span className="settings-hero__line" />
+        </div>
+        <p className="settings-hero__eyebrow">System Configuration</p>
+        <h1 className="settings-hero__title">Settings</h1>
+        <p className="settings-hero__sub">
+          Business identity, integrations and fulfillment parameters.
+          <br />
+          <span className="settings-hero__sub--muted">
+            Each section saves independently — your edits in one card won't affect another.
+          </span>
+        </p>
+        <div className="settings-hero__divider" aria-hidden="true" />
+      </header>
 
       <div className="settings-stack">
         <SectionCard section={section('business')}>
@@ -447,6 +465,88 @@ export function Settings() {
       <style dangerouslySetInnerHTML={{ __html: `
         .settings-page { padding: 40px; max-width: 1120px; margin: 0 auto; min-height: 100vh; }
 
+        /* ── Settings hero ───────────────────────────────────────────────
+           Dedicated header for this page only (shared PageHeader untouched).
+           Mirrors the Admin Portal login card's ornament pattern: a gold-
+           bordered icon flanked by fading rules, eyebrow, serif display
+           title, muted subtitle, closing divider. Centred so the single-
+           column body below reads as its subject rather than an aside. */
+        .settings-hero {
+          text-align: center;
+          padding: 24px 0 36px;
+          margin-bottom: 32px;
+          position: relative;
+        }
+        .settings-hero__ornament {
+          display: inline-flex;
+          align-items: center;
+          gap: 16px;
+          margin-bottom: 18px;
+        }
+        .settings-hero__line {
+          display: block;
+          width: 56px;
+          height: 1px;
+          background: linear-gradient(to right, transparent, var(--y-base));
+          opacity: 0.6;
+        }
+        .settings-hero__ornament .settings-hero__line:last-child {
+          background: linear-gradient(to left, transparent, var(--y-base));
+        }
+        .settings-hero__icon {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          border: 1px solid rgba(var(--y-rgb), 0.5);
+          color: var(--y-base);
+          background: rgba(var(--y-rgb), 0.03);
+          box-shadow: inset 0 1px 0 rgba(var(--y-rgb), 0.08);
+        }
+        .settings-hero__eyebrow {
+          font-size: 0.66rem;
+          letter-spacing: 0.26em;
+          text-transform: uppercase;
+          color: var(--y-base);
+          font-weight: 500;
+          margin: 0 0 6px;
+        }
+        .settings-hero__title {
+          font-family: var(--f-display);
+          font-weight: 400;
+          font-size: clamp(2rem, 4vw, 2.8rem);
+          color: var(--text-primary);
+          letter-spacing: 0.02em;
+          line-height: 1.1;
+          margin: 0 0 14px;
+        }
+        .settings-hero__sub {
+          font-size: 0.88rem;
+          line-height: 1.7;
+          color: var(--text-muted);
+          max-width: 56ch;
+          margin: 0 auto;
+        }
+        .settings-hero__sub--muted {
+          display: inline-block;
+          margin-top: 4px;
+          font-size: 0.8rem;
+          opacity: 0.8;
+        }
+        .settings-hero__divider {
+          margin: 32px auto 0;
+          max-width: 320px;
+          height: 1px;
+          background: linear-gradient(
+            to right,
+            transparent,
+            rgba(var(--y-rgb), 0.35),
+            transparent
+          );
+        }
+
         /* Single-column vertical stack. Previously a multi-column auto-fit grid;
            full-width stacking lets each card use the available width for its
            own responsive 2- or 3-column field layout, and gives the Save
@@ -537,13 +637,22 @@ export function Settings() {
         }
 
         /* Tablet — keep single column of cards; fields drop to one column
-           earlier so they don't crush. */
+           earlier so they don't crush. Hero rules shrink to stay in rhythm
+           with the smaller headline. */
         @media (max-width: 860px) {
           .settings-row,
           .settings-row--3 { grid-template-columns: 1fr; }
+          .settings-hero__line { width: 40px; }
+          .settings-hero { padding: 16px 0 28px; margin-bottom: 24px; }
         }
         @media (max-width: 480px) {
           .settings-page { padding: 20px 16px; }
+          .settings-hero__ornament { gap: 12px; margin-bottom: 14px; }
+          .settings-hero__line { width: 28px; }
+          .settings-hero__icon { width: 38px; height: 38px; }
+          .settings-hero__eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; }
+          .settings-hero__sub { font-size: 0.82rem; }
+          .settings-hero__divider { max-width: 220px; margin-top: 24px; }
           .settings-card-header { padding: 16px 18px; }
           .settings-card-body { padding: 18px; }
           .settings-card-footer { padding: 14px 18px; }
