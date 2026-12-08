@@ -17,10 +17,18 @@ import {
   Mail,
   Package,
   Briefcase,
+  Sliders,
+  Palette,
+  Monitor,
+  Layout,
+  Table,
+  RotateCcw,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
+import { usePreferences } from '../context/PreferencesContext';
+import { AppearancePanel } from '../components/AppearancePanel';
 
 // Each card declares the keys that belong to it, and the default `group` a
 // brand-new key should be stored under the first time it's saved. The save
@@ -130,10 +138,19 @@ const TABS = [
   { id: 'payments', label: 'Payments & Finance', icon: CreditCard, sectionIds: ['eft', 'reminders'] },
   { id: 'communications', label: 'Communications', icon: Mail, sectionIds: ['smtp', 'whatsapp'] },
   { id: 'shipping', label: 'Shipping & Fulfilment', icon: Package, sectionIds: ['logistics', 'thresholds'] },
+  // Administrative Preferences — pulled in from the standalone /preferences
+  // page so admins can find their personal workspace prefs alongside the
+  // global settings. Preferences are per-admin (localStorage-backed via
+  // PreferencesContext) with instant on-change save, so sectionIds is left
+  // empty here and the tab panel renders its own card block (see
+  // renderPreferencesTab). sectionDirty/tabDirty naturally return false
+  // for this tab since preferences don't participate in baseline tracking.
+  { id: 'preferences', label: 'Preferences', icon: Sliders, sectionIds: [] },
 ];
 
 export function Settings() {
   const { showMessage } = useMessaging();
+  const { prefs, updatePrefs, resetPrefs } = usePreferences();
   const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
   // Per-section saving flags. Keyed by section id so pressing Save on one
@@ -624,10 +641,175 @@ export function Settings() {
             <span>These parameters affect the storefront globally.</span>
           </div>
         </SectionCard>}
+
+        {/* Preferences tab — personal administrator workspace prefs ported
+            from the standalone /preferences page. These persist per-admin
+            via PreferencesContext (localStorage), not via settingsApi, so
+            every toggle commits on change and there is no Save Changes
+            button inside these cards. Each card's footer carries a muted
+            "Changes save automatically" hint instead. */}
+        {activeTab === 'preferences' && (
+          <>
+            <section className="card settings-card">
+              <div className="settings-card-header">
+                <Palette size={20} color="var(--y-base)" />
+                <h3>Appearance</h3>
+              </div>
+              <div className="settings-card-body">
+                <p className="settings-card-lede">
+                  Finish, house accent, and layout density — applies instantly and is remembered per administrator.
+                </p>
+                <AppearancePanel />
+              </div>
+              <div className="settings-card-footer settings-card-footer--info">
+                <span className="settings-autosave-hint">Changes save automatically.</span>
+              </div>
+            </section>
+
+            <section className="card settings-card">
+              <div className="settings-card-header">
+                <Layout size={20} color="var(--y-base)" />
+                <h3>Dashboard Configuration</h3>
+              </div>
+              <div className="settings-card-body">
+                <div className="pref-row">
+                  <div>
+                    <span className="pref-label">Default Landing Module</span>
+                    <p className="pref-hint">Which operational sector opens upon administrative authentication.</p>
+                  </div>
+                  <select
+                    className="status-select"
+                    value={prefs.defaultSection}
+                    onChange={(e) => updatePrefs({ defaultSection: e.target.value })}
+                  >
+                    <option value="overview">Overview</option>
+                    <option value="orders">Orders</option>
+                    <option value="products">Products</option>
+                  </select>
+                </div>
+                <div className="pref-row pref-row--divided">
+                  <div>
+                    <span className="pref-label">Auto-Refresh Interval</span>
+                    <p className="pref-hint">Automatically synchronize metrics across the global fulfillment engine.</p>
+                  </div>
+                  <select
+                    className="status-select"
+                    value={prefs.autoRefresh}
+                    onChange={(e) => updatePrefs({ autoRefresh: e.target.value })}
+                  >
+                    <option value="off">Deactivated</option>
+                    <option value="30">Every 30 seconds</option>
+                    <option value="60">Every 1 minute</option>
+                    <option value="300">Every 5 minutes</option>
+                  </select>
+                </div>
+              </div>
+              <div className="settings-card-footer settings-card-footer--info">
+                <span className="settings-autosave-hint">Changes save automatically.</span>
+              </div>
+            </section>
+
+            <section className="card settings-card">
+              <div className="settings-card-header">
+                <Table size={20} color="var(--y-base)" />
+                <h3>Display &amp; Precision</h3>
+              </div>
+              <div className="settings-card-body">
+                <div className="pref-row">
+                  <div>
+                    <span className="pref-label">Compact Administrative Tables</span>
+                    <p className="pref-hint">Minimize padding for high-density operational views.</p>
+                  </div>
+                  <label className="switch">
+                    <input type="checkbox" checked={prefs.compactMode} onChange={(e) => updatePrefs({ compactMode: e.target.checked })} />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+                <div className="pref-row pref-row--divided">
+                  <div>
+                    <span className="pref-label">In-App Privacy Mode</span>
+                    <p className="pref-hint">Mask revenue datasets on the overview — hover to reveal sensitive metadata.</p>
+                  </div>
+                  <label className="switch">
+                    <input type="checkbox" checked={prefs.privacyMode} onChange={(e) => updatePrefs({ privacyMode: e.target.checked })} />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+                <div className="pref-row pref-row--divided">
+                  <div>
+                    <span className="pref-label">Reduce Motion</span>
+                    <p className="pref-hint">Disable chart and panel animations, independent of your OS setting.</p>
+                  </div>
+                  <label className="switch">
+                    <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => updatePrefs({ reduceMotion: e.target.checked })} />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+              </div>
+              <div className="settings-card-footer settings-card-footer--info">
+                <span className="settings-autosave-hint">Changes save automatically.</span>
+              </div>
+            </section>
+
+            <section className="card settings-card">
+              <div className="settings-card-header">
+                <Monitor size={20} color="var(--y-base)" />
+                <h3>Inventory Thresholds</h3>
+              </div>
+              <div className="settings-card-body">
+                <div className="pref-row">
+                  <div>
+                    <span className="pref-label">Low-Stock Alerts</span>
+                    <p className="pref-hint">Show low-stock notifications on the Notifications page.</p>
+                  </div>
+                  <label className="switch">
+                    <input type="checkbox" checked={prefs.lowStockAlertsEnabled} onChange={(e) => updatePrefs({ lowStockAlertsEnabled: e.target.checked })} />
+                    <span className="slider round"></span>
+                  </label>
+                </div>
+                <div className="pref-row pref-row--divided">
+                  <div>
+                    <span className="pref-label">Low Stock Alert Trigger</span>
+                    <p className="pref-hint">Trigger replenishment signals when inventory falls below this quantity.</p>
+                  </div>
+                  <input
+                    type="number"
+                    className="status-select"
+                    style={{ width: '90px', textAlign: 'center' }}
+                    value={prefs.lowStockThreshold}
+                    onChange={(e) => updatePrefs({ lowStockThreshold: parseInt(e.target.value) || 5 })}
+                  />
+                </div>
+              </div>
+              <div className="settings-card-footer">
+                <button
+                  type="button"
+                  className="btn btn--outline-dark settings-save-btn"
+                  onClick={() => {
+                    if (window.confirm('Reset all administrative preferences to default?')) {
+                      resetPrefs();
+                      showMessage('success', 'Reset to Defaults', 'All preferences have been restored.');
+                    }
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  <span>Reset to Defaults</span>
+                </button>
+              </div>
+            </section>
+          </>
+        )}
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .settings-page { padding: 40px; max-width: 1120px; margin: 0 auto; min-height: 100vh; }
+        /* No max-width and no auto side margins — the admin shell's
+           .page-container already provides the correct horizontal inset
+           (var(--sp-6) on desktop, var(--sp-4) on mobile) and sets this
+           .main grid area to width: 100% beside the sidebar. Capping here
+           would just carve usable workspace back out on wide monitors;
+           the shell is the single source of truth for side gutters, so
+           the Settings page keeps only its vertical rhythm. */
+        .settings-page { padding: 16px 0 56px; width: 100%; min-height: 100%; }
 
         /* ── Settings hero ───────────────────────────────────────────────
            Dedicated header for this page only (shared PageHeader untouched).
@@ -864,7 +1046,9 @@ export function Settings() {
 
         /* Footer houses the per-card Save Changes action. Border-top keeps it
            visually separated from the form body; justify-content:flex-end puts
-           the button bottom-right per spec. */
+           the button bottom-right per spec. The --info variant (Preferences
+           cards) replaces the button with a muted hint since those save on
+           every change. */
         .settings-card-footer {
           display: flex;
           justify-content: flex-end;
@@ -873,6 +1057,82 @@ export function Settings() {
           border-top: 1px solid var(--border-default);
           background: rgba(var(--y-rgb), 0.015);
         }
+        .settings-card-footer--info { justify-content: flex-start; }
+        .settings-autosave-hint {
+          font-size: 0.74rem;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: var(--text-muted);
+        }
+
+        /* Lede text at the top of a preferences-style card body. */
+        .settings-card-lede {
+          font-size: 0.85rem;
+          color: var(--text-muted);
+          margin: 0 0 16px;
+          line-height: 1.6;
+        }
+
+        /* Preferences row — label + hint on the left, control on the right.
+           Mirrors the layout used on the standalone /preferences page so
+           moving between the two feels seamless. */
+        .pref-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          padding: 4px 0;
+        }
+        .pref-row--divided {
+          margin-top: 16px;
+          padding-top: 16px;
+          border-top: 1px solid var(--border-default);
+        }
+        .pref-label {
+          font-size: 0.92rem;
+          font-weight: 500;
+          display: block;
+          margin-bottom: 2px;
+          color: var(--text-primary);
+        }
+        .pref-hint {
+          font-size: 0.78rem;
+          color: var(--text-muted);
+          margin: 0;
+          max-width: 60ch;
+        }
+
+        /* Switch styling. Ported from the Preferences page so the two
+           surfaces don't visually fork; if the standalone page's switch
+           ever changes, both should move together. */
+        .switch {
+          position: relative;
+          display: inline-block;
+          width: 48px;
+          height: 24px;
+          flex-shrink: 0;
+        }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+          position: absolute;
+          cursor: pointer;
+          top: 0; left: 0; right: 0; bottom: 0;
+          background-color: var(--border-default);
+          transition: all var(--t, .35s) var(--ease, ease);
+          border-radius: 999px;
+        }
+        .slider:before {
+          position: absolute;
+          content: "";
+          height: 18px; width: 18px;
+          left: 3px; bottom: 3px;
+          background-color: white;
+          transition: all var(--t, .35s) var(--ease, ease);
+          border-radius: 50%;
+        }
+        input:checked + .slider { background-color: var(--y-base); }
+        input:checked + .slider:before { transform: translateX(24px); }
         .settings-save-btn {
           display: inline-flex;
           align-items: center;
@@ -925,7 +1185,9 @@ export function Settings() {
           .settings-tab { padding: 12px 14px; font-size: 0.78rem; }
         }
         @media (max-width: 480px) {
-          .settings-page { padding: 20px 16px; }
+          /* Shell's .page-container drops to var(--sp-4) here — don't double
+             pad; just tighten the vertical rhythm on the Settings page. */
+          .settings-page { padding: 8px 0 40px; }
           .settings-hero__ornament { gap: 12px; margin-bottom: 8px; }
           .settings-hero__line { width: 28px; }
           .settings-hero__icon { width: 38px; height: 38px; }
