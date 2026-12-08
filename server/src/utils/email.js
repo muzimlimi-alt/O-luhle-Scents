@@ -708,6 +708,41 @@ export async function sendPasswordResetEmail(customer, token) {
   })
 }
 
+// Sent to the NEW address when a customer asks to change their email —
+// delivering it there (not to the current address) is the whole point of the
+// verification step: the account owner has to prove control of the new inbox
+// before we accept it as theirs.
+export async function sendEmailChangeConfirmation(newEmail, token) {
+  if (!newEmail) return
+  const BASE = process.env.SERVER_URL || 'http://localhost:3000'
+  const confirmUrl = `${BASE}/account-email-change-confirm.html?token=${token}`
+
+  const body = `
+    <h2 style="font-family:Georgia,serif;color:#1a1a1a;font-size:20px;margin:0 0 8px;">
+      Confirm your new email
+    </h2>
+    <p style="color:#666;font-size:14px;line-height:1.7;margin:0 0 24px;">
+      Someone requested that this address be set as the new email for a TOCA
+      account. If that was you, confirm within the next hour. If it wasn't,
+      you can safely ignore this message — nothing changes until the link
+      is clicked.
+    </p>
+    <div style="text-align:center;margin:32px 0;">
+      <a href="${confirmUrl}"
+         style="display:inline-block;background:#1a1a1a;color:#fff;text-decoration:none;
+                padding:14px 36px;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;
+                border-radius:2px;font-family:Georgia,serif;">
+        Confirm Email
+      </a>
+    </div>`
+
+  await send({
+    to: newEmail,
+    subject: `Confirm your new TOCA email`,
+    html: emailShell('Confirm Your New Email — TOCA', body),
+  })
+}
+
 // ── Admin EFT alert ──────────────────────────────────────────────────────────
 // Used for the eft_verification_notify_emails setting — a plain internal
 // notice, not a customer-branded template.

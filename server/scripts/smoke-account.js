@@ -174,6 +174,75 @@ async function main() {
   })
   ok(bad1.status === 400, 'address missing required fields → 400 (not 500)')
 
+  // ── Verified email-change flow ────────────────────────────────────────────
+  console.log('\n[email change]')
+  const ecEmail = mkEmail('ec')
+  const ecReg = await req('/api/customers/register', {
+    method: 'POST', body: { name: 'EC', email: ecEmail, password: 'ec-pass-1!' },
+  })
+  const ecAuth = { Authorization: `Bearer ${ecReg.body.token}` }
+
+  // Needs the current password — stolen JWT alone can't pivot the email.
+  const ecNoPw = await req('/api/customers/me/email-change', {
+    method: 'POST', headers: ecAuth, body: { newEmail: mkEmail('ec-new') },
+  })
+  ok(ecNoPw.status === 400, 'email-change without currentPassword → 400')
+
+  const ecWrongPw = await req('/api/customers/me/email-change', {
+    method: 'POST', headers: ecAuth,
+    body: { newEmail: mkEmail('ec-new'), currentPassword: 'wrong' },
+  })
+  ok(ecWrongPw.status === 401, 'email-change with wrong currentPassword → 401')
+
+  // Malformed new email is rejected.
+  const ecBadEmail = await req('/api/customers/me/email-change', {
+    method: 'POST', headers: ecAuth,
+    body: { newEmail: 'nope', currentPassword: 'ec-pass-1!' },
+  })
+  ok(ecBadEmail.status === 400, 'email-change with malformed email → 400')
+
+  // New email already owned by someone else — same 200 shape as success,
+  // so the endpoint can't be used to enumerate registered emails.
+  const takenEmail = mkEmail('taken')
+  await req('/api/customers/register', {
+    method: 'POST', body: { name: 'Taken', email: takenEmail, password: 'xx-1234567!' },
+  })
+  const ecTaken = await req('/api/customers/me/email-change', {
+    method: 'POST', headers: ecAuth,
+    body: { newEmail: takenEmail, currentPassword: 'ec-pass-1!' },
+  })
+  ok(ecTaken.ok, 'email-change with already-taken email → same 200 (no enumeration)')
+
+  // Me should NOT show a pending_email for that request (since sendable=false).
+  const meAfterTaken = await req('/api/customers/me', { headers: ecAuth })
+  ok(!meAfterTaken.body?.pendingEmail, '/me does not surface a pending_email for a taken-address request')
+
+  // Request a real pending email change.
+  const ecNewEmail = mkEmail('ec-target')
+  const ecReq = await req('/api/customers/me/email-change', {
+    method: 'POST', headers: ecAuth,
+    body: { newEmail: ecNewEmail, currentPassword: 'ec-pass-1!' },
+  })
+  ok(ecReq.ok, 'email-change request with valid inputs → 200')
+
+  const meAfterReq = await req('/api/customers/me', { headers: ecAuth })
+  ok(meAfterReq.body?.pendingEmail === ecNewEmail.toLowerCase(),
+     '/me surfaces pendingEmail after a valid request')
+
+  // Confirm with a bogus token → 400.
+  const ecConfirmBad = await req('/api/customers/email-change/confirm', {
+    method: 'POST', body: { token: 'not-a-real-token' },
+  })
+  ok(ecConfirmBad.status === 400, 'email-change confirm with bogus token → 400')
+
+  // Cancel the pending change.
+  const ecCancel = await req('/api/customers/me/email-change', {
+    method: 'DELETE', headers: ecAuth,
+  })
+  ok(ecCancel.status === 204, 'cancel pending email change → 204')
+  const meAfterCancel = await req('/api/customers/me', { headers: ecAuth })
+  ok(!meAfterCancel.body?.pendingEmail, '/me no longer shows a pending_email after cancel')
+
   // ── Session invalidation on password change ───────────────────────────────
   console.log('\n[session invalidation]')
   // Fresh account so the earlier change-password burst can't skew this.

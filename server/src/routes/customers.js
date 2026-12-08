@@ -7,7 +7,7 @@ import prisma from '../lib/prisma.js'
 import { asciiFilename } from '../lib/uploadNames.js'
 import { requireCustomer } from '../middleware/auth.js'
 import { loginLimiter, registrationLimiter, passwordResetLimiter } from '../middleware/rateLimit.js'
-import { sendPasswordResetEmail } from '../utils/email.js'
+import { sendPasswordResetEmail, sendEmailChangeConfirmation } from '../utils/email.js'
 import { uploadProofMiddleware } from '../lib/eftUpload.js'
 import { uploadProof } from '../lib/eftPaymentService.js'
 
@@ -28,6 +28,10 @@ function signCustomerToken(customer) {
 function hashResetToken(raw) {
   return crypto.createHash('sha256').update(raw).digest('hex')
 }
+
+// Email-change tokens use the same hashing + hashed-lookup pattern. Separate
+// alias so a future tweak to one flow doesn't silently change the other.
+const hashEmailChangeToken = hashResetToken
 
 // Permissive but not strict email validation — mirrors what the HTML
 // `type="email"` accepts, catches obvious mistakes (missing @ or domain)
@@ -216,11 +220,141 @@ router.post('/me/password', requireCustomer, async (req, res, next) => {
   } catch (err) { next(err) }
 })
 
+// POST /api/customers/me/email-change — request an email change while signed
+// in. Verifies the current password (so a stolen JWT alone can't redirect the
+// account), stashes the new address + a hashed one-hour token on the row,
+// and emails the raw token to the NEW address. Confirming is a separate call
+// below; nothing on the account changes until the owner clicks the link.
+router.post('/me/email-change', requireCustomer, async (req, res, next) => {
+  try {
+    const { newEmail, currentPassword } = req.body
+    if (!newEmail || !currentPassword) {
+      return res.status(400).json({ error: 'newEmail and currentPassword are required' })
+    }
+    if (!isValidEmail(newEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' })
+    }
+    const normalizedEmail = newEmail.toLowerCase().trim()
+
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId } })
+    if (!customer?.passwordHash) return res.status(404).json({ error: 'Account not found' })
+    if (customer.email && customer.email.toLowerCase() === normalizedEmail) {
+      return res.status(400).json({ error: 'That is already your current email' })
+    }
+
+    const valid = await bcrypt.compare(currentPassword, customer.passwordHash)
+    if (!valid) return res.status(401).json({ error: 'Current password is incorrect' })
+
+    // If another account already owns this email we don't confirm it one way
+    // or the other — same response the "success" path gives — so this endpoint
+    // can't be used to enumerate registered emails. The confirm step will
+    // revalidate uniqueness, so even a race here lands cleanly.
+    const existing = await prisma.customer.findUnique({ where: { email: normalizedEmail } })
+    const sendable = !existing || existing.id === customer.id
+
+    if (sendable) {
+      const rawToken = crypto.randomBytes(32).toString('hex')
+      const tokenHash = hashEmailChangeToken(rawToken)
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000)
+      await prisma.$executeRaw`
+        UPDATE customers
+        SET pending_email = ${normalizedEmail},
+            email_change_token = ${tokenHash},
+            email_change_token_expires_at = ${expiresAt}
+        WHERE id = ${customer.id}::uuid`
+      sendEmailChangeConfirmation(normalizedEmail, rawToken).catch(e =>
+        console.error('[Customers] Email-change confirmation failed:', e.message)
+      )
+    }
+
+    res.json({ message: `We've sent a confirmation link to ${normalizedEmail}. Click it within the hour to finish the change.` })
+  } catch (err) { next(err) }
+})
+
+// POST /api/customers/email-change/confirm — unauthenticated, consumes the
+// token from the emailed link. On success: swaps email <- pending_email,
+// clears the pending fields, and bumps password_changed_at so any
+// outstanding JWT (which still carries the old email claim) is rejected by
+// requireCustomer on its next hit — the user has to re-sign in with the
+// new email, which proves inbox control a second time.
+router.post('/email-change/confirm', passwordResetLimiter, async (req, res, next) => {
+  try {
+    const { token } = req.body
+    if (!token) return res.status(400).json({ error: 'token is required' })
+
+    const rows = await prisma.$queryRaw`
+      SELECT id, pending_email, email_change_token_expires_at
+      FROM customers
+      WHERE email_change_token = ${hashEmailChangeToken(token)}
+      LIMIT 1`
+    const row = rows?.[0]
+    if (!row || !row.pending_email || !row.email_change_token_expires_at
+        || new Date(row.email_change_token_expires_at) < new Date()) {
+      return res.status(400).json({ error: 'This confirmation link is invalid or has expired' })
+    }
+
+    try {
+      await prisma.$executeRaw`
+        UPDATE customers
+        SET email = ${row.pending_email},
+            pending_email = NULL,
+            email_change_token = NULL,
+            email_change_token_expires_at = NULL,
+            password_changed_at = now()
+        WHERE id = ${row.id}::uuid`
+    } catch (err) {
+      // 23505 = unique_violation on customers.email — another account took
+      // that address between the request and confirm. Clear the pending
+      // state so the user isn't stuck with a dangling request and ask them
+      // to try a different address.
+      if (err?.meta?.code === '23505' || /unique/i.test(String(err?.message))) {
+        await prisma.$executeRaw`
+          UPDATE customers
+          SET pending_email = NULL, email_change_token = NULL, email_change_token_expires_at = NULL
+          WHERE id = ${row.id}::uuid`
+        return res.status(409).json({ error: 'That email is already in use by another account' })
+      }
+      throw err
+    }
+    res.json({ message: 'Email updated. Please sign in again with your new email.' })
+  } catch (err) { next(err) }
+})
+
 router.get('/me', requireCustomer, async (req, res, next) => {
   try {
     const customer = await prisma.customer.findUnique({ where: { id: req.customerId } })
     if (!customer) return res.status(404).json({ error: 'Account not found' })
-    res.json({ id: customer.id, name: customer.name, email: customer.email, phone: customer.phone })
+    // Surface pendingEmail (via raw SQL — Prisma client not yet regenerated
+    // for the new columns) so the Profile tab can show the "unconfirmed —
+    // check your inbox" state alongside the current email.
+    const rows = await prisma.$queryRaw`
+      SELECT pending_email, email_change_token_expires_at
+      FROM customers WHERE id = ${customer.id}::uuid LIMIT 1`
+    const pending = rows?.[0]
+    const now = Date.now()
+    const pendingActive = pending?.pending_email
+      && pending.email_change_token_expires_at
+      && new Date(pending.email_change_token_expires_at).getTime() > now
+    res.json({
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+      phone: customer.phone,
+      pendingEmail: pendingActive ? pending.pending_email : null,
+    })
+  } catch (err) { next(err) }
+})
+
+// DELETE /api/customers/me/email-change — cancel a pending email change.
+// Separate from the email-change POST so a quick "nevermind" doesn't need
+// the password re-entered.
+router.delete('/me/email-change', requireCustomer, async (req, res, next) => {
+  try {
+    await prisma.$executeRaw`
+      UPDATE customers
+      SET pending_email = NULL, email_change_token = NULL, email_change_token_expires_at = NULL
+      WHERE id = ${req.customerId}::uuid`
+    res.status(204).end()
   } catch (err) { next(err) }
 })
 

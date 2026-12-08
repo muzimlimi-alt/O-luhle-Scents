@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, follow">
+  <title>Confirm Email | TOCA</title>
+      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+    <link rel="stylesheet" href="css/bootstrap-bridge.css">
+    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+  <style>
+    .account-page { padding-top: 120px; padding-bottom: 96px; min-height: 72vh; display: flex; align-items: flex-start; }
+    .account-form-card {
+      max-width: 420px;
+      margin: 32px auto 0;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 40px 36px;
+      text-align: center;
+    }
+    .account-form-card .section-label { text-align: center; }
+    .account-form-card h2 { text-align: center; margin: 0 0 12px; font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
+    .account-form-card__subtitle { color: var(--color-text-light); font-size: 0.88rem; margin: 0 0 24px; line-height: 1.6; }
+    @media (max-width: 480px) { .account-form-card { padding: 32px 24px; margin: 16px auto 0; } }
+  </style>
+</head>
+<body>
+
+  <div class="page-loader"><div class="loader-spinner"></div></div>
+
+  <header class="header">
+    <nav class="navbar">
+      <div class="navbar__left">
+        <a href="account-login.html" style="font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--color-text-light);">← Sign In</a>
+      </div>
+      <a href="index.html" class="navbar__logo">TOCA</a>
+      <div class="navbar__right"></div>
+    </nav>
+  </header>
+
+  <section class="section account-page">
+    <div class="container">
+      <div class="account-form-card">
+        <p class="section-label">Email Change</p>
+        <h2 id="status-title">Confirming…</h2>
+        <p class="account-form-card__subtitle" id="status-body">One moment while we verify your link.</p>
+        <a href="account-login.html" id="go-login" class="btn btn--primary btn--full" style="display:none;">Sign In</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer — mirror of the storefront footer. -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <div class="footer__brand-name">TOCA</div>
+          <p>Luxury fragrances from Officina Del Toca. Extrait de parfum crafted for those who appreciate the finer things.</p>
+          <div class="footer__social">
+            <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg></a>
+            <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg></a>
+            <a href="https://tiktok.com" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12a4 4 0 104 4V4a5 5 0 005 5"/></svg></a>
+          </div>
+        </div>
+        <div>
+          <h4>Shop</h4>
+          <div class="footer__links">
+            <a href="shop.html">Shop All</a><br>
+            <a href="shop.html?cat=perfume">Perfumes</a><br>
+            <a href="shop.html?cat=candles">Scented Candles</a><br>
+            <a href="shop.html?cat=bath-salts">Scented Bath Salts</a><br>
+          </div>
+        </div>
+        <div>
+          <h4>Support</h4>
+          <div class="footer__links">
+            <a href="guide.html">Fragrance Guide</a><br>
+            <a href="track.html">Track Order</a><br>
+            <a href="quotes.html">Request A Quote</a><br>
+            <a href="index.html#contact">Contact Us</a><br>
+          </div>
+        </div>
+        <div>
+          <h4>Customer Policies</h4>
+          <div class="footer__links">
+            <a href="/privacy">Privacy Policy</a><br>
+            <a href="/returns">Return &amp; Refund Policy</a><br>
+            <a href="/terms">Terms of Service</a><br>
+            <a href="/shipping">Shipping &amp; Delivery</a><br>
+            <a href="/cookies">Cookie Policy</a><br>
+          </div>
+        </div>
+        <div>
+          <h4>Contact</h4>
+          <div class="footer__links">
+            <a href="tel:0761112096" class="footer__contact-link" aria-label="Call us">076 111 2096</a><br>
+            <a href="mailto:info@toca.co.za">info@toca.co.za</a><br>
+            <a href="#" style="pointer-events:none;">South Africa</a><br>
+          </div>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>&copy; 2026 TOCA (Pty) Ltd. All rights reserved.</span>
+        <span class="footer__bottom-links">
+          <button class="js-open-cookies" aria-label="Manage cookie preferences">Cookie Preferences</button>
+          <span class="footer__dot" aria-hidden="true">&middot;</span>
+          <a href="/admin/login">Admin</a>
+          <span class="footer__dot" aria-hidden="true">&middot;</span>
+          <span class="footer__credit">Site by <a href="https://culchar.co.za" target="_blank" rel="noopener noreferrer">Cul.Char</a></span>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/footer.js"></script>
+  <script src="js/cookie-consent.js"></script>
+  <script>
+    (async function () {
+      document.querySelector('.page-loader')?.classList.add('hidden');
+      const title = document.getElementById('status-title');
+      const body = document.getElementById('status-body');
+      const cta = document.getElementById('go-login');
+
+      const token = new URLSearchParams(window.location.search).get('token');
+      if (!token) {
+        title.textContent = 'Invalid link';
+        body.textContent = 'This confirmation link is missing its token. Please request a new email change from your account.';
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/customers/email-change/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          // Confirmed emails invalidate existing sessions (password_changed_at
+          // bump). Clear the local token so the Sign In call-to-action makes
+          // sense even if the old JWT is still on this device.
+          try { localStorage.removeItem('toca_token'); localStorage.removeItem('toca_user'); } catch {}
+          title.textContent = 'Email updated';
+          body.textContent = 'Your account email has been changed. Please sign in again with your new email.';
+          cta.style.display = '';
+        } else {
+          title.textContent = 'Link not accepted';
+          body.textContent = data.error || 'This confirmation link is invalid or has expired.';
+        }
+      } catch (err) {
+        title.textContent = 'Something went wrong';
+        body.textContent = 'We couldn’t confirm the change right now. Please try the link again shortly.';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -241,6 +241,17 @@ export function changeMyPassword(currentPassword, newPassword) {
   })
 }
 
+export function requestEmailChange(newEmail, currentPassword) {
+  return apiFetch('/api/customers/me/email-change', {
+    method: 'POST',
+    body: JSON.stringify({ newEmail, currentPassword }),
+  })
+}
+
+export function cancelEmailChange() {
+  return apiFetch('/api/customers/me/email-change', { method: 'DELETE' })
+}
+
 export function getMyProfile() {
   return apiFetch('/api/customers/me')
 }

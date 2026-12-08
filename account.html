@@ -216,12 +216,44 @@
           <div class="account-tab" id="tab-profile">
             <h2>Profile</h2>
             <form id="profile-form">
-              <div class="form-group"><label for="profile-email">Email</label><input type="email" id="profile-email" autocomplete="email" disabled></div>
+              <div class="form-group">
+                <label for="profile-email">Email</label>
+                <input type="email" id="profile-email" autocomplete="email" disabled>
+                <p id="profile-email-pending" style="display:none;font-size:0.78rem;margin-top:6px;color:var(--color-gold-dark);">
+                  <span id="profile-email-pending-value"></span>
+                  <button type="button" id="profile-email-cancel" style="background:none;border:none;color:var(--color-gold);font:inherit;cursor:pointer;padding:0;margin-left:8px;text-decoration:underline;">Cancel</button>
+                </p>
+              </div>
               <div class="form-group"><label for="profile-name">Full Name</label><input type="text" id="profile-name" autocomplete="name" maxlength="100"></div>
               <div class="form-group"><label for="profile-phone">Phone</label><input type="tel" id="profile-phone" autocomplete="tel" maxlength="20"></div>
               <button type="submit" class="btn btn--primary btn--sm">Save Changes</button>
               <p id="profile-message" role="alert" aria-live="polite" style="display:none;font-size:0.82rem;margin-top:12px;color:var(--color-text-light);"></p>
             </form>
+
+            <!-- Change email — verified flow. Request POSTs the new address
+                 + current password; the confirmation link goes to the NEW
+                 inbox and only that click flips the account's email. -->
+            <div style="margin-top:40px;padding-top:28px;border-top:1px solid var(--color-border-light);">
+              <h3 style="font-size:1rem;margin-bottom:12px;letter-spacing:0.04em;">Change email</h3>
+              <p style="font-size:0.82rem;color:var(--color-text-light);margin:0 0 18px;line-height:1.6;">We'll send a confirmation link to your new email — your account email only changes once you click it.</p>
+              <form id="email-change-form" novalidate>
+                <div class="form-group">
+                  <label for="ec-new-email">New email</label>
+                  <input type="email" id="ec-new-email" autocomplete="email" maxlength="150" required aria-describedby="email-change-message">
+                </div>
+                <div class="form-group">
+                  <label for="ec-current-password">Current password</label>
+                  <div class="password-wrap">
+                    <input type="password" id="ec-current-password" autocomplete="current-password" required aria-describedby="email-change-message">
+                    <button type="button" class="password-toggle" data-target="ec-current-password" aria-label="Show password" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="18" height="18" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn--primary btn--sm" id="email-change-btn">Send confirmation</button>
+                <p id="email-change-message" role="alert" aria-live="polite" style="display:none;font-size:0.82rem;margin-top:12px;"></p>
+              </form>
+            </div>
 
             <!-- Change password — gated by current password so a stolen JWT alone
                  can't pivot to a new one. Uses the shared password-toggle.js. -->
@@ -458,6 +490,7 @@
   <script type="module">
     import {
       getToken, logout, getMyProfile, updateMyProfile, changeMyPassword,
+      requestEmailChange, cancelEmailChange,
       getMyAddresses, createMyAddress, updateMyAddress, deleteMyAddress,
       getMyOrders, getMyOrder, uploadMyOrderProof,
       getMyConsent, setMyConsent, exportMyData, getMyDataRequests, createMyDataRequest,
@@ -1036,6 +1069,17 @@
         document.getElementById('profile-email').value = profile.email || '';
         document.getElementById('profile-name').value = profile.name || '';
         document.getElementById('profile-phone').value = profile.phone || '';
+        // "Pending email change" banner under the Email field. Only renders
+        // when an unconfirmed change is active; the Cancel button drops it
+        // server-side via DELETE /me/email-change.
+        const pendingBanner = document.getElementById('profile-email-pending');
+        const pendingValue = document.getElementById('profile-email-pending-value');
+        if (profile.pendingEmail) {
+          pendingValue.textContent = `Pending confirmation: ${profile.pendingEmail}`;
+          pendingBanner.style.display = '';
+        } else {
+          pendingBanner.style.display = 'none';
+        }
       } catch (err) {
         console.error('Failed to load profile:', err);
       }
@@ -1056,6 +1100,56 @@
         messageEl.style.color = '#c0392b';
         messageEl.textContent = err.message;
         messageEl.style.display = 'block';
+      }
+    });
+
+    // Cancel pending email change
+    document.getElementById('profile-email-cancel')?.addEventListener('click', async () => {
+      try {
+        await cancelEmailChange();
+        document.getElementById('profile-email-pending').style.display = 'none';
+      } catch (err) {
+        if (typeof window.showToast === 'function') showToast(err.message || 'Could not cancel');
+      }
+    });
+
+    // Request email change (verified flow)
+    document.getElementById('email-change-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('email-change-btn');
+      const msg = document.getElementById('email-change-message');
+      const newEmail = document.getElementById('ec-new-email').value.trim();
+      const currentPassword = document.getElementById('ec-current-password').value;
+      msg.style.display = 'none';
+      if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        msg.style.color = '#c0392b';
+        msg.textContent = 'Please enter a valid email address.';
+        msg.style.display = 'block';
+        return;
+      }
+      if (!currentPassword) {
+        msg.style.color = '#c0392b';
+        msg.textContent = 'Enter your current password to confirm.';
+        msg.style.display = 'block';
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Sending…';
+      try {
+        const result = await requestEmailChange(newEmail, currentPassword);
+        msg.style.color = 'var(--color-text-light)';
+        msg.textContent = result.message || `Confirmation sent to ${newEmail}.`;
+        msg.style.display = 'block';
+        document.getElementById('email-change-form').reset();
+        // Refresh profile so the pending banner appears under the Email field.
+        loadProfile();
+      } catch (err) {
+        msg.style.color = '#c0392b';
+        msg.textContent = err.message || 'Could not request email change.';
+        msg.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send confirmation';
       }
     });
 
