@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { settingsApi } from '../services/api';
 import {
@@ -196,6 +196,24 @@ export function Settings() {
     }
   }, [activeTab]);
 
+  // Pull the selected tab into view when the scroll strip overflows the
+  // viewport. Covers the mobile case where "Shipping & Fulfilment" starts
+  // off-screen to the right — tapping it (or deep-linking with #shipping)
+  // would otherwise leave the active indicator out of frame.
+  const tabsScrollRef = useRef(null);
+  useEffect(() => {
+    const root = tabsScrollRef.current;
+    if (!root) return;
+    const active = root.querySelector('.settings-tab--active');
+    if (!active) return;
+    // Prefer scrollIntoView with inline:nearest — the browser shifts
+    // horizontally only as much as needed to make the tab fully visible,
+    // leaving a tapped mid-strip tab in place.
+    if (typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab]);
+
   // `group` is only needed the first time a key is ever set — once it's been
   // saved and re-fetched, prev[key].group is already correct and this param
   // is ignored. Without it, a brand-new key (never saved before) would fall
@@ -374,7 +392,7 @@ export function Settings() {
           on a tab's label signals that one of its cards has unsaved edits
           elsewhere, so switching away doesn't hide forgotten work. */}
       <nav className="settings-tabs" role="tablist" aria-label="Settings categories">
-        <div className="settings-tabs__scroll">
+        <div className="settings-tabs__scroll" ref={tabsScrollRef}>
           {TABS.map((tab) => {
             const TabIcon = tab.icon;
             const isActive = tab.id === activeTab;
@@ -717,9 +735,20 @@ export function Settings() {
           scroll-behavior: smooth;
           -webkit-overflow-scrolling: touch;
           scrollbar-width: none;
-          padding: 0 2px;
+          /* Scroll-snap so a swipe gesture anchors to a tab instead of
+             coasting to a half-visible position. proximity (not mandatory)
+             still lets admins land between tabs when they want to. */
+          scroll-snap-type: x proximity;
+          /* Keeps a snapped tab 12px off the edges rather than crowding
+             them. Pairs with scroll-snap-align:start on each tab. */
+          scroll-padding-inline: 12px;
+          /* Tells the browser this container owns horizontal gestures —
+             a vertical swipe inside a tab still scrolls the page. */
+          touch-action: pan-x;
+          padding: 0 12px;
         }
         .settings-tabs__scroll::-webkit-scrollbar { display: none; }
+        .settings-tab { scroll-snap-align: start; }
 
         .settings-tab {
           display: inline-flex;
@@ -903,16 +932,18 @@ export function Settings() {
           .settings-hero__eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; }
           .settings-hero__sub { font-size: 0.8rem; }
           .settings-hero__divider { max-width: 220px; margin-top: 12px; }
-          /* Fade the right edge of the tab strip so admins can tell there
-             is more to swipe to without a visible scrollbar. */
+          /* Bleed the tab strip to the viewport edges so the full card
+             width is available for the labels. The .scroll child picks
+             up its own 16px inset so the first and last tab don't kiss
+             the edge when the strip is at rest. */
           .settings-tabs {
             margin-left: -16px;
             margin-right: -16px;
-            padding-right: 8px;
-            mask-image: linear-gradient(to right, black 90%, transparent);
-            -webkit-mask-image: linear-gradient(to right, black 90%, transparent);
           }
-          .settings-tabs__scroll { padding: 0 16px; }
+          .settings-tabs__scroll {
+            padding: 0 16px;
+            scroll-padding-inline: 16px;
+          }
           .settings-tab { padding: 12px; font-size: 0.76rem; letter-spacing: 0.02em; }
           .settings-card-header { padding: 16px 18px; }
           .settings-card-body { padding: 18px; }
