@@ -126,11 +126,11 @@ export function AdminUsers() {
   const handlePasswordReset = async (e) => {
     e.preventDefault();
     if (newPassword.length < 8) {
-      showMessage(‘warning’, ‘Password Too Short’, ‘Password must be at least 8 characters.’);
+      showMessage('warning', 'Password Too Short', 'Password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      showMessage(‘warning’, ‘Passwords Don\’t Match’, ‘Re-enter the new password in both fields.’);
+      showMessage('warning', "Passwords Don't Match", 'Re-enter the new password in both fields.');
       return;
     }
     setActionLoading(true);

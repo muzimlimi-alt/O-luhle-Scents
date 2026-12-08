@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { 
-  Lock, 
-  AlertCircle, 
+import {
+  Lock,
+  AlertCircle,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export function Login() {
@@ -15,6 +17,11 @@ export function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  // Password visibility toggle — matches the customer-facing auth pages
+  // (login/register/reset) which already have this for parity across the
+  // product. aria-pressed updates alongside the icon so screen readers
+  // announce the state change.
+  const [showPassword, setShowPassword] = useState(false);
   
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -76,29 +83,47 @@ export function Login() {
             )}
 
             <div className="classic-form-group">
-              <label className="classic-label">Email Address</label>
-              <input 
-                type="email" 
-                className="classic-input" 
+              <label className="classic-label" htmlFor="admin-email">Email Address</label>
+              <input
+                id="admin-email"
+                type="email"
+                className="classic-input"
                 placeholder="admin@toca.co.za"
-                required 
+                required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={loading || success}
+                autoComplete="email"
               />
             </div>
 
             <div className="classic-form-group">
-              <label className="classic-label">Password</label>
-              <input 
-                type="password" 
-                className="classic-input" 
-                placeholder="••••••••" 
-                required 
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={loading || success}
-              />
+              <label className="classic-label" htmlFor="admin-password">Password</label>
+              <div className="classic-input-wrap">
+                <input
+                  id="admin-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="classic-input classic-input--with-affix"
+                  placeholder="••••••••"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading || success}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="classic-input-affix"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  aria-controls="admin-password"
+                  disabled={loading || success}
+                  tabIndex={0}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
 
             <div className="classic-form-options">
@@ -220,6 +245,36 @@ export function Login() {
           .classic-input:focus {
             border-color: var(--y-base);
           }
+
+          /* Password visibility toggle. Wrapper positions the eye button inside
+             the input's right edge; --with-affix reserves the space so the dots
+             don't slide under the icon. Icon tracks aria-pressed: muted when
+             hidden, gold when visible. Same behaviour pattern as the customer
+             site's /js/password-toggle.js. */
+          .classic-input-wrap { position: relative; display: block; }
+          .classic-input--with-affix { padding-right: 44px; }
+          .classic-input-affix {
+            position: absolute;
+            top: 50%;
+            right: 8px;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            padding: 6px;
+            width: 32px; height: 32px;
+            display: inline-flex; align-items: center; justify-content: center;
+            color: var(--text-muted);
+            cursor: pointer;
+            border-radius: var(--r);
+            transition: color var(--t-fast, .18s) var(--ease, ease);
+          }
+          .classic-input-affix:hover { color: var(--y-base); }
+          .classic-input-affix:focus-visible {
+            outline: 2px solid var(--y-base);
+            outline-offset: 2px;
+          }
+          .classic-input-affix[aria-pressed="true"] { color: var(--y-base); }
+          .classic-input-affix:disabled { opacity: 0.5; cursor: not-allowed; }
 
           .classic-form-options {
             display: flex; justify-content: space-between; align-items: center;
