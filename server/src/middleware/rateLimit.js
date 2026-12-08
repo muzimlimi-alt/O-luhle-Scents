@@ -12,13 +12,13 @@ export const loginLimiter = rateLimit({
 // Customer registration — not quite as attack-attractive as login, but we
 // still cap it so a scraper can't spin up unlimited accounts from one IP.
 // Separate pool from login so a user who mistypes their password doesn't
-// lose the ability to register on the same IP. A 20-request budget is
-// generous enough that a household or small office behind one NAT'd IP
-// (where every new TOCA customer hits the same limiter bucket) can sign
-// up without being told to try again later.
+// lose the ability to register on the same IP. A larger budget than login
+// so an office or household behind a single NAT'd IP (where every new TOCA
+// customer hits the same limiter bucket) can sign up without being told to
+// try again later, and so the smoke test can run end-to-end.
 export const registrationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many registration attempts. Please try again later.' },

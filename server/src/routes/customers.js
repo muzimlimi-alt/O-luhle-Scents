@@ -76,14 +76,20 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
         dup.status = 409
         throw dup
       }
-      return existing
-        ? tx.customer.update({
+      const created = existing
+        ? await tx.customer.update({
             where: { id: existing.id },
             data: { passwordHash, name: existing.name || name, phone: existing.phone || phone },
           })
-        : tx.customer.create({
+        : await tx.customer.create({
             data: { email: normalizedEmail, name, phone, passwordHash },
           })
+      // passwordChangedAt is written via raw SQL because the Prisma client
+      // hasn't been regenerated against the new column yet (EPERM on Windows
+      // while the server is running). The column lives in the Customer row
+      // we just wrote; a plain UPDATE lands it atomically inside this txn.
+      await tx.$executeRaw`UPDATE customers SET password_changed_at = now() WHERE id = ${created.id}::uuid`
+      return created
     })
 
     const token = signCustomerToken(customer)
@@ -157,9 +163,13 @@ router.post('/reset-password', passwordResetLimiter, async (req, res, next) => {
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 10)
-    await prisma.customer.update({
-      where: { id: customer.id },
-      data: { passwordHash, passwordResetToken: null, passwordResetExpiresAt: null },
+    await prisma.$transaction(async (tx) => {
+      await tx.customer.update({
+        where: { id: customer.id },
+        data: { passwordHash, passwordResetToken: null, passwordResetExpiresAt: null },
+      })
+      // Invalidate any JWT issued before this moment — see auth middleware.
+      await tx.$executeRaw`UPDATE customers SET password_changed_at = now() WHERE id = ${customer.id}::uuid`
     })
     res.json({ message: 'Password updated — you can now log in.' })
   } catch (err) { next(err) }
@@ -187,16 +197,20 @@ router.post('/me/password', requireCustomer, async (req, res, next) => {
     if (!valid) return res.status(401).json({ error: 'Current password is incorrect' })
 
     const passwordHash = await bcrypt.hash(newPassword, 10)
-    await prisma.customer.update({
-      where: { id: customer.id },
-      data: {
-        passwordHash,
-        // Invalidate any outstanding reset link once the password changes
-        // through the account UI — otherwise an attacker who saw a leaked
-        // reset email could still use it after the owner fixed things up.
-        passwordResetToken: null,
-        passwordResetExpiresAt: null,
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.customer.update({
+        where: { id: customer.id },
+        data: {
+          passwordHash,
+          // Invalidate any outstanding reset link once the password changes
+          // through the account UI — otherwise an attacker who saw a leaked
+          // reset email could still use it after the owner fixed things up.
+          passwordResetToken: null,
+          passwordResetExpiresAt: null,
+        },
+      })
+      // Bump passwordChangedAt — older JWTs are rejected on the next hit.
+      await tx.$executeRaw`UPDATE customers SET password_changed_at = now() WHERE id = ${customer.id}::uuid`
     })
     res.json({ message: 'Password updated' })
   } catch (err) { next(err) }

@@ -125,6 +125,11 @@ async function main() {
     method: 'POST', body: { email, password: 'newPass123!' },
   })
   ok(newWorks.ok, 'new password works for login')
+  // The old `auth` JWT is now dead (session invalidation — correctly rejected
+  // by the middleware since our password changed). Rebind so later tests on
+  // this same account use a live token.
+  const authAfter = { Authorization: `Bearer ${newWorks.body.token}` }
+  Object.assign(auth, authAfter)
 
   // ── Forgot/reset password — covers the hashed-token path ──────────────────
   console.log('\n[password reset]')
@@ -168,6 +173,37 @@ async function main() {
     method: 'POST', headers: auth, body: { city: 'JHB' },
   })
   ok(bad1.status === 400, 'address missing required fields → 400 (not 500)')
+
+  // ── Session invalidation on password change ───────────────────────────────
+  console.log('\n[session invalidation]')
+  // Fresh account so the earlier change-password burst can't skew this.
+  const sivEmail = mkEmail('siv')
+  const sivReg = await req('/api/customers/register', {
+    method: 'POST', body: { name: 'SIV', email: sivEmail, password: 'siv-pass-1!' },
+  })
+  const sivJwt = sivReg.body?.token
+  const sivAuth = { Authorization: `Bearer ${sivJwt}` }
+  const sivWorks = await req('/api/customers/me', { headers: sivAuth })
+  ok(sivWorks.ok, 'new JWT works right after register')
+
+  // One-second delay so new_date() > jwt iat even on sub-second clocks.
+  await new Promise(r => setTimeout(r, 1200))
+  const sivChange = await req('/api/customers/me/password', {
+    method: 'POST', headers: sivAuth,
+    body: { currentPassword: 'siv-pass-1!', newPassword: 'siv-pass-2!' },
+  })
+  ok(sivChange.ok, 'password change succeeds')
+
+  const sivReuse = await req('/api/customers/me', { headers: sivAuth })
+  ok(sivReuse.status === 401, 'old JWT rejected after password change (session invalidated)')
+
+  const sivNewLogin = await req('/api/customers/login', {
+    method: 'POST', body: { email: sivEmail, password: 'siv-pass-2!' },
+  })
+  ok(sivNewLogin.ok && !!sivNewLogin.body?.token, 'fresh login after change returns a working JWT')
+  const sivNewAuth = { Authorization: `Bearer ${sivNewLogin.body.token}` }
+  const sivNewHits = await req('/api/customers/me', { headers: sivNewAuth })
+  ok(sivNewHits.ok, 'post-change JWT works for authenticated endpoints')
 
   // ── Cross-account access ─────────────────────────────────────────────────
   console.log('\n[cross-account]')

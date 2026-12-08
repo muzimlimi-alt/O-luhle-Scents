@@ -394,6 +394,12 @@ model Customer {
   passwordHash           String?              @map("password_hash")
   passwordResetToken     String?              @unique @map("password_reset_token")
   passwordResetExpiresAt DateTime?            @map("password_reset_expires_at")
+  // Any JWT with an iat earlier than this moment is rejected. Bumped
+  // whenever the password is rotated (via self-service change or via reset)
+  // so a leaked old JWT is useless once the owner has recovered. Null for
+  // rows that pre-date this mechanism — the middleware treats null as
+  // "no constraint", so existing sessions keep working.
+  passwordChangedAt      DateTime?            @map("password_changed_at") @db.Timestamptz(3)
   // POPIA deletion requests anonymise rather than hard-delete: name/email/phone
   // get overwritten with placeholder values and login is disabled, but the row
   // (and its Orders) survives for legally-required financial record-keeping.

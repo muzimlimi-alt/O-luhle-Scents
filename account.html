@@ -1036,7 +1036,16 @@
     });
 
     document.getElementById('privacy-delete-btn').addEventListener('click', async () => {
-      const confirmed = prompt('This submits a request to permanently anonymise your account. Type DELETE MY ACCOUNT to confirm:');
+      // Shared wishlist-tab modal, reused here — it already supports text
+      // mode (returns trimmed Promise<string|null>) and the danger-tinted
+      // confirm button, which fits an account-deletion confirmation better
+      // than a native prompt() ever did.
+      const confirmed = await _wlModal({
+        title: 'Delete your account?',
+        desc: 'We\'ll remove your identifying details and send this to the team for review. Type DELETE MY ACCOUNT to confirm.',
+        confirmLabel: 'Request deletion',
+        confirmDanger: true,
+      });
       if (confirmed !== 'DELETE MY ACCOUNT') return;
       const messageEl = document.getElementById('privacy-delete-message');
       try {

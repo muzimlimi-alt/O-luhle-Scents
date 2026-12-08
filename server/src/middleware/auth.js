@@ -138,10 +138,41 @@ export function requirePerm(resource, action) {
 // claim) so the two token types can never be mistaken for one another —
 // fully additive, existing admin tokens are unaffected. Customer sessions
 // are intentionally NOT tracked in AdminSession — that table is admin-only.
+//
+// A Customer row carries a password_changed_at timestamp that bumps whenever
+// the password rotates (self-service change, email-reset, registration). If
+// the presented JWT was issued before that moment, we reject it — so a
+// stolen token stops working the instant the real owner changes their
+// password. Rows that pre-date this mechanism have password_changed_at
+// NULL and are treated as "no floor" (existing sessions keep working).
 export function requireCustomer(req, res, next) {
-  requireAuth(req, res, () => {
+  requireAuth(req, res, async () => {
     if (req.user.type !== 'customer') {
       return res.status(403).json({ error: 'Customer access required' })
+    }
+    try {
+      // Raw SQL because the Prisma client hasn't been regenerated for the new
+      // column yet (Windows holds the Prisma DLL open while the server runs).
+      // The column exists in the DB — see migration 20261208000000_add_password_changed_at.
+      const rows = await prisma.$queryRaw`SELECT password_changed_at FROM customers WHERE id = ${req.user.id}::uuid LIMIT 1`
+      const row = rows?.[0]
+      if (!row) {
+        return res.status(401).json({ error: 'Account not found' })
+      }
+      // JWT `iat` is stored in seconds (floor'd), password_changed_at in
+      // milliseconds — comparing raw would reject a token signed in the same
+      // second as its own password update. Floor both to seconds first.
+      const changedAt = row.password_changed_at
+      if (changedAt) {
+        const iatSec = Math.floor((req.user.iat || 0))
+        const changedSec = Math.floor(new Date(changedAt).getTime() / 1000)
+        if (iatSec < changedSec) {
+          return res.status(401).json({ error: 'Session expired — please sign in again' })
+        }
+      }
+    } catch (err) {
+      console.error('[requireCustomer] passwordChangedAt check failed:', err?.message)
+      return res.status(500).json({ error: 'Authentication check failed' })
     }
     req.customerId = req.user.id
     next()
