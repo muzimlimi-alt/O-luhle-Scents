@@ -175,8 +175,16 @@ export function Settings() {
   // Collapsed cards (set of card ids). Collapsed cards hide their body and
   // footer but keep the header visible with a rotated chevron and — when
   // applicable — the "UNSAVED" dirty badge, so unfinished work still gets
-  // surfaced. Starts empty (all cards open) to match the previous behaviour.
-  const [collapsedCards, setCollapsedCards] = useState(() => new Set());
+  // surfaced. Landing on Settings now shows every card collapsed so the
+  // page opens as a scannable index rather than a wall of forms — admins
+  // choose what they want to configure, then open that card.
+  const [collapsedCards, setCollapsedCards] = useState(() => new Set([
+    ...SECTIONS.map((s) => s.id),
+    'pref-appearance',
+    'pref-dashboard',
+    'pref-display',
+    'pref-inventory',
+  ]));
   const isCollapsed = (id) => collapsedCards.has(id);
   const toggleCollapsed = (id) =>
     setCollapsedCards((prev) => {
