@@ -12,18 +12,117 @@ import {
   RefreshCw,
   Bell,
   Percent,
-  Store
+  Store,
+  Loader2,
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
 
+// Each card declares the keys that belong to it, and the default `group` a
+// brand-new key should be stored under the first time it's saved. The save
+// handler filters the flat `settings` state by these keys, so submitting
+// one card doesn't touch unsaved edits anywhere else.
+//
+// Keep this list in sync with the JSX below — adding a field to a card
+// without listing its key here means the field edits never persist.
+const SECTIONS = [
+  {
+    id: 'business',
+    title: 'Business Identity',
+    icon: Store,
+    group: 'tax',
+    keys: [
+      'company_trading_name',
+      'vat_registration_number',
+      'business_address',
+      'business_whatsapp',
+      'business_email',
+    ],
+  },
+  {
+    id: 'tax',
+    title: 'Tax & SARS Compliance',
+    icon: Percent,
+    group: 'tax',
+    keys: [
+      'vat_registered',
+      'company_legal_name',
+      'company_registration_number',
+      'income_tax_reference_number',
+      'paye_number',
+      'sdl_number',
+      'uif_number',
+      'financial_year_start_month',
+      'financial_year_end_month',
+    ],
+  },
+  {
+    id: 'smtp',
+    title: 'Email Fulfillment (SMTP)',
+    icon: Server,
+    group: 'general',
+    keys: ['EMAIL_HOST', 'EMAIL_PORT', 'EMAIL_USER', 'EMAIL_PASS'],
+  },
+  {
+    id: 'whatsapp',
+    title: 'WhatsApp Fulfillment (Twilio)',
+    icon: Phone,
+    group: 'general',
+    keys: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_WHATSAPP_FROM'],
+  },
+  {
+    id: 'eft',
+    title: 'Manual EFT',
+    icon: CreditCard,
+    group: 'general',
+    keys: [
+      'order_number_prefix',
+      'eft_reservation_hours',
+      'eft_proof_max_size_mb',
+      'eft_verification_notify_emails',
+      'eft_deposit_enabled',
+      'eft_deposit_percentage',
+      'eft_balance_payment_hours',
+    ],
+  },
+  {
+    id: 'reminders',
+    title: 'Payment Reminders',
+    icon: Bell,
+    group: 'general',
+    keys: [
+      'payment_reminder_enabled',
+      'payment_reminder_threshold_hours',
+      'payment_reminder_interval_hours',
+      'payment_reminder_max_count',
+      'payment_reminder_channel',
+    ],
+  },
+  {
+    id: 'logistics',
+    title: 'Logistics',
+    icon: Truck,
+    group: 'general',
+    keys: ['WAREHOUSE_ADDRESS', 'COURIER_API_KEY'],
+  },
+  {
+    id: 'thresholds',
+    title: 'Thresholds & Limits',
+    icon: RefreshCw,
+    group: 'general',
+    keys: ['low_stock_limit', 'free_shipping_min'],
+  },
+];
+
 export function Settings() {
   const { showMessage } = useMessaging();
   const [settings, setSettings] = useState({});
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  // Per-section saving flags. Keyed by section id so pressing Save on one
+  // card only spins that button, not every button on the page.
+  const [sectionSaving, setSectionSaving] = useState({});
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -33,8 +132,8 @@ export function Settings() {
       // the merged page defines its own logical grouping for display, independent of
       // whatever "group" string each key happens to be stored under.
       const flat = {};
-      Object.keys(data).forEach(group => {
-        data[group].forEach(s => {
+      Object.keys(data).forEach((group) => {
+        data[group].forEach((s) => {
           flat[s.key] = { value: s.value, group: s.group };
         });
       });
@@ -53,31 +152,36 @@ export function Settings() {
   // `group` is only needed the first time a key is ever set — once it's been
   // saved and re-fetched, prev[key].group is already correct and this param
   // is ignored. Without it, a brand-new key (never saved before) would fall
-  // through to handleSave's `s.group || 'general'` default regardless of
+  // through to the handler's `s.group || 'general'` default regardless of
   // which settings card it's actually shown in.
   const handleChange = (key, value, group) => {
-    setSettings(prev => ({
+    setSettings((prev) => ({
       ...prev,
-      [key]: { group: prev[key]?.group || group, value }
+      [key]: { group: prev[key]?.group || group, value },
     }));
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setSaving(true);
+  // Filters the flat `settings` state down to the keys that belong to one
+  // section, and POSTs only those. Other cards' in-progress edits stay in
+  // React state untouched because they aren't included in the payload — the
+  // backend's /admin/settings handler is a per-key upsert, so omitted keys
+  // keep their stored value.
+  const handleSectionSave = async (section) => {
+    setSectionSaving((prev) => ({ ...prev, [section.id]: true }));
     try {
-      const payload = Object.keys(settings).map(key => ({
-        key,
-        value: settings[key].value,
-        group: settings[key].group
-      }));
-
+      const payload = section.keys
+        .filter((k) => settings[k] !== undefined)
+        .map((k) => ({
+          key: k,
+          value: settings[k].value,
+          group: settings[k].group || section.group,
+        }));
       await settingsApi.update(payload);
-      showMessage('success', 'Settings Saved', 'System configuration has been synchronized.');
+      showMessage('success', `${section.title} saved`, 'Your changes have been synchronized.');
     } catch (err) {
-      showMessage('error', 'Save Failed', err.message);
+      showMessage('error', `${section.title} — Save Failed`, err.message || 'Please try again.');
     } finally {
-      setSaving(false);
+      setSectionSaving((prev) => ({ ...prev, [section.id]: false }));
     }
   };
 
@@ -85,290 +189,365 @@ export function Settings() {
 
   if (loading) return <LoadingState label="Loading settings..." />;
 
+  // Shared footer renderer so every card gets the same Save Changes button
+  // treatment (bottom-right alignment, gold styling, loading state, save icon).
+  const SectionFooter = ({ section }) => {
+    const busy = !!sectionSaving[section.id];
+    return (
+      <div className="settings-card-footer">
+        <button
+          type="submit"
+          className="btn btn--primary settings-save-btn"
+          disabled={busy}
+          aria-label={`Save ${section.title}`}
+        >
+          {busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+          <span>{busy ? 'Saving…' : 'Save Changes'}</span>
+        </button>
+      </div>
+    );
+  };
+
+  // Section wrapper — each card is its own <form> so the Save button's
+  // `type="submit"` only submits that section. Prevents cross-card submission
+  // and lets browsers surface per-section validation naturally.
+  const SectionCard = ({ section, children }) => {
+    const Icon = section.icon;
+    return (
+      <form
+        className="card settings-card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSectionSave(section);
+        }}
+      >
+        <div className="settings-card-header">
+          <Icon size={20} color="var(--y-base)" />
+          <h3>{section.title}</h3>
+        </div>
+        <div className="settings-card-body">{children}</div>
+        <SectionFooter section={section} />
+      </form>
+    );
+  };
+
+  const section = (id) => SECTIONS.find((s) => s.id === id);
+
   return (
     <div className="settings-page">
       <PageHeader
         icon={<SettingsIcon size={22} />}
         title="Settings"
-        subtitle="Business identity, integrations, and fulfillment parameters."
-        actions={(
-          <button onClick={handleSave} disabled={saving} className="btn btn--primary">
-            <Save size={18} /> {saving ? 'Saving...' : 'Save Changes'}
-          </button>
-        )}
+        subtitle="Business identity, integrations, and fulfillment parameters. Each section saves independently."
       />
 
-      <form onSubmit={handleSave} className="settings-grid">
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Store size={20} color="var(--y-base)" />
-            <h3>Business Identity</h3>
+      <div className="settings-stack">
+        <SectionCard section={section('business')}>
+          <FormField label="Trading Name">
+            <input type="text" value={val('company_trading_name')} onChange={(e) => handleChange('company_trading_name', e.target.value, 'tax')} placeholder="TOCA" />
+          </FormField>
+          <FormField label="VAT Number" hint="10-digit SARS VAT number — only enter once registration is confirmed.">
+            <input type="text" value={val('vat_registration_number')} onChange={(e) => handleChange('vat_registration_number', e.target.value, 'tax')} placeholder="e.g. 4123456789" />
+          </FormField>
+          <FormField label="Currency" hint="TOCA prices in South African rand only — multi-currency isn't supported yet, so this isn't editable.">
+            <select disabled value="ZAR" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+              <option value="ZAR">ZAR — South African rand</option>
+            </select>
+          </FormField>
+          <FormField label="Registered Address" hint="Shown on invoices, packing slips and customs documents.">
+            <textarea rows={3} value={val('business_address')} onChange={(e) => handleChange('business_address', e.target.value)} />
+          </FormField>
+          <div className="settings-row">
+            <FormField label="WhatsApp Number">
+              <input type="text" value={val('business_whatsapp')} onChange={(e) => handleChange('business_whatsapp', e.target.value)} placeholder="+27..." />
+            </FormField>
+            <FormField label="Support Email">
+              <input type="email" value={val('business_email')} onChange={(e) => handleChange('business_email', e.target.value)} placeholder="info@toca.co.za" />
+            </FormField>
           </div>
-          <div className="settings-card-body">
-            <FormField label="Trading Name">
-              <input type="text" value={val('company_trading_name')} onChange={e => handleChange('company_trading_name', e.target.value, 'tax')} placeholder="TOCA" />
+        </SectionCard>
+
+        <SectionCard section={section('tax')}>
+          <FormField label="VAT Vendor Status" hint="Only a business actually registered with SARS as a VAT vendor may legally charge VAT. Leave off until registration is confirmed — checkout charges zero VAT while off, regardless of what rate is configured on the Tax Rates page.">
+            <select value={val('vat_registered') || 'false'} onChange={(e) => handleChange('vat_registered', e.target.value, 'tax')}>
+              <option value="false">Not registered — charge no VAT</option>
+              <option value="true">Registered — apply configured VAT rate</option>
+            </select>
+          </FormField>
+          <div className={`settings-info-box${val('vat_registered') === 'true' ? ' settings-info-box--warn' : ''}`}>
+            <AlertCircle size={14} />
+            <span>
+              {val('vat_registered') === 'true'
+                ? 'VAT is being charged at checkout using the active rate on the Tax Rates page.'
+                : 'Checkout is currently charging no VAT, regardless of the Tax Rates page.'}
+            </span>
+          </div>
+
+          <FormField label="Registered Company Name" hint="Legal entity name as registered with CIPC — used on tax invoices once compliant invoicing is enabled. Trading name and VAT number are set on the Store Details card above.">
+            <input type="text" value={val('company_legal_name')} onChange={(e) => handleChange('company_legal_name', e.target.value, 'tax')} placeholder="e.g. TOCA (Pty) Ltd" />
+          </FormField>
+          <FormField label="Company Registration Number" hint="CIPC registration number.">
+            <input type="text" value={val('company_registration_number')} onChange={(e) => handleChange('company_registration_number', e.target.value, 'tax')} placeholder="e.g. 2024/123456/07" />
+          </FormField>
+          <FormField label="Income Tax Reference Number">
+            <input type="text" value={val('income_tax_reference_number')} onChange={(e) => handleChange('income_tax_reference_number', e.target.value, 'tax')} placeholder="SARS income tax reference number" />
+          </FormField>
+          <div className="settings-row settings-row--3">
+            <FormField label="PAYE Number" hint="Only relevant once a payroll module exists — safe to leave blank.">
+              <input type="text" value={val('paye_number')} onChange={(e) => handleChange('paye_number', e.target.value, 'tax')} />
             </FormField>
-            <FormField label="VAT Number" hint="10-digit SARS VAT number — only enter once registration is confirmed.">
-              <input type="text" value={val('vat_registration_number')} onChange={e => handleChange('vat_registration_number', e.target.value, 'tax')} placeholder="e.g. 4123456789" />
+            <FormField label="SDL Number" hint="Skills Development Levy — leave blank if not applicable.">
+              <input type="text" value={val('sdl_number')} onChange={(e) => handleChange('sdl_number', e.target.value, 'tax')} />
             </FormField>
-            <FormField label="Currency" hint="TOCA prices in South African rand only — multi-currency isn't supported yet, so this isn't editable.">
-              <select disabled value="ZAR" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                <option value="ZAR">ZAR — South African rand</option>
+            <FormField label="UIF Number">
+              <input type="text" value={val('uif_number')} onChange={(e) => handleChange('uif_number', e.target.value, 'tax')} />
+            </FormField>
+          </div>
+          <div className="settings-row">
+            <FormField label="Financial Year Start" hint="SARS default for most businesses is March; a registered company may elect a different year-end.">
+              <select value={val('financial_year_start_month') || ''} onChange={(e) => handleChange('financial_year_start_month', e.target.value, 'tax')}>
+                <option value="">Not set</option>
+                {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => (
+                  <option key={m} value={i + 1}>{m}</option>
+                ))}
               </select>
             </FormField>
-            <FormField label="Registered Address" hint="Shown on invoices, packing slips and customs documents.">
-              <textarea rows={3} value={val('business_address')} onChange={e => handleChange('business_address', e.target.value)} />
-            </FormField>
-            <div className="settings-row">
-              <FormField label="WhatsApp Number">
-                <input type="text" value={val('business_whatsapp')} onChange={e => handleChange('business_whatsapp', e.target.value)} placeholder="+27..." />
-              </FormField>
-              <FormField label="Support Email">
-                <input type="email" value={val('business_email')} onChange={e => handleChange('business_email', e.target.value)} placeholder="info@toca.co.za" />
-              </FormField>
-            </div>
-          </div>
-        </div>
-
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Percent size={20} color="var(--y-base)" />
-            <h3>Tax &amp; SARS Compliance</h3>
-          </div>
-          <div className="settings-card-body">
-            <FormField label="VAT Vendor Status" hint="Only a business actually registered with SARS as a VAT vendor may legally charge VAT. Leave off until registration is confirmed — checkout charges zero VAT while off, regardless of what rate is configured on the Tax Rates page.">
-              <select value={val('vat_registered') || 'false'} onChange={e => handleChange('vat_registered', e.target.value, 'tax')}>
-                <option value="false">Not registered — charge no VAT</option>
-                <option value="true">Registered — apply configured VAT rate</option>
+            <FormField label="Financial Year End">
+              <select value={val('financial_year_end_month') || ''} onChange={(e) => handleChange('financial_year_end_month', e.target.value, 'tax')}>
+                <option value="">Not set</option>
+                {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => (
+                  <option key={m} value={i + 1}>{m}</option>
+                ))}
               </select>
             </FormField>
-            <div className={`settings-info-box${val('vat_registered') === 'true' ? ' settings-info-box--warn' : ''}`}>
-              <AlertCircle size={14} />
-              <span>
-                {val('vat_registered') === 'true'
-                  ? 'VAT is being charged at checkout using the active rate on the Tax Rates page.'
-                  : 'Checkout is currently charging no VAT, regardless of the Tax Rates page.'}
-              </span>
-            </div>
-
-            <FormField label="Registered Company Name" hint="Legal entity name as registered with CIPC — used on tax invoices once compliant invoicing is enabled. Trading name and VAT number are set on the Store Details card above.">
-              <input type="text" value={val('company_legal_name')} onChange={e => handleChange('company_legal_name', e.target.value, 'tax')} placeholder="e.g. TOCA (Pty) Ltd" />
-            </FormField>
-            <FormField label="Company Registration Number" hint="CIPC registration number.">
-              <input type="text" value={val('company_registration_number')} onChange={e => handleChange('company_registration_number', e.target.value, 'tax')} placeholder="e.g. 2024/123456/07" />
-            </FormField>
-            <FormField label="Income Tax Reference Number">
-              <input type="text" value={val('income_tax_reference_number')} onChange={e => handleChange('income_tax_reference_number', e.target.value, 'tax')} placeholder="SARS income tax reference number" />
-            </FormField>
-            <div className="settings-row">
-              <FormField label="PAYE Number" hint="Only relevant once a payroll module exists — safe to leave blank.">
-                <input type="text" value={val('paye_number')} onChange={e => handleChange('paye_number', e.target.value, 'tax')} />
-              </FormField>
-              <FormField label="SDL Number" hint="Skills Development Levy — leave blank if not applicable.">
-                <input type="text" value={val('sdl_number')} onChange={e => handleChange('sdl_number', e.target.value, 'tax')} />
-              </FormField>
-              <FormField label="UIF Number">
-                <input type="text" value={val('uif_number')} onChange={e => handleChange('uif_number', e.target.value, 'tax')} />
-              </FormField>
-            </div>
-            <div className="settings-row">
-              <FormField label="Financial Year Start" hint="SARS default for most businesses is March; a registered company may elect a different year-end.">
-                <select value={val('financial_year_start_month') || ''} onChange={e => handleChange('financial_year_start_month', e.target.value, 'tax')}>
-                  <option value="">Not set</option>
-                  {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => (
-                    <option key={m} value={i + 1}>{m}</option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Financial Year End">
-                <select value={val('financial_year_end_month') || ''} onChange={e => handleChange('financial_year_end_month', e.target.value, 'tax')}>
-                  <option value="">Not set</option>
-                  {['January','February','March','April','May','June','July','August','September','October','November','December'].map((m, i) => (
-                    <option key={m} value={i + 1}>{m}</option>
-                  ))}
-                </select>
-              </FormField>
-            </div>
           </div>
-        </div>
+        </SectionCard>
 
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Server size={20} color="var(--y-base)" />
-            <h3>Email Fulfillment (SMTP)</h3>
+        <SectionCard section={section('smtp')}>
+          <div className="settings-row">
+            <FormField label="SMTP Host">
+              <input type="text" value={val('EMAIL_HOST')} onChange={(e) => handleChange('EMAIL_HOST', e.target.value)} placeholder="smtp.gmail.com (leave blank to use Gmail service)" />
+            </FormField>
+            <FormField label="Port">
+              <input type="text" value={val('EMAIL_PORT') || '587'} onChange={(e) => handleChange('EMAIL_PORT', e.target.value)} />
+            </FormField>
           </div>
-          <div className="settings-card-body">
-            <div className="settings-row">
-              <FormField label="SMTP Host">
-                <input type="text" value={val('EMAIL_HOST')} onChange={e => handleChange('EMAIL_HOST', e.target.value)} placeholder="smtp.gmail.com (leave blank to use Gmail service)" />
-              </FormField>
-              <FormField label="Port">
-                <input type="text" value={val('EMAIL_PORT') || '587'} onChange={e => handleChange('EMAIL_PORT', e.target.value)} />
-              </FormField>
-            </div>
+          <div className="settings-row">
             <FormField label="Username">
-              <input type="text" value={val('EMAIL_USER')} onChange={e => handleChange('EMAIL_USER', e.target.value)} />
+              <input type="text" value={val('EMAIL_USER')} onChange={(e) => handleChange('EMAIL_USER', e.target.value)} />
             </FormField>
             <FormField label="Password">
-              <input type="password" value={val('EMAIL_PASS')} onChange={e => handleChange('EMAIL_PASS', e.target.value)} />
+              <input type="password" value={val('EMAIL_PASS')} onChange={(e) => handleChange('EMAIL_PASS', e.target.value)} autoComplete="new-password" />
             </FormField>
           </div>
-        </div>
+        </SectionCard>
 
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Phone size={20} color="var(--y-base)" />
-            <h3>WhatsApp Fulfillment (Twilio)</h3>
-          </div>
-          <div className="settings-card-body">
+        <SectionCard section={section('whatsapp')}>
+          <div className="settings-row">
             <FormField label="Account SID">
-              <input type="text" value={val('TWILIO_ACCOUNT_SID')} onChange={e => handleChange('TWILIO_ACCOUNT_SID', e.target.value)} />
+              <input type="text" value={val('TWILIO_ACCOUNT_SID')} onChange={(e) => handleChange('TWILIO_ACCOUNT_SID', e.target.value)} />
             </FormField>
             <FormField label="Auth Token">
-              <input type="password" value={val('TWILIO_AUTH_TOKEN')} onChange={e => handleChange('TWILIO_AUTH_TOKEN', e.target.value)} />
-            </FormField>
-            <FormField label="WhatsApp From" hint="e.g. whatsapp:+14155238886">
-              <input type="text" value={val('TWILIO_WHATSAPP_FROM')} onChange={e => handleChange('TWILIO_WHATSAPP_FROM', e.target.value)} />
+              <input type="password" value={val('TWILIO_AUTH_TOKEN')} onChange={(e) => handleChange('TWILIO_AUTH_TOKEN', e.target.value)} autoComplete="new-password" />
             </FormField>
           </div>
-        </div>
+          <FormField label="WhatsApp From" hint="e.g. whatsapp:+14155238886">
+            <input type="text" value={val('TWILIO_WHATSAPP_FROM')} onChange={(e) => handleChange('TWILIO_WHATSAPP_FROM', e.target.value)} />
+          </FormField>
+        </SectionCard>
 
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <CreditCard size={20} color="var(--y-base)" />
-            <h3>Manual EFT</h3>
+        <SectionCard section={section('eft')}>
+          <div className="settings-row">
+            <FormField label="Order Number Prefix" hint="Used for both order references and EFT payment references, e.g. TCA-100548.">
+              <input type="text" value={val('order_number_prefix')} onChange={(e) => handleChange('order_number_prefix', e.target.value)} placeholder="TCA" />
+            </FormField>
+            <FormField label="Stock Reservation Hold (hours)" hint="How long stock is held for an unpaid EFT order before it's auto-cancelled.">
+              <input type="number" min="1" value={val('eft_reservation_hours')} onChange={(e) => handleChange('eft_reservation_hours', e.target.value)} placeholder="72" />
+            </FormField>
           </div>
-          <div className="settings-card-body">
-            <div className="settings-row">
-              <FormField label="Order Number Prefix" hint="Used for both order references and EFT payment references, e.g. TCA-100548.">
-                <input type="text" value={val('order_number_prefix')} onChange={e => handleChange('order_number_prefix', e.target.value)} placeholder="TCA" />
-              </FormField>
-              <FormField label="Stock Reservation Hold (hours)" hint="How long stock is held for an unpaid EFT order before it's auto-cancelled.">
-                <input type="number" min="1" value={val('eft_reservation_hours')} onChange={e => handleChange('eft_reservation_hours', e.target.value)} placeholder="72" />
-              </FormField>
-            </div>
-            <FormField label="Max Proof-of-Payment File Size (MB)">
-              <input type="number" min="1" value={val('eft_proof_max_size_mb')} onChange={e => handleChange('eft_proof_max_size_mb', e.target.value)} placeholder="10" />
+          <FormField label="Max Proof-of-Payment File Size (MB)">
+            <input type="number" min="1" value={val('eft_proof_max_size_mb')} onChange={(e) => handleChange('eft_proof_max_size_mb', e.target.value)} placeholder="10" />
+          </FormField>
+          <FormField label="Verification Notification Emails" hint="Comma-separated — notified whenever a customer uploads proof of payment.">
+            <input type="text" value={val('eft_verification_notify_emails')} onChange={(e) => handleChange('eft_verification_notify_emails', e.target.value)} placeholder="orders@toca.co.za, finance@toca.co.za" />
+          </FormField>
+          <div className="settings-info-box">
+            Bank account details shown to EFT customers are managed on the <Link to="/finance/banking">Banking</Link> page — add an account there and mark it default.
+          </div>
+          <FormField label="Deposit Payments" hint="Let customers pay a deposit now and the balance later via a second proof-of-payment upload.">
+            <select value={val('eft_deposit_enabled') || 'false'} onChange={(e) => handleChange('eft_deposit_enabled', e.target.value)}>
+              <option value="false">Disabled — full payment only</option>
+              <option value="true">Enabled</option>
+            </select>
+          </FormField>
+          <div className="settings-row">
+            <FormField label="Deposit Percentage" hint="Portion of the order total due upfront.">
+              <input type="number" min="1" max="99" value={val('eft_deposit_percentage')} onChange={(e) => handleChange('eft_deposit_percentage', e.target.value)} placeholder="50" />
             </FormField>
-            <FormField label="Verification Notification Emails" hint="Comma-separated — notified whenever a customer uploads proof of payment.">
-              <input type="text" value={val('eft_verification_notify_emails')} onChange={e => handleChange('eft_verification_notify_emails', e.target.value)} placeholder="orders@toca.co.za, finance@toca.co.za" />
+            <FormField label="Balance Payment Window (hours)" hint="How long stock stays held after the deposit is verified, for the balance to be paid.">
+              <input type="number" min="1" value={val('eft_balance_payment_hours')} onChange={(e) => handleChange('eft_balance_payment_hours', e.target.value)} placeholder="48" />
             </FormField>
-            <div className="settings-info-box">
-              Bank account details shown to EFT customers are managed on the <Link to="/finance/banking">Banking</Link> page — add an account there and mark it default.
-            </div>
-            <FormField label="Deposit Payments" hint="Let customers pay a deposit now and the balance later via a second proof-of-payment upload.">
-              <select value={val('eft_deposit_enabled') || 'false'} onChange={e => handleChange('eft_deposit_enabled', e.target.value)}>
-                <option value="false">Disabled — full payment only</option>
-                <option value="true">Enabled</option>
+          </div>
+        </SectionCard>
+
+        <SectionCard section={section('reminders')}>
+          <FormField label="Automatic Reminders" hint="Off by default — nudges customers whose orders are still unpaid or awaiting a deposit balance, by email and/or WhatsApp.">
+            <select value={val('payment_reminder_enabled') || 'false'} onChange={(e) => handleChange('payment_reminder_enabled', e.target.value)}>
+              <option value="false">Disabled</option>
+              <option value="true">Enabled</option>
+            </select>
+          </FormField>
+          <div className="settings-row">
+            <FormField label="First Reminder After (hours)" hint="How long an order can sit unpaid before the first reminder.">
+              <input type="number" min="1" value={val('payment_reminder_threshold_hours')} onChange={(e) => handleChange('payment_reminder_threshold_hours', e.target.value)} placeholder="24" />
+            </FormField>
+            <FormField label="Repeat Every (hours)" hint="Gap between subsequent reminders.">
+              <input type="number" min="1" value={val('payment_reminder_interval_hours')} onChange={(e) => handleChange('payment_reminder_interval_hours', e.target.value)} placeholder="24" />
+            </FormField>
+          </div>
+          <div className="settings-row">
+            <FormField label="Maximum Reminders" hint="Stop after this many — the order is auto-cancelled anyway once its stock hold expires.">
+              <input type="number" min="1" value={val('payment_reminder_max_count')} onChange={(e) => handleChange('payment_reminder_max_count', e.target.value)} placeholder="3" />
+            </FormField>
+            <FormField label="Channel">
+              <select value={val('payment_reminder_channel') || 'email'} onChange={(e) => handleChange('payment_reminder_channel', e.target.value)}>
+                <option value="email">Email only</option>
+                <option value="whatsapp">WhatsApp only</option>
+                <option value="both">Email + WhatsApp</option>
               </select>
             </FormField>
-            <div className="settings-row">
-              <FormField label="Deposit Percentage" hint="Portion of the order total due upfront.">
-                <input type="number" min="1" max="99" value={val('eft_deposit_percentage')} onChange={e => handleChange('eft_deposit_percentage', e.target.value)} placeholder="50" />
-              </FormField>
-              <FormField label="Balance Payment Window (hours)" hint="How long stock stays held after the deposit is verified, for the balance to be paid.">
-                <input type="number" min="1" value={val('eft_balance_payment_hours')} onChange={e => handleChange('eft_balance_payment_hours', e.target.value)} placeholder="48" />
-              </FormField>
-            </div>
           </div>
-        </div>
+        </SectionCard>
 
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Bell size={20} color="var(--y-base)" />
-            <h3>Payment Reminders</h3>
-          </div>
-          <div className="settings-card-body">
-            <FormField label="Automatic Reminders" hint="Off by default — nudges customers whose orders are still unpaid or awaiting a deposit balance, by email and/or WhatsApp.">
-              <select value={val('payment_reminder_enabled') || 'false'} onChange={e => handleChange('payment_reminder_enabled', e.target.value)}>
-                <option value="false">Disabled</option>
-                <option value="true">Enabled</option>
-              </select>
-            </FormField>
-            <div className="settings-row">
-              <FormField label="First Reminder After (hours)" hint="How long an order can sit unpaid before the first reminder.">
-                <input type="number" min="1" value={val('payment_reminder_threshold_hours')} onChange={e => handleChange('payment_reminder_threshold_hours', e.target.value)} placeholder="24" />
-              </FormField>
-              <FormField label="Repeat Every (hours)" hint="Gap between subsequent reminders.">
-                <input type="number" min="1" value={val('payment_reminder_interval_hours')} onChange={e => handleChange('payment_reminder_interval_hours', e.target.value)} placeholder="24" />
-              </FormField>
-            </div>
-            <div className="settings-row">
-              <FormField label="Maximum Reminders" hint="Stop after this many — the order is auto-cancelled anyway once its stock hold expires.">
-                <input type="number" min="1" value={val('payment_reminder_max_count')} onChange={e => handleChange('payment_reminder_max_count', e.target.value)} placeholder="3" />
-              </FormField>
-              <FormField label="Channel">
-                <select value={val('payment_reminder_channel') || 'email'} onChange={e => handleChange('payment_reminder_channel', e.target.value)}>
-                  <option value="email">Email only</option>
-                  <option value="whatsapp">WhatsApp only</option>
-                  <option value="both">Email + WhatsApp</option>
-                </select>
-              </FormField>
-            </div>
-          </div>
-        </div>
+        <SectionCard section={section('logistics')}>
+          <FormField label="Fulfillment Center Address">
+            <textarea rows={2} value={val('WAREHOUSE_ADDRESS')} onChange={(e) => handleChange('WAREHOUSE_ADDRESS', e.target.value)} />
+          </FormField>
+          <FormField label="Default Courier API Key">
+            <input type="password" value={val('COURIER_API_KEY')} onChange={(e) => handleChange('COURIER_API_KEY', e.target.value)} autoComplete="new-password" />
+          </FormField>
+        </SectionCard>
 
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <Truck size={20} color="var(--y-base)" />
-            <h3>Logistics</h3>
-          </div>
-          <div className="settings-card-body">
-            <FormField label="Fulfillment Center Address">
-              <textarea rows={2} value={val('WAREHOUSE_ADDRESS')} onChange={e => handleChange('WAREHOUSE_ADDRESS', e.target.value)} />
-            </FormField>
-            <FormField label="Default Courier API Key">
-              <input type="password" value={val('COURIER_API_KEY')} onChange={e => handleChange('COURIER_API_KEY', e.target.value)} />
-            </FormField>
-          </div>
-        </div>
-
-        <div className="card settings-card">
-          <div className="settings-card-header">
-            <RefreshCw size={20} color="var(--y-base)" />
-            <h3>Thresholds & Limits</h3>
-          </div>
-          <div className="settings-card-body">
+        <SectionCard section={section('thresholds')}>
+          <div className="settings-row">
             <FormField label="Low Stock Threshold">
-              <input type="number" value={val('low_stock_limit') || '5'} onChange={e => handleChange('low_stock_limit', e.target.value)} />
+              <input type="number" value={val('low_stock_limit') || '5'} onChange={(e) => handleChange('low_stock_limit', e.target.value)} />
             </FormField>
             <FormField label="Free Shipping Limit (R)">
-              <input type="number" value={val('free_shipping_min') || '1500'} onChange={e => handleChange('free_shipping_min', e.target.value)} />
+              <input type="number" value={val('free_shipping_min') || '1500'} onChange={(e) => handleChange('free_shipping_min', e.target.value)} />
             </FormField>
-            <div className="settings-info-box">
-              <AlertCircle size={14} />
-              <span>These parameters affect the storefront globally.</span>
-            </div>
           </div>
-        </div>
-      </form>
+          <div className="settings-info-box">
+            <AlertCircle size={14} />
+            <span>These parameters affect the storefront globally.</span>
+          </div>
+        </SectionCard>
+      </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .settings-page { padding: 40px; max-width: 1600px; margin: 0 auto; min-height: 100vh; }
+        .settings-page { padding: 40px; max-width: 1120px; margin: 0 auto; min-height: 100vh; }
 
-        .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px; }
-        .settings-card { padding: 0; overflow: hidden; }
-        .settings-card-header { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--border-default); }
-        .settings-card-header h3 { font-size: 1rem; font-weight: 600; color: var(--text-primary); margin: 0; }
-        .settings-card-body { padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+        /* Single-column vertical stack. Previously a multi-column auto-fit grid;
+           full-width stacking lets each card use the available width for its
+           own responsive 2- or 3-column field layout, and gives the Save
+           Changes action a consistent bottom-right position every time. */
+        .settings-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 24px;
+        }
+        .settings-card {
+          padding: 0;
+          overflow: hidden;
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+        }
+        .settings-card-header {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 18px 24px;
+          border-bottom: 1px solid var(--border-default);
+        }
+        .settings-card-header h3 {
+          font-size: 1rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          margin: 0;
+          letter-spacing: 0.01em;
+        }
+        .settings-card-body {
+          padding: 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
 
-        .settings-row { display: flex; gap: 16px; }
-        .settings-row .form-field { flex: 1; }
+        /* Footer houses the per-card Save Changes action. Border-top keeps it
+           visually separated from the form body; justify-content:flex-end puts
+           the button bottom-right per spec. */
+        .settings-card-footer {
+          display: flex;
+          justify-content: flex-end;
+          align-items: center;
+          padding: 16px 24px;
+          border-top: 1px solid var(--border-default);
+          background: rgba(var(--y-rgb), 0.015);
+        }
+        .settings-save-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          min-width: 160px;
+          justify-content: center;
+        }
+        .settings-save-btn .spin { animation: spin 0.8s linear infinite; }
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+
+        /* Inside-card field rows. Two-column by default on desktop; a
+           --3 variant for rows that genuinely fit three (e.g. PAYE/SDL/UIF). */
+        .settings-row {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 16px;
+        }
+        .settings-row--3 {
+          grid-template-columns: 1fr 1fr 1fr;
+        }
 
         .settings-info-box {
-          display: flex; align-items: center; gap: 8px;
-          background: rgba(var(--y-rgb),0.08); border: 1px solid rgba(var(--y-rgb),0.2);
-          padding: 12px; border-radius: var(--r); font-size: 0.8rem; color: var(--text-muted);
-          margin-top: 8px;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          background: rgba(var(--y-rgb),0.08);
+          border: 1px solid rgba(var(--y-rgb),0.2);
+          padding: 12px 14px;
+          border-radius: var(--r);
+          font-size: 0.8rem;
+          color: var(--text-muted);
+          margin: 8px 0;
         }
         .settings-info-box--warn {
-          background: rgba(192,57,43,0.08); border-color: rgba(192,57,43,0.25); color: var(--error-text, #c0392b);
+          background: rgba(192,57,43,0.08);
+          border-color: rgba(192,57,43,0.25);
+          color: var(--error-text, #c0392b);
         }
 
-        @media (max-width: 460px) {
-          .settings-page { padding: 20px; }
-          .settings-grid { grid-template-columns: 1fr; }
-          .settings-row { flex-direction: column; gap: 0; }
+        /* Tablet — keep single column of cards; fields drop to one column
+           earlier so they don't crush. */
+        @media (max-width: 860px) {
+          .settings-row,
+          .settings-row--3 { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 480px) {
+          .settings-page { padding: 20px 16px; }
+          .settings-card-header { padding: 16px 18px; }
+          .settings-card-body { padding: 18px; }
+          .settings-card-footer { padding: 14px 18px; }
+          .settings-save-btn { min-width: 0; width: 100%; }
         }
       `}} />
     </div>
