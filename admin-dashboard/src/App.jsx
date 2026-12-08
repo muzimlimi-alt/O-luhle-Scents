@@ -32,7 +32,9 @@ const Reports            = lazy(() => n(import('./pages/Reports'),            'R
 const Payments           = lazy(() => import('./pages/Payments'));
 const Notifications      = lazy(() => import('./pages/Notifications'));
 const Settings           = lazy(() => n(import('./pages/Settings'),           'Settings'));
-const Preferences        = lazy(() => n(import('./pages/Preferences'),        'Preferences'));
+// Preferences has moved into Settings → Preferences tab. The Preferences
+// page itself is no longer rendered; see the /preferences route below for
+// the redirect target.
 const Content            = lazy(() => n(import('./pages/Content'),            'Content'));
 const Newsletters        = lazy(() => n(import('./pages/Newsletters'),        'Newsletters'));
 const Testimonials       = lazy(() => import('./pages/Testimonials'));
@@ -119,7 +121,12 @@ function App() {
               <Route path="privacy" element={<Privacy />} />
               <Route path="sars" element={<ComplianceDashboard />} />
               <Route path="sars/vat" element={<VatReports />} />
-              <Route path="preferences" element={<Preferences />} />
+              {/* /preferences — now a tab inside Settings. Kept as a
+                   permanent redirect so anyone with the old URL bookmarked
+                   still lands on the right place. `replace` so the back
+                   button returns the admin to where they were, not to the
+                   stale /preferences entry. */}
+              <Route path="preferences" element={<Navigate to="/settings#preferences" replace />} />
               <Route path="content" element={<Content />} />
               <Route path="campaigns" element={<Campaigns />} />
               <Route path="reviews" element={<Reviews />} />
