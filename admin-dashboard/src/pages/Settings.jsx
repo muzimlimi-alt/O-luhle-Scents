@@ -23,6 +23,7 @@ import {
   Layout,
   Table,
   RotateCcw,
+  ChevronDown,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -170,6 +171,20 @@ export function Settings() {
     const hash = (window.location.hash || '').replace('#', '');
     return TABS.find((t) => t.id === hash)?.id || TABS[0].id;
   });
+
+  // Collapsed cards (set of card ids). Collapsed cards hide their body and
+  // footer but keep the header visible with a rotated chevron and — when
+  // applicable — the "UNSAVED" dirty badge, so unfinished work still gets
+  // surfaced. Starts empty (all cards open) to match the previous behaviour.
+  const [collapsedCards, setCollapsedCards] = useState(() => new Set());
+  const isCollapsed = (id) => collapsedCards.has(id);
+  const toggleCollapsed = (id) =>
+    setCollapsedCards((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -338,30 +353,46 @@ export function Settings() {
   // Section wrapper — each card is its own <form> so the Save button's
   // `type="submit"` only submits that section. Prevents cross-card submission
   // and lets browsers surface per-section validation naturally. The header
-  // shows a small gold dot when this section's state differs from baseline,
-  // so an admin can see at a glance which cards still need saving.
+  // is a <button> that collapses/expands the card body and footer; a
+  // ChevronDown on the right rotates to indicate state. The "UNSAVED" dot
+  // stays visible even in the collapsed state so pending work isn't lost.
   const SectionCard = ({ section, children }) => {
     const Icon = section.icon;
     const isDirty = sectionDirty(section.id);
+    const collapsed = isCollapsed(section.id);
+    const bodyId = `settings-body-${section.id}`;
     return (
       <form
-        className="card settings-card"
+        className={`card settings-card${collapsed ? ' settings-card--collapsed' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           handleSectionSave(section);
         }}
       >
-        <div className="settings-card-header">
-          <Icon size={20} color="var(--y-base)" />
+        <button
+          type="button"
+          className="settings-card-header"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          onClick={() => toggleCollapsed(section.id)}
+        >
+          <Icon size={20} color="var(--y-base)" aria-hidden="true" />
           <h3>{section.title}</h3>
-          {isDirty && (
-            <span className="settings-card-dirty" title="Unsaved changes">
-              <span className="settings-card-dirty__dot" aria-hidden="true" />
-              Unsaved
-            </span>
-          )}
-        </div>
-        <div className="settings-card-body">{children}</div>
+          <span className="settings-card-header-right">
+            {isDirty && (
+              <span className="settings-card-dirty" title="Unsaved changes">
+                <span className="settings-card-dirty__dot" aria-hidden="true" />
+                Unsaved
+              </span>
+            )}
+            <ChevronDown
+              size={18}
+              className="settings-card-chevron"
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+        <div className="settings-card-body" id={bodyId}>{children}</div>
         <SectionFooter section={section} />
       </form>
     );
@@ -369,6 +400,33 @@ export function Settings() {
 
   const section = (id) => SECTIONS.find((s) => s.id === id);
   const activeTabCfg = TABS.find((t) => t.id === activeTab) || TABS[0];
+
+  // Shared header renderer so the preferences cards (which aren't driven
+  // by SECTIONS) still get the same clickable header + chevron pattern as
+  // every settings-backed card. `id` is used for the collapsed-state key
+  // and for aria-controls wiring to the body below.
+  const CardHeader = ({ id, Icon, title }) => {
+    const collapsed = isCollapsed(id);
+    return (
+      <button
+        type="button"
+        className="settings-card-header"
+        aria-expanded={!collapsed}
+        aria-controls={`settings-body-${id}`}
+        onClick={() => toggleCollapsed(id)}
+      >
+        <Icon size={20} color="var(--y-base)" aria-hidden="true" />
+        <h3>{title}</h3>
+        <span className="settings-card-header-right">
+          <ChevronDown
+            size={18}
+            className="settings-card-chevron"
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+    );
+  };
   // Returns true when the given section id belongs to the currently
   // selected workspace tab. Used to conditionally render cards — note
   // that cards are *unmounted* rather than hidden with display:none.
@@ -642,149 +700,151 @@ export function Settings() {
           </div>
         </SectionCard>}
 
-        {/* Preferences tab — personal administrator workspace prefs ported
-            from the standalone /preferences page. These persist per-admin
-            via PreferencesContext (localStorage), not via settingsApi, so
-            every toggle commits on change and there is no Save Changes
-            button inside these cards. Each card's footer carries a muted
-            "Changes save automatically" hint instead. */}
+        {/* Preferences tab — administrator workspace prefs ported from the
+            standalone /preferences page. Underlying persistence is
+            PreferencesContext (localStorage, per-admin) and every control
+            commits on change. Visually, these cards use exactly the same
+            primitives as every other tab:
+              - settings-card header / body / footer shell (SectionCard mirror)
+              - FormField for every control (auto-applies .form-input)
+              - <select> with Enabled/Disabled options for booleans
+                (same pattern the Tax and Payments tabs use for
+                vat_registered, eft_deposit_enabled, etc.) — no toggle
+                switches, no horizontal pref-row layout.
+            The Save Changes button is present on every card for symmetry
+            with the other tabs; click just surfaces a confirmation toast
+            because the underlying prefs context already wrote on change. */}
         {activeTab === 'preferences' && (
           <>
-            <section className="card settings-card">
-              <div className="settings-card-header">
-                <Palette size={20} color="var(--y-base)" />
-                <h3>Appearance</h3>
-              </div>
-              <div className="settings-card-body">
+            {/* Appearance keeps its AppearancePanel component (bespoke
+                swatches + sliders designed for instant preview), so its
+                footer remains the muted autosave hint rather than a
+                Save Changes button that would conflict with the panel's
+                own apply-on-click interactions. */}
+            <section className={`card settings-card${isCollapsed('pref-appearance') ? ' settings-card--collapsed' : ''}`}>
+              <CardHeader id="pref-appearance" Icon={Palette} title="Appearance" />
+              <div className="settings-card-body" id="settings-body-pref-appearance">
                 <p className="settings-card-lede">
                   Finish, house accent, and layout density — applies instantly and is remembered per administrator.
                 </p>
                 <AppearancePanel />
               </div>
               <div className="settings-card-footer settings-card-footer--info">
-                <span className="settings-autosave-hint">Changes save automatically.</span>
+                <span className="settings-autosave-hint">Changes apply automatically.</span>
               </div>
             </section>
 
-            <section className="card settings-card">
-              <div className="settings-card-header">
-                <Layout size={20} color="var(--y-base)" />
-                <h3>Dashboard Configuration</h3>
-              </div>
-              <div className="settings-card-body">
-                <div className="pref-row">
-                  <div>
-                    <span className="pref-label">Default Landing Module</span>
-                    <p className="pref-hint">Which operational sector opens upon administrative authentication.</p>
-                  </div>
-                  <select
-                    className="status-select"
-                    value={prefs.defaultSection}
-                    onChange={(e) => updatePrefs({ defaultSection: e.target.value })}
-                  >
+            <form
+              className={`card settings-card${isCollapsed('pref-dashboard') ? ' settings-card--collapsed' : ''}`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                showMessage('success', 'Dashboard Configuration saved', 'Your preferences have been updated.');
+              }}
+            >
+              <CardHeader id="pref-dashboard" Icon={Layout} title="Dashboard Configuration" />
+              <div className="settings-card-body" id="settings-body-pref-dashboard">
+                <FormField label="Default Landing Module" hint="Which operational sector opens upon administrative authentication.">
+                  <select value={prefs.defaultSection} onChange={(e) => updatePrefs({ defaultSection: e.target.value })}>
                     <option value="overview">Overview</option>
                     <option value="orders">Orders</option>
                     <option value="products">Products</option>
                   </select>
-                </div>
-                <div className="pref-row pref-row--divided">
-                  <div>
-                    <span className="pref-label">Auto-Refresh Interval</span>
-                    <p className="pref-hint">Automatically synchronize metrics across the global fulfillment engine.</p>
-                  </div>
-                  <select
-                    className="status-select"
-                    value={prefs.autoRefresh}
-                    onChange={(e) => updatePrefs({ autoRefresh: e.target.value })}
-                  >
+                </FormField>
+                <FormField label="Auto-Refresh Interval" hint="Automatically synchronize metrics across the global fulfillment engine.">
+                  <select value={prefs.autoRefresh} onChange={(e) => updatePrefs({ autoRefresh: e.target.value })}>
                     <option value="off">Deactivated</option>
                     <option value="30">Every 30 seconds</option>
                     <option value="60">Every 1 minute</option>
                     <option value="300">Every 5 minutes</option>
                   </select>
-                </div>
-              </div>
-              <div className="settings-card-footer settings-card-footer--info">
-                <span className="settings-autosave-hint">Changes save automatically.</span>
-              </div>
-            </section>
-
-            <section className="card settings-card">
-              <div className="settings-card-header">
-                <Table size={20} color="var(--y-base)" />
-                <h3>Display &amp; Precision</h3>
-              </div>
-              <div className="settings-card-body">
-                <div className="pref-row">
-                  <div>
-                    <span className="pref-label">Compact Administrative Tables</span>
-                    <p className="pref-hint">Minimize padding for high-density operational views.</p>
-                  </div>
-                  <label className="switch">
-                    <input type="checkbox" checked={prefs.compactMode} onChange={(e) => updatePrefs({ compactMode: e.target.checked })} />
-                    <span className="slider round"></span>
-                  </label>
-                </div>
-                <div className="pref-row pref-row--divided">
-                  <div>
-                    <span className="pref-label">In-App Privacy Mode</span>
-                    <p className="pref-hint">Mask revenue datasets on the overview — hover to reveal sensitive metadata.</p>
-                  </div>
-                  <label className="switch">
-                    <input type="checkbox" checked={prefs.privacyMode} onChange={(e) => updatePrefs({ privacyMode: e.target.checked })} />
-                    <span className="slider round"></span>
-                  </label>
-                </div>
-                <div className="pref-row pref-row--divided">
-                  <div>
-                    <span className="pref-label">Reduce Motion</span>
-                    <p className="pref-hint">Disable chart and panel animations, independent of your OS setting.</p>
-                  </div>
-                  <label className="switch">
-                    <input type="checkbox" checked={prefs.reduceMotion} onChange={(e) => updatePrefs({ reduceMotion: e.target.checked })} />
-                    <span className="slider round"></span>
-                  </label>
-                </div>
-              </div>
-              <div className="settings-card-footer settings-card-footer--info">
-                <span className="settings-autosave-hint">Changes save automatically.</span>
-              </div>
-            </section>
-
-            <section className="card settings-card">
-              <div className="settings-card-header">
-                <Monitor size={20} color="var(--y-base)" />
-                <h3>Inventory Thresholds</h3>
-              </div>
-              <div className="settings-card-body">
-                <div className="pref-row">
-                  <div>
-                    <span className="pref-label">Low-Stock Alerts</span>
-                    <p className="pref-hint">Show low-stock notifications on the Notifications page.</p>
-                  </div>
-                  <label className="switch">
-                    <input type="checkbox" checked={prefs.lowStockAlertsEnabled} onChange={(e) => updatePrefs({ lowStockAlertsEnabled: e.target.checked })} />
-                    <span className="slider round"></span>
-                  </label>
-                </div>
-                <div className="pref-row pref-row--divided">
-                  <div>
-                    <span className="pref-label">Low Stock Alert Trigger</span>
-                    <p className="pref-hint">Trigger replenishment signals when inventory falls below this quantity.</p>
-                  </div>
-                  <input
-                    type="number"
-                    className="status-select"
-                    style={{ width: '90px', textAlign: 'center' }}
-                    value={prefs.lowStockThreshold}
-                    onChange={(e) => updatePrefs({ lowStockThreshold: parseInt(e.target.value) || 5 })}
-                  />
-                </div>
+                </FormField>
               </div>
               <div className="settings-card-footer">
+                <button type="submit" className="btn btn--primary settings-save-btn" aria-label="Save Dashboard Configuration">
+                  <Save size={16} />
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+
+            <form
+              className={`card settings-card${isCollapsed('pref-display') ? ' settings-card--collapsed' : ''}`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                showMessage('success', 'Display & Precision saved', 'Your preferences have been updated.');
+              }}
+            >
+              <CardHeader id="pref-display" Icon={Table} title="Display & Precision" />
+              <div className="settings-card-body" id="settings-body-pref-display">
+                <FormField label="Compact Administrative Tables" hint="Minimize padding for high-density operational views.">
+                  <select
+                    value={prefs.compactMode ? 'true' : 'false'}
+                    onChange={(e) => updatePrefs({ compactMode: e.target.value === 'true' })}
+                  >
+                    <option value="false">Comfortable — default padding</option>
+                    <option value="true">Compact — tighter row height</option>
+                  </select>
+                </FormField>
+                <FormField label="In-App Privacy Mode" hint="Mask revenue datasets on the overview — hover to reveal sensitive metadata.">
+                  <select
+                    value={prefs.privacyMode ? 'true' : 'false'}
+                    onChange={(e) => updatePrefs({ privacyMode: e.target.value === 'true' })}
+                  >
+                    <option value="false">Off — values always visible</option>
+                    <option value="true">On — masked until hovered</option>
+                  </select>
+                </FormField>
+                <FormField label="Reduce Motion" hint="Disable chart and panel animations, independent of your OS setting.">
+                  <select
+                    value={prefs.reduceMotion ? 'true' : 'false'}
+                    onChange={(e) => updatePrefs({ reduceMotion: e.target.value === 'true' })}
+                  >
+                    <option value="false">Off — animations enabled</option>
+                    <option value="true">On — animations disabled</option>
+                  </select>
+                </FormField>
+              </div>
+              <div className="settings-card-footer">
+                <button type="submit" className="btn btn--primary settings-save-btn" aria-label="Save Display & Precision">
+                  <Save size={16} />
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+
+            <form
+              className={`card settings-card${isCollapsed('pref-inventory') ? ' settings-card--collapsed' : ''}`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                showMessage('success', 'Inventory Thresholds saved', 'Your preferences have been updated.');
+              }}
+            >
+              <CardHeader id="pref-inventory" Icon={Monitor} title="Inventory Thresholds" />
+              <div className="settings-card-body" id="settings-body-pref-inventory">
+                <div className="settings-row">
+                  <FormField label="Low-Stock Alerts" hint="Show low-stock notifications on the Notifications page.">
+                    <select
+                      value={prefs.lowStockAlertsEnabled ? 'true' : 'false'}
+                      onChange={(e) => updatePrefs({ lowStockAlertsEnabled: e.target.value === 'true' })}
+                    >
+                      <option value="false">Disabled</option>
+                      <option value="true">Enabled</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Low Stock Alert Trigger" hint="Trigger replenishment signals when inventory falls below this quantity.">
+                    <input
+                      type="number"
+                      min="1"
+                      value={prefs.lowStockThreshold}
+                      onChange={(e) => updatePrefs({ lowStockThreshold: parseInt(e.target.value) || 5 })}
+                    />
+                  </FormField>
+                </div>
+              </div>
+              <div className="settings-card-footer settings-card-footer--split">
                 <button
                   type="button"
-                  className="btn btn--outline-dark settings-save-btn"
+                  className="btn btn--outline-dark settings-reset-btn"
                   onClick={() => {
                     if (window.confirm('Reset all administrative preferences to default?')) {
                       resetPrefs();
@@ -795,8 +855,12 @@ export function Settings() {
                   <RotateCcw size={16} />
                   <span>Reset to Defaults</span>
                 </button>
+                <button type="submit" className="btn btn--primary settings-save-btn" aria-label="Save Inventory Thresholds">
+                  <Save size={16} />
+                  <span>Save Changes</span>
+                </button>
               </div>
-            </section>
+            </form>
           </>
         )}
       </div>
@@ -988,9 +1052,10 @@ export function Settings() {
         }
 
         /* Dirty badge inside a card's header — ties the per-section
-           indicator back to the Atelier Obsidian palette. */
+           indicator back to the Atelier Obsidian palette. Lives inside
+           .settings-card-header-right, which already handles the
+           right-align push, so no margin-left here. */
         .settings-card-dirty {
-          margin-left: auto;
           display: inline-flex;
           align-items: center;
           gap: 6px;
@@ -1023,12 +1088,30 @@ export function Settings() {
           display: flex;
           flex-direction: column;
         }
+        /* Card header is now a <button> for click-to-collapse. Native
+           button styling is stripped so it reads as a card chrome, and
+           the whole width is the hit target. The chevron on the right
+           rotates when the card collapses; the border-bottom collapses
+           with it so a closed card reads as a single slim strip. */
         .settings-card-header {
           display: flex;
           align-items: center;
           gap: 12px;
           padding: 18px 24px;
+          border: none;
+          background: none;
+          width: 100%;
+          text-align: left;
+          font-family: inherit;
+          color: inherit;
+          cursor: pointer;
           border-bottom: 1px solid var(--border-default);
+          transition: background 0.18s ease, border-color 0.18s ease;
+        }
+        .settings-card-header:hover { background: rgba(var(--y-rgb), 0.025); }
+        .settings-card-header:focus-visible {
+          outline: 2px solid var(--y-base);
+          outline-offset: -2px;
         }
         .settings-card-header h3 {
           font-size: 1rem;
@@ -1037,6 +1120,26 @@ export function Settings() {
           margin: 0;
           letter-spacing: 0.01em;
         }
+        .settings-card-header-right {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          flex-shrink: 0;
+        }
+        .settings-card-chevron {
+          color: var(--text-muted);
+          transition: transform 0.2s ease, color 0.18s ease;
+        }
+        .settings-card-header:hover .settings-card-chevron { color: var(--y-base); }
+
+        /* Collapsed state — hide body + footer; rotate the chevron so it
+           points right (indicates "expand to open"); drop the header's
+           border so it reads as a single strip. */
+        .settings-card--collapsed .settings-card-header { border-bottom-color: transparent; }
+        .settings-card--collapsed .settings-card-body,
+        .settings-card--collapsed .settings-card-footer { display: none; }
+        .settings-card--collapsed .settings-card-chevron { transform: rotate(-90deg); }
         .settings-card-body {
           padding: 24px;
           display: flex;
@@ -1057,6 +1160,8 @@ export function Settings() {
           border-top: 1px solid var(--border-default);
           background: rgba(var(--y-rgb), 0.015);
         }
+        /* --info variant (Appearance card) swaps the Save button for a
+           muted autosave hint, aligned to the left. */
         .settings-card-footer--info { justify-content: flex-start; }
         .settings-autosave-hint {
           font-size: 0.74rem;
@@ -1064,75 +1169,24 @@ export function Settings() {
           text-transform: uppercase;
           color: var(--text-muted);
         }
+        /* --split variant lets a card put a secondary action on the left
+           and the Save Changes on the right (used by the Inventory
+           Thresholds card for its Reset button). */
+        .settings-card-footer--split { justify-content: space-between; gap: 12px; }
+        .settings-reset-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
 
-        /* Lede text at the top of a preferences-style card body. */
+        /* Lede paragraph at the top of a card body — used by the
+           Appearance card to explain what AppearancePanel below does. */
         .settings-card-lede {
           font-size: 0.85rem;
           color: var(--text-muted);
           margin: 0 0 16px;
           line-height: 1.6;
         }
-
-        /* Preferences row — label + hint on the left, control on the right.
-           Mirrors the layout used on the standalone /preferences page so
-           moving between the two feels seamless. */
-        .pref-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 16px;
-          flex-wrap: wrap;
-          padding: 4px 0;
-        }
-        .pref-row--divided {
-          margin-top: 16px;
-          padding-top: 16px;
-          border-top: 1px solid var(--border-default);
-        }
-        .pref-label {
-          font-size: 0.92rem;
-          font-weight: 500;
-          display: block;
-          margin-bottom: 2px;
-          color: var(--text-primary);
-        }
-        .pref-hint {
-          font-size: 0.78rem;
-          color: var(--text-muted);
-          margin: 0;
-          max-width: 60ch;
-        }
-
-        /* Switch styling. Ported from the Preferences page so the two
-           surfaces don't visually fork; if the standalone page's switch
-           ever changes, both should move together. */
-        .switch {
-          position: relative;
-          display: inline-block;
-          width: 48px;
-          height: 24px;
-          flex-shrink: 0;
-        }
-        .switch input { opacity: 0; width: 0; height: 0; }
-        .slider {
-          position: absolute;
-          cursor: pointer;
-          top: 0; left: 0; right: 0; bottom: 0;
-          background-color: var(--border-default);
-          transition: all var(--t, .35s) var(--ease, ease);
-          border-radius: 999px;
-        }
-        .slider:before {
-          position: absolute;
-          content: "";
-          height: 18px; width: 18px;
-          left: 3px; bottom: 3px;
-          background-color: white;
-          transition: all var(--t, .35s) var(--ease, ease);
-          border-radius: 50%;
-        }
-        input:checked + .slider { background-color: var(--y-base); }
-        input:checked + .slider:before { transform: translateX(24px); }
         .settings-save-btn {
           display: inline-flex;
           align-items: center;
