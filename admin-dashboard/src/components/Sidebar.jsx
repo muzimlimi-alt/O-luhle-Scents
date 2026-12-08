@@ -35,7 +35,6 @@ import {
   Settings,
   Cog,
   Layout,
-  Sliders,
   Percent,
   ChevronRight,
   ChevronsLeft,
@@ -156,7 +155,8 @@ const NAV = [
       { type: 'link', path: '/legal-policies', label: 'Legal Policies', icon: <Scale size={18} /> },
       { type: 'link', path: '/notifications', label: 'Notifications', icon: <Bell size={18} /> },
       { type: 'link', path: '/settings', label: 'Settings', icon: <Cog size={18} />, roles: ['admin'] },
-      { type: 'link', path: '/preferences', label: 'Preferences', icon: <Sliders size={18} /> },
+      // Preferences moved into Settings → Preferences tab (/settings#preferences).
+      // The /preferences route itself still exists for anyone with it bookmarked.
     ],
   },
 ];
