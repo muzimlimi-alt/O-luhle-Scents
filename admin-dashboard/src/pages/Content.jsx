@@ -1,7 +1,4 @@
-import { useState, useEffect } from 'react';
-import ReactDOM from 'react-dom';
-import ReactQuill from 'react-quill';
-import 'react-quill/dist/quill.snow.css';
+import { useState, useEffect, useMemo } from 'react';
 import { settingsApi } from '../services/api';
 import {
   FileText,
@@ -10,84 +7,238 @@ import {
   ExternalLink,
   Upload,
   X,
+  Image as ImageIcon,
+  Layers,
+  Grid3x3,
+  Star,
+  BookOpen,
+  Mail,
+  Megaphone,
+  MessageCircle,
+  AlignCenter,
+  Home,
+  TrendingUp,
+  MapPin,
 } from 'lucide-react';
-import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
+import { RichTextEditor } from '../components/RichTextEditor';
+import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { useDirtyKeys } from '../hooks/useDirtyKeys';
+import { useHashTab } from '../hooks/useHashTab';
+import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
 
-// react-quill@2 still calls the legacy ReactDOM.findDOMNode, which React 19
-// removed outright — it hard-crashes on mount without this. It's only ever
-// called on a host <div> ref (we never pass react-quill custom children),
-// where the ref callback already receives the raw DOM node, so returning it
-// unchanged reproduces exactly what the real API did for host elements.
-if (!ReactDOM.findDOMNode) {
-  ReactDOM.findDOMNode = (node) => node;
+// ─── Per-card key ownership ──────────────────────────────────────────────────
+// Every section declares the exact keys it owns. The save handler filters
+// the flat `settings` state by these keys so submitting one card never
+// touches another card's unsaved edits — same architecture as Settings.jsx.
+// Zero key overlap between sections — verified in Phase B1 audit.
+const SECTIONS = [
+  {
+    id: 'hero',
+    title: 'Hero',
+    icon: ImageIcon,
+    keys: [
+      'hero_media_url',
+      'hero_tagline',
+      'hero_title',
+      'hero_title_em',
+      'hero_subtitle',
+      'hero_cta_primary_label',
+      'hero_cta_primary_href',
+      'hero_cta_secondary_label',
+      'hero_cta_secondary_href',
+    ],
+  },
+  {
+    id: 'features',
+    title: 'Features Strip',
+    icon: Layers,
+    keys: [
+      'feature_1_title', 'feature_1_text',
+      'feature_2_title', 'feature_2_text',
+      'feature_3_title', 'feature_3_text',
+      'feature_4_title', 'feature_4_text',
+    ],
+  },
+  {
+    id: 'collections',
+    title: 'Collections',
+    icon: Grid3x3,
+    keys: [
+      'collections_label', 'collections_heading',
+      'collection_1_name', 'collection_1_price_hint', 'collection_1_image_url',
+      'collection_2_name', 'collection_2_price_hint', 'collection_2_image_url',
+      'collection_3_name', 'collection_3_price_hint', 'collection_3_image_url',
+    ],
+  },
+  {
+    id: 'featured',
+    title: 'Featured',
+    icon: Star,
+    keys: ['featured_heading'],
+  },
+  {
+    id: 'story',
+    title: 'Brand Story',
+    icon: BookOpen,
+    keys: [
+      'story_label', 'story_heading', 'story_body',
+      'story_cta_1_label', 'story_cta_1_href',
+      'story_cta_2_label', 'story_cta_2_href',
+    ],
+  },
+  {
+    id: 'newsletter',
+    title: 'Newsletter',
+    icon: Mail,
+    keys: [
+      'newsletter_label', 'newsletter_heading', 'newsletter_text', 'newsletter_button',
+    ],
+  },
+  {
+    id: 'announcement',
+    title: 'Announcement Bar',
+    icon: Megaphone,
+    keys: ['announcement_active', 'announcement_message', 'announcement_href'],
+  },
+  {
+    id: 'contact',
+    title: 'Contact — Side Panel Cards',
+    icon: MessageCircle,
+    keys: ['contact_quote_text', 'contact_quote_author', 'contact_reach_heading'],
+  },
+  {
+    id: 'footer',
+    title: 'Footer',
+    icon: AlignCenter,
+    keys: ['footer_note'],
+  },
+];
+
+// Dev-only safety net: assert no section secretly shares a key with another
+// (would break per-section save by letting one card overwrite another).
+if (import.meta.env?.DEV) {
+  const all = SECTIONS.flatMap((s) => s.keys);
+  console.assert(
+    new Set(all).size === all.length,
+    '[Content] SECTIONS has duplicate keys — per-section save will overwrite',
+  );
 }
 
-// Paragraph is Quill's implicit default block format and needs no toolbar
-// button of its own — restricting the toolbar to these three entries is what
-// keeps editors from breaking the site's typography (no headings/fonts/colors).
-const QUILL_MODULES = {
-  toolbar: [['bold', 'italic'], ['link']],
-};
-const QUILL_FORMATS = ['bold', 'italic', 'link'];
+const TABS = [
+  { id: 'storefront', label: 'Storefront', icon: Home,        sectionIds: ['hero', 'features', 'collections', 'featured', 'story'] },
+  { id: 'growth',     label: 'Growth',     icon: TrendingUp,  sectionIds: ['newsletter', 'announcement'] },
+  { id: 'footprint',  label: 'Footprint',  icon: MapPin,      sectionIds: ['contact', 'footer'] },
+];
+
+// Restricted to the three inline formats that won't break the site's
+// typography — no headings, fonts, or colors reach marketing copy.
+const STORY_TOOLBAR = [['bold', 'italic'], ['link']];
+const STORY_FORMATS = ['bold', 'italic', 'link'];
 
 export function Content() {
   const { showMessage } = useMessaging();
   const [settings, setSettings] = useState({});
+  const [baseline, setBaseline] = useState({});
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [sectionSaving, setSectionSaving] = useState({});
   const [uploadingKey, setUploadingKey] = useState(null);
+
+  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
+
+  // All sections collapsed by default so the page opens as a scannable
+  // index of titles — admin picks the card to edit, same as Settings.
+  const [collapsedCards, setCollapsedCards] = useState(
+    () => new Set(SECTIONS.map((s) => s.id)),
+  );
+  const isCollapsed = (id) => collapsedCards.has(id);
+  const toggleCollapsed = (id) => setCollapsedCards((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
 
   const fetchSettings = async () => {
     setLoading(true);
     try {
       const data = await settingsApi.list();
-      // Flatten the grouped response, keeping only marketing-copy settings.
+      // Only interested in the content group.
       const flat = {};
-      Object.keys(data).forEach(group => {
+      Object.keys(data).forEach((group) => {
         if (group !== 'content') return;
-        data[group].forEach(s => {
+        data[group].forEach((s) => {
           flat[s.key] = { value: s.value, group: s.group };
         });
       });
       setSettings(flat);
-    } catch (err) {
+      const base = {};
+      Object.keys(flat).forEach((k) => { base[k] = flat[k].value; });
+      setBaseline(base);
+    } catch {
       showMessage('error', 'Load Failed', 'Failed to load site content.');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
+  useEffect(() => { fetchSettings(); }, []);
 
   const handleChange = (key, value) => {
-    setSettings(prev => ({
+    setSettings((prev) => ({
       ...prev,
       [key]: { value, group: 'content' },
     }));
   };
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setSaving(true);
+  // Flatten `settings` ({key: {value, group}}) into {key: value} for the
+  // shared dirty-tracking hook. useMemo for reference stability.
+  const currentFlat = useMemo(() => {
+    const flat = {};
+    for (const k of Object.keys(settings)) flat[k] = settings[k]?.value;
+    return flat;
+  }, [settings]);
 
+  const { sectionDirty: sectionDirtyKeys, anyDirty } =
+    useDirtyKeys(currentFlat, baseline);
+
+  const sectionDirty = (sectionId) =>
+    sectionDirtyKeys(SECTIONS.find((s) => s.id === sectionId)?.keys || []);
+  const tabDirty = (tabId) =>
+    TABS.find((t) => t.id === tabId)?.sectionIds.some((sid) => sectionDirty(sid));
+
+  useBeforeUnloadDirty(anyDirty);
+
+  // Filters the flat settings state to one section's keys and POSTs only
+  // those. The backend route (server/src/routes/settings.js) is a per-key
+  // upsert in a transaction with audit-log write per key — any key not in
+  // the payload is left untouched. Verified in B1.
+  const handleSectionSave = async (sectionId) => {
+    const section = SECTIONS.find((s) => s.id === sectionId);
+    if (!section) return;
+    setSectionSaving((prev) => ({ ...prev, [sectionId]: true }));
     try {
-      const payload = Object.keys(settings).map(key => ({
-        key,
-        value: settings[key].value,
-        group: 'content',
-      }));
-
-      await settingsApi.update(payload);
-      showMessage('success', 'Content Published', 'Site content has been published successfully.');
+      // Snapshot the submitted values BEFORE the request — so if the user
+      // keeps typing mid-save, the baseline bumps to what we actually sent,
+      // not what's currently in the form. Concurrency rule from the plan.
+      const snapshot = section.keys
+        .filter((k) => settings[k] !== undefined)
+        .map((k) => ({ key: k, value: settings[k].value, group: 'content' }));
+      await settingsApi.update(snapshot);
+      setBaseline((prev) => {
+        const next = { ...prev };
+        for (const { key, value } of snapshot) next[key] = value;
+        return next;
+      });
+      showMessage('success', `${section.title} saved`, 'Your changes have been published.');
     } catch (err) {
-      showMessage('error', 'Publish Failed', err.message);
+      // Baseline NOT bumped on failure — card stays dirty, admin's values preserved.
+      showMessage('error', `${section.title} — Save Failed`, err.message || 'Please try again.');
     } finally {
-      setSaving(false);
+      setSectionSaving((prev) => ({ ...prev, [sectionId]: false }));
     }
   };
 
@@ -106,13 +257,14 @@ export function Content() {
 
   const val = (key) => settings[key]?.value || '';
 
+  // ─── Field renderers (unchanged from the original) ──────────────────────
   const Field = ({ label, k, placeholder, warning }) => (
     <FormField label={label} hint={warning}>
       <input
         type="text"
         value={val(k)}
         placeholder={placeholder}
-        onChange={e => handleChange(k, e.target.value)}
+        onChange={(e) => handleChange(k, e.target.value)}
       />
     </FormField>
   );
@@ -121,53 +273,56 @@ export function Content() {
     <FormField
       label={(
         <>
-          {label} <span className={`char-count${val(k).length > max ? ' char-count--over' : ''}`}>{val(k).length}/{max}</span>
+          {label}{' '}
+          <span className={`char-count${val(k).length > max ? ' char-count--over' : ''}`}>
+            {val(k).length}/{max}
+          </span>
         </>
       )}
       hint={warning}
     >
-      <textarea
-        rows="3"
-        value={val(k)}
-        onChange={e => handleChange(k, e.target.value)}
-      />
+      <textarea rows="3" value={val(k)} onChange={(e) => handleChange(k, e.target.value)} />
     </FormField>
   );
 
   const isVideoUrl = (url) => /\.(mp4|webm|mov)(\?.*)?$/i.test(url || '');
 
-  const MediaField = ({ label, k, hint }) => {
+  const MediaField = ({ label, k, hint, ratio = 'hero' }) => {
     const isUploading = uploadingKey === k;
     const current = val(k);
     return (
       <FormField label={label} hint={hint}>
-        <div>
-          {current && (
-            <div className="image-preview">
-              {isVideoUrl(current) ? (
-                <video src={current} muted loop autoPlay playsInline />
-              ) : (
-                <img src={current} alt="" />
-              )}
-              <button
-                type="button"
-                className="image-preview__remove"
-                onClick={() => handleChange(k, '')}
-                aria-label={`Remove ${label}`}
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
-          <label className={`image-upload-btn${isUploading ? ' image-upload-btn--busy' : ''}`}>
+        <div className="media-tile" data-ratio={ratio}>
+          <div className="media-tile__preview">
+            {current ? (
+              <>
+                {isVideoUrl(current)
+                  ? <video src={current} muted loop autoPlay playsInline />
+                  : <img src={current} alt="" />}
+                <button
+                  type="button"
+                  className="media-tile__remove"
+                  onClick={() => handleChange(k, '')}
+                  aria-label={`Remove ${label}`}
+                >
+                  <X size={14} />
+                </button>
+              </>
+            ) : (
+              <div className="media-tile__empty" aria-hidden="true">
+                <ImageIcon size={28} />
+                <span>No media</span>
+              </div>
+            )}
+          </div>
+          <label className={`media-tile__upload${isUploading ? ' is-busy' : ''}`}>
             {isUploading ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
-            {isUploading ? 'Uploading...' : current ? 'Replace Media' : 'Upload Image or Video'}
+            <span>{isUploading ? 'Uploading…' : current ? 'Replace' : 'Upload image or video'}</span>
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
-              onChange={e => handleImageUpload(k, e.target.files[0])}
+              onChange={(e) => handleImageUpload(k, e.target.files[0])}
               disabled={isUploading}
-              style={{ display: 'none' }}
             />
           </label>
         </div>
@@ -177,30 +332,87 @@ export function Content() {
 
   if (loading) return <LoadingState label="Loading site content..." />;
 
+  // ─── Per-section card renderer ─────────────────────────────────────────
+  // Thin wrapper over WorkspaceCard that pulls its own dirty/collapsed/
+  // footer from page state. Same pattern as Settings' SectionCard.
+  const SectionCard = ({ section, children }) => {
+    const isDirty = sectionDirty(section.id);
+    const busy = !!sectionSaving[section.id];
+    return (
+      <WorkspaceCard
+        id={section.id}
+        bodyIdPrefix="content-body"
+        icon={section.icon}
+        title={section.title}
+        collapsed={isCollapsed(section.id)}
+        onToggle={() => toggleCollapsed(section.id)}
+        headerRight={isDirty ? <WorkspaceDirtyBadge /> : null}
+        as="form"
+        onSubmit={(e) => { e.preventDefault(); handleSectionSave(section.id); }}
+        footer={
+          <button
+            type="submit"
+            className="btn btn--primary ws-save-btn"
+            disabled={busy || !isDirty}
+            aria-label={`Save ${section.title}`}
+          >
+            {busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />}
+            <span>{busy ? 'Saving…' : 'Save Changes'}</span>
+          </button>
+        }
+      >
+        {children}
+      </WorkspaceCard>
+    );
+  };
+
+  const section = (id) => SECTIONS.find((s) => s.id === id);
+  const activeTabCfg = TABS.find((t) => t.id === activeTab) || TABS[0];
+  const inActiveTab = (sid) => activeTabCfg.sectionIds.includes(sid);
+
   return (
-    <div className="content-mgmt-page">
-      <PageHeader
-        icon={<FileText size={22} />}
-        title="Site Content"
-        subtitle="Edit the marketing copy shown on the public storefront."
-        actions={(
-          <>
-            <a href="/" target="_blank" rel="noopener noreferrer" className="btn btn--outline">
-              <ExternalLink size={16} /> Preview Site
-            </a>
-            <button onClick={handleSave} disabled={saving} className="btn btn--primary">
-              {saving ? <Loader2 className="spin" size={18} /> : <Save size={18} />}
-              {saving ? 'Publishing...' : 'Publish Changes'}
-            </button>
-          </>
-        )}
+    <div className="ws-page">
+      <header className="ws-hero">
+        <div className="ws-hero__ornament" aria-hidden="true">
+          <span className="ws-hero__line" />
+          <span className="ws-hero__icon"><FileText size={18} /></span>
+          <span className="ws-hero__line" />
+        </div>
+        <p className="ws-hero__eyebrow">Marketing Surface</p>
+        <h1 className="ws-hero__title">Site Content</h1>
+        <p className="ws-hero__sub">
+          Edit the marketing copy shown on the public storefront.
+          <br />
+          <span className="ws-hero__sub--muted">
+            Each section publishes independently — your edits in one card won't affect another.
+          </span>
+        </p>
+        <div className="ws-hero__divider" aria-hidden="true" />
+      </header>
+
+      <div className="content-preview-action">
+        <a href="/" target="_blank" rel="noopener noreferrer" className="btn btn--outline btn--sm">
+          <ExternalLink size={14} /> Preview Site
+        </a>
+      </div>
+
+      <WorkspaceTabs
+        tabs={TABS.map((t) => ({ ...t, dirty: tabDirty(t.id) }))}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={tabsScrollRef}
+        ariaLabel="Site content themes"
+        panelIdPrefix="content-panel"
       />
 
-      <form onSubmit={handleSave} className="content-mgmt-grid">
-        {/* Hero */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Hero</h3></div>
-          <div className="content-card-body">
+      <div
+        className="ws-stack"
+        role="tabpanel"
+        id={`content-panel-${activeTab}`}
+        aria-labelledby={`ws-tab-${activeTab}`}
+      >
+        {inActiveTab('hero') && (
+          <SectionCard section={section('hero')}>
             <MediaField
               label="Hero Background Media"
               k="hero_media_url"
@@ -214,13 +426,11 @@ export function Content() {
             <Field label="Primary CTA Link" k="hero_cta_primary_href" />
             <Field label="Secondary CTA Label" k="hero_cta_secondary_label" />
             <Field label="Secondary CTA Link" k="hero_cta_secondary_href" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Features */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Features Strip</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('features') && (
+          <SectionCard section={section('features')}>
             <Field label="Feature 1 Title" k="feature_1_title" />
             <Field label="Feature 1 Text" k="feature_1_text" />
             <Field label="Feature 2 Title" k="feature_2_title" />
@@ -233,13 +443,11 @@ export function Content() {
             <Field label="Feature 3 Text" k="feature_3_text" />
             <Field label="Feature 4 Title" k="feature_4_title" />
             <Field label="Feature 4 Text" k="feature_4_text" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Collections */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Collections</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('collections') && (
+          <SectionCard section={section('collections')}>
             <Field label="Section Label" k="collections_label" />
             <Field label="Section Heading" k="collections_heading" />
             <Field label="Collection 1 Name" k="collection_1_name" />
@@ -251,6 +459,7 @@ export function Content() {
             <MediaField
               label="Collection 1 Image"
               k="collection_1_image_url"
+              ratio="collection"
               hint="Portrait photo — card is 3:4 on mobile, 2:3 on desktop; 1000×1500px or larger works well. Leave empty to keep the default gradient background."
             />
             <Field label="Collection 2 Name" k="collection_2_name" />
@@ -258,6 +467,7 @@ export function Content() {
             <MediaField
               label="Collection 2 Image"
               k="collection_2_image_url"
+              ratio="collection"
               hint="Portrait photo — card is 3:4 on mobile, 2:3 on desktop; 1000×1500px or larger works well. Leave empty to keep the default gradient background."
             />
             <Field label="Collection 3 Name" k="collection_3_name" />
@@ -265,127 +475,237 @@ export function Content() {
             <MediaField
               label="Collection 3 Image"
               k="collection_3_image_url"
+              ratio="collection"
               hint="Portrait photo — card is 3:4 on mobile, 2:3 on desktop; 1000×1500px or larger works well. Leave empty to keep the default gradient background."
             />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Featured */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Featured</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('featured') && (
+          <SectionCard section={section('featured')}>
             <Field label="Section Heading" k="featured_heading" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Brand Story */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Brand Story</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('story') && (
+          <SectionCard section={section('story')}>
             <Field label="Section Label" k="story_label" />
             <Field label="Section Heading" k="story_heading" />
             <FormField label="Story Body">
-              <div className="quill-wrapper">
-                <ReactQuill
-                  theme="snow"
-                  value={val('story_body')}
-                  onChange={value => handleChange('story_body', value)}
-                  modules={QUILL_MODULES}
-                  formats={QUILL_FORMATS}
-                />
-              </div>
+              <RichTextEditor
+                value={val('story_body')}
+                onChange={(value) => handleChange('story_body', value)}
+                toolbar={STORY_TOOLBAR}
+                formats={STORY_FORMATS}
+              />
             </FormField>
             <Field label="CTA 1 Label" k="story_cta_1_label" />
             <Field label="CTA 1 Link" k="story_cta_1_href" />
             <Field label="CTA 2 Label" k="story_cta_2_label" />
             <Field label="CTA 2 Link" k="story_cta_2_href" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Newsletter */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Newsletter</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('newsletter') && (
+          <SectionCard section={section('newsletter')}>
             <Field label="Section Label" k="newsletter_label" />
             <Field label="Section Heading" k="newsletter_heading" />
             <CharCountField label="Text" k="newsletter_text" max={500} />
             <Field label="Button Label" k="newsletter_button" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Announcement Bar */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Announcement Bar</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('announcement') && (
+          <SectionCard section={section('announcement')}>
             <label className="announcement-toggle">
               <input
                 type="checkbox"
                 checked={val('announcement_active') === 'true'}
-                onChange={e => handleChange('announcement_active', e.target.checked ? 'true' : 'false')}
+                onChange={(e) => handleChange('announcement_active', e.target.checked ? 'true' : 'false')}
               />
               Show announcement bar
             </label>
             <CharCountField label="Message" k="announcement_message" max={120} />
             <Field label="Link (optional)" k="announcement_href" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Contact */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Contact — Side Panel Cards</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('contact') && (
+          <SectionCard section={section('contact')}>
             <CharCountField label="Quote Text" k="contact_quote_text" max={200} />
             <Field label="Quote Author" k="contact_quote_author" />
             <Field label="“Reach Us” Card Heading" k="contact_reach_heading" />
-          </div>
-        </div>
+          </SectionCard>
+        )}
 
-        {/* Footer */}
-        <div className="card content-card">
-          <div className="content-card-header"><h3>Footer</h3></div>
-          <div className="content-card-body">
+        {inActiveTab('footer') && (
+          <SectionCard section={section('footer')}>
             <CharCountField label="Footer Note" k="footer_note" max={300} />
-          </div>
-        </div>
-      </form>
+          </SectionCard>
+        )}
+      </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .content-mgmt-page { padding: var(--sp-7); max-width: 1600px; margin: 0 auto; min-height: 100vh; }
+        /* Mobile-first. Base styles target a narrow viewport; min-width
+           queries promote to larger screens. The ws-* classes already carry
+           the workspace chrome (hero, tabs, card, footer) from workspace.css. */
 
-        .content-mgmt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--sp-5); }
-        .content-card { padding: 0; overflow: hidden; }
-        .content-card-header { padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border-default); }
-        .content-card-header h3 { font-size: 1rem; font-weight: 400; color: var(--text-primary); margin: 0; }
-        .content-card-body { padding: var(--sp-5); display: flex; flex-direction: column; gap: 4px; }
+        .content-preview-action {
+          display: flex;
+          justify-content: stretch;
+          margin-bottom: var(--sp-2, 8px);
+        }
+        .content-preview-action > * { flex: 1; justify-content: center; }
 
-        .char-count { float: right; font-weight: 400; opacity: 0.7; text-transform: none; letter-spacing: normal; }
+        .char-count {
+          float: right;
+          font-weight: 400;
+          opacity: 0.7;
+          text-transform: none;
+          letter-spacing: normal;
+        }
         .char-count--over { opacity: 1; color: var(--error); font-weight: 500; }
 
-        .image-preview { position: relative; margin-bottom: var(--sp-2); border-radius: var(--r); overflow: hidden; border: 1px solid var(--border-default); background: var(--bg-section); }
-        .image-preview img, .image-preview video { width: 100%; height: 160px; object-fit: cover; display: block; }
-        .image-preview__remove { position: absolute; top: var(--sp-2); right: var(--sp-2); background: rgba(0,0,0,0.75); color: #fff; border: 2px solid rgba(255,255,255,0.85); box-shadow: var(--sh-sm); width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background var(--t-fast, .18s) var(--ease, ease), transform var(--t-fast, .18s) var(--ease, ease); z-index: 2; }
-        .image-preview__remove:hover { background: var(--error); border-color: #fff; transform: scale(1.08); }
-        .image-preview__remove:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus)); }
+        /* Media tile — centered thumbnail + Replace button underneath.
+           Preview aspect comes from the data-ratio attribute on the tile so
+           each field matches the crop it fills on the storefront:
+             data-ratio="hero"       -> 16:9 landscape (hero background)
+             data-ratio="collection" -> 3:4 portrait  (collection card)
+           object-fit: cover shows the admin exactly how the storefront
+           will crop the uploaded media.
 
-        .image-upload-btn { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 10px var(--sp-4); border: 1px dashed var(--border-default); border-radius: var(--r); font-size: 0.8rem; color: var(--text-muted); cursor: pointer; transition: all var(--t-fast, .18s) var(--ease, ease); }
-        .image-upload-btn:hover { border-color: var(--y-base); color: var(--y-base); }
-        .image-upload-btn--busy { opacity: 0.7; cursor: not-allowed; pointer-events: none; }
-        .image-upload-btn:has(input:focus-visible) { outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus)); }
+           FormField clones its single child and injects form-input, which
+           has height: var(--tap) and padding — those would crush the tile
+           to a 40px pill. .media-tile.form-input nulls them out. */
+        .media-tile,
+        .media-tile.form-input {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: var(--sp-2);
+          width: 100%;
+          max-width: 320px;
+          margin: 0 auto;
+          height: auto;
+          padding: 0;
+          border: 0;
+          background: transparent;
+          border-radius: 0;
+        }
+        .media-tile__preview {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          border: 1px solid var(--border-default);
+          border-radius: var(--r);
+          overflow: hidden;
+          background: var(--bg-section);
+        }
+        .media-tile[data-ratio="collection"] .media-tile__preview { aspect-ratio: 3 / 4; }
+        .media-tile[data-ratio="collection"] { max-width: 260px; }
+        .media-tile__preview img,
+        .media-tile__preview video {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .media-tile__empty {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          color: var(--text-muted);
+          font-size: 0.74rem;
+          text-transform: uppercase;
+          letter-spacing: 0.1em;
+          opacity: 0.55;
+        }
+        .media-tile__remove {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          width: 32px;
+          height: 32px;
+          border-radius: 50%;
+          background: rgba(0,0,0,0.65);
+          color: #fff;
+          border: 1px solid rgba(255,255,255,0.4);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: background var(--t-fast, .18s) var(--ease, ease),
+                      transform var(--t-fast, .18s) var(--ease, ease);
+          z-index: 2;
+          touch-action: manipulation;
+        }
+        .media-tile__remove:hover { background: var(--error); transform: scale(1.06); }
+        .media-tile__remove:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus));
+        }
+        .media-tile__upload {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: var(--sp-2);
+          padding: 10px var(--sp-3);
+          border: 1px dashed var(--border-default);
+          border-radius: var(--r);
+          font-size: 0.82rem;
+          color: var(--text-muted);
+          cursor: pointer;
+          transition: border-color var(--t-fast, .18s), color var(--t-fast, .18s);
+          min-height: 40px;
+          box-sizing: border-box;
+          background: transparent;
+          text-align: center;
+        }
+        .media-tile__upload:hover { border-color: var(--y-base); color: var(--y-base); }
+        .media-tile__upload.is-busy { opacity: 0.7; cursor: not-allowed; pointer-events: none; }
+        .media-tile__upload input[type="file"] { display: none; }
+        .media-tile__upload:has(input:focus-visible) {
+          outline: none;
+          box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus));
+        }
 
-        .announcement-toggle { display: flex; align-items: center; gap: var(--sp-2); font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; margin-bottom: var(--sp-4); }
-        .announcement-toggle input { width: 16px; height: 16px; accent-color: var(--y-base); cursor: pointer; }
-
-        .quill-wrapper { background: var(--bg-surface); border-radius: var(--r); overflow: hidden; }
-        .ql-editor { min-height: 160px; background: var(--bg-surface); color: var(--text-primary); }
+        .announcement-toggle {
+          display: flex;
+          align-items: center;
+          gap: var(--sp-2);
+          font-size: 0.9rem;
+          color: var(--text-secondary);
+          cursor: pointer;
+          margin-bottom: var(--sp-4);
+          min-height: 44px;
+        }
+        .announcement-toggle input {
+          width: 20px;
+          height: 20px;
+          accent-color: var(--y-base);
+          cursor: pointer;
+        }
 
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin 1s linear infinite; }
 
-        @media (max-width: 460px) {
-          .content-mgmt-page { padding: var(--sp-4); }
-          .content-mgmt-grid { grid-template-columns: 1fr; }
-          .content-card-header { padding: var(--sp-3) var(--sp-4); }
-          .content-card-body { padding: var(--sp-4); }
+        @media (min-width: 640px) {
+          .content-preview-action { justify-content: flex-end; }
+          .content-preview-action > * { flex: 0 0 auto; }
+          .media-tile__remove { width: 28px; height: 28px; }
+          .announcement-toggle input { width: 16px; height: 16px; }
+        }
+
+        /* On very wide cards (desktop with sidebar collapsed), the tile can
+           grow slightly so collection images are legible without dominating. */
+        @media (min-width: 1024px) {
+          .media-tile { max-width: 360px; }
         }
       `}} />
     </div>
