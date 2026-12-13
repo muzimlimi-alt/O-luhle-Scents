@@ -13,6 +13,7 @@ import '../styles/buttons.css';
 import '../styles/components.css';
 import '../styles/appearance.css';
 import '../styles/utilities.css';
+import '../styles/workspace.css';
 
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 

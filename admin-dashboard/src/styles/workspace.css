@@ -1,0 +1,365 @@
+/* ============================================================
+   TOCA Admin — Workspace Shared Styles
+   Reusable page layout, hero header, collapsible card, tab bar,
+   field-row helpers and responsive breakpoints used by Settings,
+   Legal Policies and any future full-width workspace page.
+
+   Import order: design-tokens → atl-tokens → … → workspace.css
+   ============================================================ */
+
+
+/* ── Page layout ─────────────────────────────────────────────
+   No max-width / auto margins — the admin shell's
+   .page-container already provides horizontal inset
+   (var(--sp-6) desktop, var(--sp-4) mobile) and sets the
+   .main grid area to width:100% beside the sidebar. */
+.ws-page { padding: 16px 0 56px; width: 100%; min-height: 100%; }
+
+
+/* ── Atelier hero header ─────────────────────────────────────
+   Shared across workspace pages (Settings, Legal Policies).
+   Ornament + eyebrow + serif title + subtitle + divider. */
+.ws-hero {
+  text-align: center;
+  padding: 0;
+  margin-bottom: 20px;
+  position: relative;
+}
+.ws-hero__ornament {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.ws-hero__line {
+  display: block;
+  width: 56px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--y-base));
+  opacity: 0.6;
+}
+.ws-hero__ornament .ws-hero__line:last-child {
+  background: linear-gradient(to left, transparent, var(--y-base));
+}
+.ws-hero__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--y-rgb), 0.5);
+  color: var(--y-base);
+  background: rgba(var(--y-rgb), 0.03);
+  box-shadow: inset 0 1px 0 rgba(var(--y-rgb), 0.08);
+}
+.ws-hero__eyebrow {
+  font-size: 0.66rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--y-base);
+  font-weight: 500;
+  margin: 0 0 6px;
+}
+.ws-hero__title {
+  font-family: var(--f-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  margin: 0 0 8px;
+}
+.ws-hero__sub {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+  max-width: 56ch;
+  margin: 0 auto;
+}
+.ws-hero__sub--muted {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.ws-hero__divider {
+  margin: 16px auto 0;
+  max-width: 320px;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(var(--y-rgb), 0.35),
+    transparent
+  );
+}
+
+
+/* ── Workspace tabs ──────────────────────────────────────────
+   Horizontal tab bar between hero and card stack. */
+.ws-tabs {
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-default);
+  background: linear-gradient(180deg, rgba(var(--y-rgb), 0.015), transparent);
+}
+.ws-tabs__scroll {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 12px;
+  touch-action: pan-x;
+  padding: 0 12px;
+}
+.ws-tabs__scroll::-webkit-scrollbar { display: none; }
+
+.ws-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 14px 18px;
+  color: var(--text-muted);
+  font-family: var(--f-body);
+  font-size: 0.82rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.18s ease, background 0.18s ease;
+  border-radius: var(--r) var(--r) 0 0;
+  scroll-snap-align: start;
+}
+.ws-tab__label { white-space: nowrap; }
+.ws-tab:hover { color: var(--text-primary); background: rgba(var(--y-rgb), 0.04); }
+.ws-tab:focus-visible { outline: 2px solid var(--y-base); outline-offset: 2px; }
+
+.ws-tab--active { color: var(--text-primary); font-weight: 500; }
+.ws-tab--active::after {
+  content: '';
+  position: absolute;
+  left: 10px; right: 10px; bottom: -1px;
+  height: 2px;
+  background: var(--y-base);
+  box-shadow: 0 0 10px rgba(var(--y-rgb), 0.35);
+}
+
+.ws-tab__dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--y-base);
+  box-shadow: 0 0 6px rgba(var(--y-rgb), 0.6);
+  flex-shrink: 0;
+}
+
+
+/* ── Card stack ──────────────────────────────────────────────
+   Single-column vertical arrangement of workspace cards. */
+.ws-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+
+/* ── Workspace card ──────────────────────────────────────────
+   Collapsible card with clickable header, chevron, body and
+   footer. Used by Settings, Legal Policies and similar pages. */
+.ws-card {
+  padding: 0;
+  overflow: hidden;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-default);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.ws-card-header:hover { background: rgba(var(--y-rgb), 0.025); }
+.ws-card-header:focus-visible { outline: 2px solid var(--y-base); outline-offset: -2px; }
+.ws-card-header h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+.ws-card-header-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.ws-card-chevron {
+  color: var(--text-muted);
+  transition: transform 0.2s ease, color 0.18s ease;
+}
+.ws-card-header:hover .ws-card-chevron { color: var(--y-base); }
+
+/* Collapsed state */
+.ws-card--collapsed .ws-card-header { border-bottom-color: transparent; }
+.ws-card--collapsed .ws-card-body,
+.ws-card--collapsed .ws-card-footer { display: none; }
+.ws-card--collapsed .ws-card-chevron { transform: rotate(-90deg); }
+
+.ws-card-body {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Nested cards (card-in-a-card, e.g. SEO/Publishing/Version-history inside a
+   Legal Policy card). Slightly muted background and tighter padding so the
+   nesting reads as hierarchy without re-asserting the full card chrome. */
+.ws-card--nested {
+  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(255, 255, 255, 0.06);
+}
+.ws-card--nested > .ws-card-header {
+  padding: 14px 18px;
+}
+.ws-card--nested > .ws-card-header h3 {
+  font-size: 0.86rem;
+}
+.ws-card--nested > .ws-card-body {
+  padding: 16px 18px;
+}
+.ws-card--nested > .ws-card-footer {
+  padding: 12px 18px;
+}
+
+.ws-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border-default);
+  background: rgba(var(--y-rgb), 0.015);
+}
+.ws-card-footer--info { justify-content: flex-start; }
+.ws-card-footer--split { justify-content: space-between; gap: 12px; }
+
+.ws-card-lede {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+
+
+/* ── Dirty badge (card header) ───────────────────────────── */
+.ws-card-dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--y-base);
+}
+.ws-card-dirty__dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--y-base);
+  box-shadow: 0 0 6px rgba(var(--y-rgb), 0.6);
+}
+
+
+/* ── Save button ─────────────────────────────────────────── */
+.ws-save-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  justify-content: center;
+}
+.ws-save-btn .spin { animation: ws-spin 0.8s linear infinite; }
+@keyframes ws-spin { to { transform: rotate(360deg); } }
+
+.ws-autosave-hint {
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ws-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+
+/* ── Field row helpers ───────────────────────────────────── */
+.ws-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.ws-row--3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.ws-info-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(var(--y-rgb), 0.08);
+  border: 1px solid rgba(var(--y-rgb), 0.2);
+  padding: 12px 14px;
+  border-radius: var(--r);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 8px 0;
+}
+.ws-info-box--warn {
+  background: rgba(192, 57, 43, 0.08);
+  border-color: rgba(192, 57, 43, 0.25);
+  color: var(--error-text, #c0392b);
+}
+
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 860px) {
+  .ws-row,
+  .ws-row--3 { grid-template-columns: 1fr; }
+  .ws-hero__line { width: 40px; }
+  .ws-hero { margin-bottom: 16px; }
+  .ws-tab { padding: 12px 14px; font-size: 0.78rem; }
+}
+@media (max-width: 480px) {
+  .ws-page { padding: 8px 0 40px; }
+  .ws-hero__ornament { gap: 12px; margin-bottom: 8px; }
+  .ws-hero__line { width: 28px; }
+  .ws-hero__icon { width: 38px; height: 38px; }
+  .ws-hero__eyebrow { font-size: 0.6rem; letter-spacing: 0.2em; }
+  .ws-hero__sub { font-size: 0.8rem; }
+  .ws-hero__divider { max-width: 220px; margin-top: 12px; }
+  .ws-tabs { margin-left: -16px; margin-right: -16px; }
+  .ws-tabs__scroll { padding: 0 16px; scroll-padding-inline: 16px; }
+  .ws-tab { padding: 12px; font-size: 0.76rem; letter-spacing: 0.02em; }
+  .ws-card-header { padding: 16px 18px; }
+  .ws-card-body { padding: 18px; }
+  .ws-card-footer { padding: 14px 18px; }
+  .ws-save-btn { min-width: 0; width: 100%; }
+}
