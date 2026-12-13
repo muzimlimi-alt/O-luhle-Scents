@@ -1,8 +1,39 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
 import { requirePerm } from '../middleware/auth.js'
+import {
+  sanitizeLegacyContent,
+  validateAndSanitizeSectionTree,
+  renderSectionsToHtml,
+  tryParseSections,
+} from '../lib/policy-sections.js'
 
 const router = Router()
+
+// Centralised writer that resolves the two input shapes (structured sections
+// vs. legacy flat HTML) into the three persisted fields: content (render for
+// the storefront), sectionsJson (source of truth when present), and
+// schemaVersion. The structured path renders HTML on the server so public
+// consumers never see unsanitized input. The legacy path still sanitizes.
+function derivePolicyPayload(body) {
+  const parsed = tryParseSections(body.sectionsJson)
+  if (parsed !== null) {
+    const clean = validateAndSanitizeSectionTree(parsed)
+    return {
+      content: renderSectionsToHtml(clean),
+      sectionsJson: JSON.stringify(clean),
+      schemaVersion: 1,
+    }
+  }
+  if (body.content != null) {
+    return {
+      content: sanitizeLegacyContent(body.content),
+      sectionsJson: null,
+      schemaVersion: 1,
+    }
+  }
+  return null
+}
 
 router.get('/', requirePerm('policies', 'read'), async (_req, res, next) => {
   try {
@@ -38,9 +69,13 @@ router.get('/:id', requirePerm('policies', 'read'), async (req, res, next) => {
 
 router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
   try {
-    const { title, slug, content, summary, effectiveDate, metaTitle, metaDescription } = req.body
-    if (!title || !slug || !content) {
-      return res.status(400).json({ error: 'title, slug and content are required' })
+    const { title, slug, summary, effectiveDate, metaTitle, metaDescription } = req.body
+    if (!title || !slug) {
+      return res.status(400).json({ error: 'title and slug are required' })
+    }
+    const derived = derivePolicyPayload(req.body)
+    if (!derived) {
+      return res.status(400).json({ error: 'content or sectionsJson is required' })
     }
     if (effectiveDate && Number.isNaN(new Date(effectiveDate).getTime())) {
       return res.status(400).json({ error: 'effectiveDate is not a valid date' })
@@ -53,7 +88,9 @@ router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
         data: {
           title,
           slug: slug.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-          content,
+          content: derived.content,
+          sectionsJson: derived.sectionsJson,
+          schemaVersion: derived.schemaVersion,
           summary: summary || null,
           effectiveDate: effectiveDate ? new Date(effectiveDate) : null,
           metaTitle: metaTitle || null,
@@ -68,6 +105,8 @@ router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
           version: 1,
           title: created.title,
           content: created.content,
+          sectionsJson: created.sectionsJson,
+          schemaVersion: created.schemaVersion,
           status: created.status,
           changeNotes: 'Initial draft',
           createdById: req.adminId,
@@ -87,6 +126,7 @@ router.post('/', requirePerm('policies', 'write'), async (req, res, next) => {
 
     res.status(201).json(policy)
   } catch (err) {
+    if (err?.status === 400) return res.status(400).json({ error: err.message })
     next(err)
   }
 })
@@ -96,10 +136,11 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
     const existing = await prisma.legalPolicy.findUnique({ where: { id: req.params.id } })
     if (!existing) return res.status(404).json({ error: 'Policy not found' })
 
-    const { title, content, summary, effectiveDate, metaTitle, metaDescription, changeNotes } = req.body
+    const { title, summary, effectiveDate, metaTitle, metaDescription, changeNotes } = req.body
     if (effectiveDate && Number.isNaN(new Date(effectiveDate).getTime())) {
       return res.status(400).json({ error: 'effectiveDate is not a valid date' })
     }
+    const derived = derivePolicyPayload(req.body)
     const newVersion = existing.version + 1
 
     const policy = await prisma.$transaction(async (tx) => {
@@ -107,7 +148,9 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
         where: { id: req.params.id },
         data: {
           title: title || existing.title,
-          content: content || existing.content,
+          content: derived ? derived.content : existing.content,
+          sectionsJson: derived ? derived.sectionsJson : existing.sectionsJson,
+          schemaVersion: derived ? derived.schemaVersion : existing.schemaVersion,
           summary: summary !== undefined ? summary : existing.summary,
           effectiveDate: effectiveDate !== undefined ? (effectiveDate ? new Date(effectiveDate) : null) : existing.effectiveDate,
           metaTitle: metaTitle !== undefined ? metaTitle : existing.metaTitle,
@@ -122,6 +165,8 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
           version: newVersion,
           title: updated.title,
           content: updated.content,
+          sectionsJson: updated.sectionsJson,
+          schemaVersion: updated.schemaVersion,
           status: updated.status,
           changeNotes: changeNotes || null,
           createdById: req.adminId,
@@ -141,6 +186,7 @@ router.put('/:id', requirePerm('policies', 'write'), async (req, res, next) => {
 
     res.json(policy)
   } catch (err) {
+    if (err?.status === 400) return res.status(400).json({ error: err.message })
     next(err)
   }
 })
@@ -228,6 +274,8 @@ router.post('/:id/restore/:versionId', requirePerm('policies', 'write'), async (
         data: {
           title: version.title,
           content: version.content,
+          sectionsJson: version.sectionsJson,
+          schemaVersion: version.schemaVersion,
           version: newVersion,
           updatedById: req.adminId,
         },
@@ -238,6 +286,8 @@ router.post('/:id/restore/:versionId', requirePerm('policies', 'write'), async (
           version: newVersion,
           title: version.title,
           content: version.content,
+          sectionsJson: version.sectionsJson,
+          schemaVersion: version.schemaVersion,
           status: updated.status,
           changeNotes: `Restored from version ${version.version}`,
           createdById: req.adminId,

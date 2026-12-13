@@ -1587,6 +1587,8 @@ model LegalPolicy {
   title            String            @db.VarChar(200)
   slug             String            @unique @db.VarChar(100)
   content          String            @db.Text
+  sectionsJson     String?           @map("sections_json") @db.Text
+  schemaVersion    Int               @default(1) @map("schema_version")
   summary          String?           @db.VarChar(500)
   status           LegalPolicyStatus @default(DRAFT)
   version          Int               @default(1)
@@ -1606,16 +1608,18 @@ model LegalPolicy {
 }
 
 model LegalPolicyVersion {
-  id          String   @id @default(uuid()) @db.Uuid
-  policyId    String   @map("policy_id") @db.Uuid
-  policy      LegalPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
-  version     Int
-  title       String   @db.VarChar(200)
-  content     String   @db.Text
-  status      String   @db.VarChar(30)
-  changeNotes String?  @map("change_notes") @db.Text
-  createdById String?  @map("created_by_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at")
+  id            String   @id @default(uuid()) @db.Uuid
+  policyId      String   @map("policy_id") @db.Uuid
+  policy        LegalPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  version       Int
+  title         String   @db.VarChar(200)
+  content       String   @db.Text
+  sectionsJson  String?  @map("sections_json") @db.Text
+  schemaVersion Int      @default(1) @map("schema_version")
+  status        String   @db.VarChar(30)
+  changeNotes   String?  @map("change_notes") @db.Text
+  createdById   String?  @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([policyId, version])
   @@map("legal_policy_versions")
