@@ -1,24 +1,30 @@
 import { useState, useEffect, useCallback } from 'react';
 import { DateTime } from 'luxon';
 import { adminOpsApi } from '../services/api';
-import { Modal } from '../components/Modal';
 import { Drawer } from '../components/Drawer';
 import { DataTable } from '../components/DataTable';
 import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
+import { FilterBar } from '../components/FilterBar';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { useRowCrud } from '../hooks/useRowCrud';
 import { useMessaging } from '../context/MessagingContext';
 import {
-  UserPlus, Shield, ShieldCheck, Edit2, Trash2, Key, Search, Filter, RefreshCw, LogOut
+  UserPlus, Shield, ShieldCheck, Edit2, Trash2, Key, RefreshCw, LogOut, Loader2,
 } from 'lucide-react';
 
-// What each role can actually do, derived from the real route gates in
-// server/src/middleware/auth.js (requireAdmin's auditor GET-only check) and
-// the requireRole('admin') calls guarding payments/finance/banking/admin-user
-// management/etc — not a fabricated permission-scope system. shop_manager and
-// staff aren't differentiated anywhere in the route gates beyond that, so
-// both read "Standard access" rather than inventing a distinction that
-// doesn't exist in the code.
+// Deliberately a PARTIAL conversion: the bespoke .page-head breadcrumb
+// header, server pagination, debounced fetch, and the four-modal surface
+// (Create / Edit / Password / Delete) stay as-is. Only three things change:
+//   1. .atelier-discovery → FilterBar (search + two role/status filters + refresh).
+//   2. The custom delete Modal → ConfirmDelete (busy state + aligned chrome).
+//   3. The Edit drawer's state is wrapped in useRowCrud so the editing /
+//      form / submitting dance matches every other converted page.
+// Create and Password drawers keep their local state closures because
+// they have their own validation shapes (password-min and cross-field
+// confirm) that don't fit the generic hook.
+
 const ROLE_ACCESS = {
   admin: { label: 'Full access', tone: 'gold' },
   auditor: { label: 'Read-only', tone: 'mute' },
@@ -40,30 +46,23 @@ export function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
-  // Modal states
+  // Create + password modal states (kept local — their shapes don't fit
+  // the generic useRowCrud hook).
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isEditOpen, setIsEditOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState(null);
-
-  // Form states
-  const [formData, setFormData] = useState({ name: '', email: '', role: 'staff', password: '' });
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [createData, setCreateData] = useState({ name: '', email: '', role: 'staff', password: '' });
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
+  // Edit drawer
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const params = {
-        page,
-        limit,
-        search,
-        role: roleFilter,
-        status: statusFilter
-      };
+      const params = { page, limit, search, role: roleFilter, status: statusFilter };
       const response = await adminOpsApi.adminUsers.list(params);
-      
       if (Array.isArray(response)) {
         setUsers(response);
         setTotal(response.length);
@@ -76,6 +75,7 @@ export function AdminUsers() {
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit, search, roleFilter, statusFilter]);
 
   useEffect(() => {
@@ -83,18 +83,74 @@ export function AdminUsers() {
     return () => clearTimeout(timer);
   }, [fetchUsers]);
 
+  // Edit flow: useRowCrud owns editing + form + submitting + delete.
+  const crud = useRowCrud({
+    api: {
+      update: (id, payload) => adminOpsApi.adminUsers.update(id, payload),
+      delete: (id) => adminOpsApi.adminUsers.delete(id),
+    },
+    emptyForm: { name: '', email: '', role: 'staff', isActive: true },
+    toForm: (row) => ({
+      name: row.name || '',
+      email: row.email || '',
+      role: row.role || 'staff',
+      isActive: !!row.isActive,
+    }),
+    // Server only wants the four editable fields; email change is allowed.
+    toPayload: (form) => ({
+      name: form.name,
+      email: form.email,
+      role: form.role,
+      isActive: form.isActive,
+    }),
+    onAfterMutate: async (mode, row) => {
+      if (mode === 'update') {
+        showMessage('success', 'Administrator Updated', 'Changes have been saved.');
+        setIsEditOpen(false);
+        crud.reset();
+      } else if (mode === 'delete') {
+        showMessage('success', 'Administrator Removed', `${row?.name || 'User'}'s access has been revoked.`);
+      }
+      fetchUsers();
+    },
+  });
+
+  const openEdit = (row) => { crud.openEdit(row); setIsEditOpen(true); };
+  const closeEdit = () => {
+    if (crud.submitting) return;
+    setIsEditOpen(false);
+    crud.reset();
+  };
+
+  const handleEditSubmit = async (e) => {
+    try {
+      await crud.handleSubmit(e);
+    } catch (err) {
+      showMessage('error', 'Update Failed', err.message);
+    }
+  };
+
+  const confirmDeleteRow = async () => {
+    try {
+      await crud.confirmDelete();
+    } catch (err) {
+      showMessage('error', 'Delete Failed', err.message);
+    }
+  };
+
+  // Create flow — kept local (password + role selection + fresh validation).
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (formData.password.length < 8) {
+    if (createData.password.length < 8) {
       showMessage('warning', 'Password Too Short', 'Password must be at least 8 characters.');
       return;
     }
     setActionLoading(true);
     try {
-      await adminOpsApi.adminUsers.create(formData);
-      showMessage('success', 'Administrator Created', `${formData.name} can now sign in.`);
+      await adminOpsApi.adminUsers.create(createData);
+      showMessage('success', 'Administrator Created', `${createData.name} can now sign in.`);
       setIsCreateOpen(false);
-      setFormData({ name: '', email: '', role: 'staff', password: '' });
+      setCreateData({ name: '', email: '', role: 'staff', password: '' });
       fetchUsers();
     } catch (err) {
       showMessage('error', 'Create Failed', err.message);
@@ -103,26 +159,15 @@ export function AdminUsers() {
     }
   };
 
-  const handleUpdate = async (e) => {
-    e.preventDefault();
-    setActionLoading(true);
-    try {
-      await adminOpsApi.adminUsers.update(selectedUser.id, {
-        name: selectedUser.name,
-        email: selectedUser.email,
-        role: selectedUser.role,
-        isActive: selectedUser.isActive
-      });
-      showMessage('success', 'Administrator Updated', 'Changes have been saved.');
-      setIsEditOpen(false);
-      fetchUsers();
-    } catch (err) {
-      showMessage('error', 'Update Failed', err.message);
-    } finally {
-      setActionLoading(false);
-    }
+  // Password reset — kept local (cross-field confirmation check).
+  const openPasswordReset = (row) => { setPasswordTarget(row); setIsPasswordOpen(true); };
+  const closePasswordReset = () => {
+    if (actionLoading) return;
+    setIsPasswordOpen(false);
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordTarget(null);
   };
-
   const handlePasswordReset = async (e) => {
     e.preventDefault();
     if (newPassword.length < 8) {
@@ -135,11 +180,9 @@ export function AdminUsers() {
     }
     setActionLoading(true);
     try {
-      await adminOpsApi.adminUsers.updatePassword(selectedUser.id, newPassword);
+      await adminOpsApi.adminUsers.updatePassword(passwordTarget.id, newPassword);
       showMessage('success', 'Password Updated', 'The administrator can sign in with the new password.');
-      setIsPasswordOpen(false);
-      setNewPassword('');
-      setConfirmPassword('');
+      closePasswordReset();
     } catch (err) {
       showMessage('error', 'Update Failed', err.message);
     } finally {
@@ -147,37 +190,32 @@ export function AdminUsers() {
     }
   };
 
-  const handleDelete = async () => {
-    setActionLoading(true);
-    try {
-      await adminOpsApi.adminUsers.delete(selectedUser.id);
-      showMessage('success', 'Administrator Removed', `${selectedUser.name}'s access has been revoked.`);
-      setIsDeleteOpen(false);
-      fetchUsers();
-    } catch (err) {
-      showMessage('error', 'Delete Failed', err.message);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  // Compromised-credential response: ends every session currently signed in
-  // as this admin without deactivating the account itself. Doesn't need a
-  // confirmation modal — unlike delete, it's non-destructive (they can just
-  // log back in), so the same lightweight pattern as password reset fits.
+  // Revoke-sessions is non-destructive (the admin can log back in), so no
+  // confirmation modal — same lightweight pattern it had before.
   const handleRevokeSessions = async (row) => {
     try {
       const { sessionsRevoked } = await adminOpsApi.adminUsers.revokeSessions(row.id);
-      showMessage('success', 'Sessions Ended', sessionsRevoked > 0
-        ? `${row.name} has been signed out of ${sessionsRevoked} active session(s).`
-        : `${row.name} had no active sessions.`);
+      showMessage(
+        'success',
+        'Sessions Ended',
+        sessionsRevoked > 0
+          ? `${row.name} has been signed out of ${sessionsRevoked} active session(s).`
+          : `${row.name} had no active sessions.`,
+      );
     } catch (err) {
       showMessage('error', 'Failed to End Sessions', err.message);
     }
   };
 
+  const setEditField = (key) => (e) => {
+    const value = e.target.type === 'checkbox' ? e.target.checked
+      : key === 'isActive' ? (e.target.value === 'true')
+      : e.target.value;
+    crud.setForm((f) => ({ ...f, [key]: value }));
+  };
+
   return (
-    <div className="elite-governance-container animate-fade-in">
+    <div className="admin-users-container animate-fade-in">
       <div className="page-head">
         <div>
           <ol className="crumbs"><li>Workspace</li><li aria-current="page">Admin Users</li></ol>
@@ -191,43 +229,41 @@ export function AdminUsers() {
         </div>
       </div>
 
-      <div className="atelier-discovery">
-        <div className="search-glass-wrapper">
-          <Search size={18} className="glass-icon" />
-          <input 
-            type="text"
-            aria-label="Search admin users by name or email"
-            className="search-glass-input"
-            placeholder="Discovery via name or email..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          />
-        </div>
-        
-        <div className="filter-glass-matrix">
-           <div className="select-glass-wrapper">
-              <Filter size={14} className="glass-icon" />
-              <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}>
-                <option value="">Roles: All Tiers</option>
-                <option value="admin">Super Admin</option>
-                <option value="shop_manager">Shop Manager</option>
-                <option value="staff">Operational Staff</option>
-                <option value="auditor">Internal Auditor</option>
-              </select>
-           </div>
-           <div className="select-glass-wrapper">
-              <Filter size={14} className="glass-icon" />
-              <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
-                <option value="">Status: All States</option>
-                <option value="true">State: Authorized</option>
-                <option value="false">State: Denied</option>
-              </select>
-           </div>
-           <button className="icon-btn" title="Refresh" onClick={() => fetchUsers()}>
-             <RefreshCw size={16} className={loading ? 'spin' : ''} />
-           </button>
-        </div>
-      </div>
+      <FilterBar
+        search={search}
+        onSearchChange={(v) => { setSearch(v); setPage(1); }}
+        onClear={() => { setSearch(''); setPage(1); }}
+        placeholder="Search by name or email…"
+        selects={[
+          {
+            value: roleFilter,
+            onChange: (v) => { setRoleFilter(v); setPage(1); },
+            ariaLabel: 'Filter by role',
+            options: [
+              { value: '', label: 'Roles: All Tiers' },
+              { value: 'admin', label: 'Super Admin' },
+              { value: 'shop_manager', label: 'Shop Manager' },
+              { value: 'staff', label: 'Operational Staff' },
+              { value: 'auditor', label: 'Internal Auditor' },
+            ],
+          },
+          {
+            value: statusFilter,
+            onChange: (v) => { setStatusFilter(v); setPage(1); },
+            ariaLabel: 'Filter by status',
+            options: [
+              { value: '', label: 'Status: All States' },
+              { value: 'true', label: 'State: Authorized' },
+              { value: 'false', label: 'State: Denied' },
+            ],
+          },
+        ]}
+        rightSlot={
+          <button className="icon-btn" title="Refresh" onClick={() => fetchUsers()}>
+            <RefreshCw size={16} className={loading ? 'spin' : ''} />
+          </button>
+        }
+      />
 
       <div className="card">
         <DataTable
@@ -261,10 +297,10 @@ export function AdminUsers() {
           emptyState={<EmptyState icon={<UserPlus size={40} />} title="No admin users found" description="Adjust your search or filters." />}
           actions={(row) => (
             <div className="action-matrix">
-               <button className="icon-btn" title="Edit" onClick={() => { setSelectedUser(row); setIsEditOpen(true); }}><Edit2 size={14} /></button>
-               <button className="icon-btn" title="Reset password" onClick={() => { setSelectedUser(row); setIsPasswordOpen(true); }}><Key size={14} /></button>
-               <button className="icon-btn" title="Sign out everywhere" onClick={() => handleRevokeSessions(row)}><LogOut size={14} /></button>
-               <button className="icon-btn danger" title="Delete" onClick={() => { setSelectedUser(row); setIsDeleteOpen(true); }}><Trash2 size={14} /></button>
+              <button className="icon-btn" title="Edit" onClick={() => openEdit(row)}><Edit2 size={14} /></button>
+              <button className="icon-btn" title="Reset password" onClick={() => openPasswordReset(row)}><Key size={14} /></button>
+              <button className="icon-btn" title="Sign out everywhere" onClick={() => handleRevokeSessions(row)}><LogOut size={14} /></button>
+              <button className="icon-btn danger" title="Delete" onClick={() => crud.askDelete(row)}><Trash2 size={14} /></button>
             </div>
           )}
           mobileCardRenderer={(row, _cols, actions) => (
@@ -290,15 +326,15 @@ export function AdminUsers() {
 
       {/* --- MODALS --- */}
       <Drawer isOpen={isCreateOpen} onClose={() => setIsCreateOpen(false)} title="New Admin User" width={480}>
-        <form className="elite-form" onSubmit={handleCreate}>
+        <form className="admin-users-form" onSubmit={handleCreate}>
           <FormField label="Full Name" required>
-            <input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+            <input type="text" required value={createData.name} onChange={(e) => setCreateData({ ...createData, name: e.target.value })} />
           </FormField>
           <FormField label="Email" required>
-            <input type="email" required value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} />
+            <input type="email" required value={createData.email} onChange={(e) => setCreateData({ ...createData, email: e.target.value })} />
           </FormField>
           <FormField label="Role" required>
-            <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})}>
+            <select value={createData.role} onChange={(e) => setCreateData({ ...createData, role: e.target.value })}>
               <option value="staff">Staff</option>
               <option value="shop_manager">Shop Manager</option>
               <option value="admin">Super Admin</option>
@@ -306,114 +342,136 @@ export function AdminUsers() {
             </select>
           </FormField>
           <FormField label="Password" required>
-            <input type="password" required value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+            <input type="password" required value={createData.password} onChange={(e) => setCreateData({ ...createData, password: e.target.value })} />
           </FormField>
-          <div className="modal-actions-elite">
-            <button type="submit" className="btn btn--primary" disabled={actionLoading}>{actionLoading ? 'Creating...' : 'Create Account'}</button>
-            <button type="button" className="btn btn--outline" onClick={() => setIsCreateOpen(false)}>Cancel</button>
+          <div className="admin-users-form__actions">
+            <button type="button" className="btn btn--outline" onClick={() => setIsCreateOpen(false)} disabled={actionLoading}>Cancel</button>
+            <button type="submit" className="btn btn--primary" disabled={actionLoading}>
+              {actionLoading ? <Loader2 size={14} className="spin" /> : null}
+              <span>{actionLoading ? 'Creating…' : 'Create Account'}</span>
+            </button>
           </div>
         </form>
       </Drawer>
 
-      {/* Edit Drawer (Account Settings) */}
-      <Drawer isOpen={isEditOpen && !!selectedUser} onClose={() => setIsEditOpen(false)} title="Account Settings" width={480}>
-        {selectedUser && (
-          <form className="elite-form" onSubmit={handleUpdate}>
-             <FormField label="Name">
-               <input type="text" value={selectedUser.name} onChange={(e) => setSelectedUser({...selectedUser, name: e.target.value})} />
-             </FormField>
-             <FormField label="Role">
-               <select value={selectedUser.role} onChange={(e) => setSelectedUser({...selectedUser, role: e.target.value})}>
-                  <option value="staff">Staff</option>
-                  <option value="shop_manager">Shop Manager</option>
-                  <option value="admin">Super Admin</option>
-                  <option value="auditor">Internal Auditor</option>
-               </select>
-             </FormField>
-             <FormField label="Access">
-               <select value={selectedUser.isActive ? 'true' : 'false'} onChange={(e) => setSelectedUser({...selectedUser, isActive: e.target.value === 'true'})}>
-                  <option value="true">Grant Access</option>
-                  <option value="false">Revoke Access</option>
-               </select>
-             </FormField>
-             <div className="modal-actions-elite">
-               <button type="submit" className="btn btn--primary" disabled={actionLoading}>{actionLoading ? 'Saving...' : 'Save Changes'}</button>
-             </div>
+      {/* Edit Drawer — now driven by useRowCrud */}
+      <Drawer isOpen={isEditOpen && !!crud.editing} onClose={closeEdit} title="Account Settings" width={480}>
+        {crud.editing && (
+          <form className="admin-users-form" onSubmit={handleEditSubmit}>
+            <FormField label="Name">
+              <input type="text" value={crud.form.name} onChange={setEditField('name')} />
+            </FormField>
+            <FormField label="Email" required>
+              <input type="email" required value={crud.form.email} onChange={setEditField('email')} />
+            </FormField>
+            <FormField label="Role">
+              <select value={crud.form.role} onChange={setEditField('role')}>
+                <option value="staff">Staff</option>
+                <option value="shop_manager">Shop Manager</option>
+                <option value="admin">Super Admin</option>
+                <option value="auditor">Internal Auditor</option>
+              </select>
+            </FormField>
+            <FormField label="Access">
+              <select value={crud.form.isActive ? 'true' : 'false'} onChange={setEditField('isActive')}>
+                <option value="true">Grant Access</option>
+                <option value="false">Revoke Access</option>
+              </select>
+            </FormField>
+            <div className="admin-users-form__actions">
+              <button type="button" className="btn btn--outline" onClick={closeEdit} disabled={crud.submitting}>Cancel</button>
+              <button type="submit" className="btn btn--primary" disabled={crud.submitting}>
+                {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
+                <span>{crud.submitting ? 'Saving…' : 'Save Changes'}</span>
+              </button>
+            </div>
           </form>
         )}
       </Drawer>
 
-      {/* Password Reset Drawer */}
-      <Drawer isOpen={isPasswordOpen && !!selectedUser} onClose={() => { setIsPasswordOpen(false); setNewPassword(''); setConfirmPassword(''); }} title="Reset Password" width={480}>
-        {selectedUser && (
-          <form className="elite-form" onSubmit={handlePasswordReset}>
-             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '20px' }}>
-               Update credentials for <strong>{selectedUser.name}</strong>
-             </p>
-             <FormField label="New Password" required>
-               <input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
-             </FormField>
-             <FormField label="Confirm Password" required>
-               <input type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
-             </FormField>
-             <div className="modal-actions-elite">
-               <button type="submit" className="btn btn--primary" disabled={actionLoading}>
-                 {actionLoading ? 'Updating...' : 'Update Password'}
-               </button>
-             </div>
+      {/* Password Reset Drawer — kept local because of cross-field validation. */}
+      <Drawer isOpen={isPasswordOpen && !!passwordTarget} onClose={closePasswordReset} title="Reset Password" width={480}>
+        {passwordTarget && (
+          <form className="admin-users-form" onSubmit={handlePasswordReset}>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '20px' }}>
+              Update credentials for <strong>{passwordTarget.name}</strong>
+            </p>
+            <FormField label="New Password" required>
+              <input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            </FormField>
+            <FormField label="Confirm Password" required>
+              <input type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+            </FormField>
+            <div className="admin-users-form__actions">
+              <button type="button" className="btn btn--outline" onClick={closePasswordReset} disabled={actionLoading}>Cancel</button>
+              <button type="submit" className="btn btn--primary" disabled={actionLoading}>
+                {actionLoading ? <Loader2 size={14} className="spin" /> : null}
+                <span>{actionLoading ? 'Updating…' : 'Update Password'}</span>
+              </button>
+            </div>
           </form>
         )}
       </Drawer>
 
-      {/* Delete Confirmation Modal — stays centered: a destructive confirm needs to feel like a stop */}
-      <Modal isOpen={isDeleteOpen && !!selectedUser} onClose={() => setIsDeleteOpen(false)} title="Revoke Access" maxWidth={440}>
-        {selectedUser && (
-          <div className="elite-form">
-             <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '32px', lineHeight: '1.6' }}>
-               You are about to remove <strong>{selectedUser.name}</strong>. This action will permanently revoke all system access and cannot be undone.
-             </p>
-             <div className="modal-actions-elite">
-               <button
-                 className="btn btn--danger"
-                 onClick={handleDelete}
-                 disabled={actionLoading}
-               >
-                 {actionLoading ? 'Removing...' : 'Confirm Removal'}
-               </button>
-               <button className="btn btn--outline" onClick={() => setIsDeleteOpen(false)}>Cancel</button>
-             </div>
-          </div>
-        )}
-      </Modal>
+      {/* Delete confirmation — now via shared ConfirmDelete */}
+      <ConfirmDelete
+        isOpen={!!crud.deleteTarget}
+        title={crud.deleteTarget ? `Revoke ${crud.deleteTarget.name}'s access?` : 'Revoke access?'}
+        confirmLabel="Confirm Removal"
+        body={
+          crud.deleteTarget ? (
+            <p>
+              You are about to remove <strong>{crud.deleteTarget.name}</strong>.
+              This action will permanently revoke all system access and cannot be undone.
+            </p>
+          ) : null
+        }
+        onCancel={crud.cancelDelete}
+        onConfirm={confirmDeleteRow}
+        busy={crud.deleting}
+      />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .elite-governance-container { padding: 40px; max-width: 1400px; margin: 0 auto; min-height: 100vh; }
+        /* Mobile-first. The .page-head breadcrumb header stays because it's
+           deliberately different from the rest of the admin — users need a
+           sense of workspace location when managing peers. The filter row
+           and delete flow are now shared (FilterBar + ConfirmDelete). */
+        .admin-users-container {
+          padding: var(--sp-5, 20px);
+          max-width: 1400px;
+          margin: 0 auto;
+          min-height: 100vh;
+        }
 
         .page-head {
-          display: flex; align-items: flex-end; justify-content: space-between;
-          gap: var(--sp-5); flex-wrap: wrap;
-          padding-bottom: var(--sp-5); margin-bottom: var(--sp-6);
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: var(--sp-3, 12px);
+          padding-bottom: var(--sp-4, 16px);
+          margin-bottom: var(--sp-5, 20px);
           border-bottom: 1px solid var(--border-low);
         }
-        .page-head h1 { font-size: 2rem; }
-        .page-head .sub { color: var(--text-muted); font-size: .9rem; margin-top: var(--sp-2); }
-        .crumbs { display: flex; align-items: center; gap: var(--sp-2); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-3); padding: 0; }
-        .crumbs li { list-style: none; display: flex; align-items: center; gap: var(--sp-2); }
+        .page-head h1 { font-size: 1.5rem; margin: 0; }
+        .page-head .sub { color: var(--text-muted); font-size: .85rem; margin-top: var(--sp-2, 8px); }
+        .crumbs { display: flex; align-items: center; gap: var(--sp-2, 8px); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-2, 8px); padding: 0; }
+        .crumbs li { list-style: none; display: flex; align-items: center; gap: var(--sp-2, 8px); }
         .crumbs li + li::before { content: "/"; color: var(--border-strong); }
         .crumbs [aria-current] { color: var(--y-base); }
-        .head-actions { display: flex; align-items: center; gap: var(--sp-3); }
+        .head-actions { display: flex; align-items: center; gap: var(--sp-3, 12px); }
+        .head-actions .btn-primary { width: 100%; }
 
         .btn-primary {
-          display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-          min-height: var(--tap); padding: 0 var(--sp-5);
-          border-radius: var(--r); font-size: .86rem; font-weight: 500;
+          display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2, 8px);
+          min-height: 44px; padding: 0 var(--sp-5, 20px);
+          border-radius: var(--r, 8px); font-size: .86rem; font-weight: 500;
           letter-spacing: .06em; text-transform: uppercase;
           border: 1px solid transparent; cursor: pointer;
           background: var(--y-base); color: var(--text-inverse);
           transition: all var(--t-fast) var(--ease); white-space: nowrap;
         }
         .btn-primary:hover { background: var(--y-hover); box-shadow: 0 6px 22px rgba(var(--y-rgb), .3); }
-        .btn-sm { min-height: 36px; padding: 0 var(--sp-4); font-size: .74rem; }
+        .btn-sm { min-height: 40px; padding: 0 var(--sp-4, 16px); font-size: .74rem; }
         .btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow); }
 
         .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: var(--r-pill); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; border: 1px solid; white-space: nowrap; }
@@ -426,13 +484,6 @@ export function AdminUsers() {
         .card .modern-table th { font-size: .66rem; letter-spacing: .14em; }
         .card .modern-table td, .card .modern-table th { padding: 12px var(--sp-4); }
 
-        .atelier-discovery { display: flex; justify-content: space-between; align-items: center; margin-bottom: 32px; gap: 24px; }
-        .search-glass-wrapper { position: relative; background: var(--bg-surface); border: 1.5px solid var(--border-default); border-radius: var(--r); padding: 10px 16px; display: flex; align-items: center; flex: 1; max-width: 400px; }
-        .search-glass-input { background: none; border: none; color: var(--text-primary); width: 100%; outline: none; margin-left: 12px; font-size: 0.9rem; }
-        .filter-glass-matrix { display: flex; gap: 12px; }
-        .select-glass-wrapper { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--r); padding: 8px 16px; display: flex; align-items: center; gap: 10px; }
-        .select-glass-wrapper select { background: none; border: none; color: var(--text-primary); outline: none; cursor: pointer; font-size: 0.85rem; }
-
         .user-profile-cell { display: flex; align-items: center; gap: 16px; }
         .avatar-box { width: 44px; height: 44px; border-radius: var(--r); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; color: var(--text-inverse); }
         .avatar-box.admin { background: linear-gradient(135deg, var(--y-base), var(--y-dark)); }
@@ -442,24 +493,39 @@ export function AdminUsers() {
         .profile-name { font-weight: 700; color: var(--text-primary); font-size: 0.95rem; }
         .profile-email { font-size: 0.75rem; color: var(--text-muted); }
 
-        .action-matrix { display: flex; gap: 12px; }
+        .action-matrix { display: flex; gap: 8px; flex-wrap: wrap; }
 
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin 1s linear infinite; }
 
-        .elite-form { display: flex; flex-direction: column; gap: 20px; }
-        .modal-actions-elite { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-
-        @media (max-width: 900px) {
-          .atelier-discovery { flex-direction: column; align-items: stretch; }
-          .search-glass-wrapper { max-width: none; }
-          .filter-glass-matrix { flex-wrap: wrap; }
-          .select-glass-wrapper { flex: 1 1 160px; }
+        .admin-users-form { display: flex; flex-direction: column; gap: 20px; }
+        .admin-users-form__actions {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          margin-top: var(--sp-2, 8px);
         }
-        @media (max-width: 640px) {
-          .elite-governance-container { padding: 20px; }
+        .admin-users-form__actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+        @media (min-width: 640px) {
+          .page-head {
+            flex-direction: row;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: var(--sp-5, 20px);
+            flex-wrap: wrap;
+          }
+          .head-actions .btn-primary { width: auto; }
+          .page-head h1 { font-size: 2rem; }
+          .admin-users-form__actions { flex-direction: row; justify-content: flex-end; }
+          .admin-users-form__actions .btn { width: auto; min-height: 40px; }
+        }
+        @media (min-width: 1024px) {
+          .admin-users-container { padding: 40px; }
         }
       `}} />
     </div>
   );
 }
+
+export default AdminUsers;
