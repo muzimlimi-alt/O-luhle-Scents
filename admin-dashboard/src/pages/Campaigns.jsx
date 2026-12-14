@@ -5,14 +5,24 @@ import { Drawer } from '../components/Drawer';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
+import { ImageSlot } from '../components/ImageSlot';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { useRowCrud } from '../hooks/useRowCrud';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
-import { Megaphone, Plus, Edit2, Trash2, Eye, Upload, X } from 'lucide-react';
+import { Megaphone, Plus, Edit2, Trash2, Eye, Loader2 } from 'lucide-react';
 
 const EMPTY_FORM = {
   name: '', eyebrow: '', heading: '', subheading: '',
   ctaLabel: '', ctaHref: '', startsAt: '', endsAt: '',
   isActive: false, priority: '0',
+};
+
+const STATUS_MAP = {
+  live: 'success',
+  scheduled: 'info',
+  draft: 'default',
+  ended: 'warning',
 };
 
 function toLocalDatetime(iso) {
@@ -22,24 +32,42 @@ function toLocalDatetime(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-const STATUS_MAP = {
-  live: 'success',
-  scheduled: 'info',
-  draft: 'default',
-  ended: 'warning',
-};
+const toFormFromRow = (row) => ({
+  name: row.name || '',
+  eyebrow: row.eyebrow || '',
+  heading: row.heading || '',
+  subheading: row.subheading || '',
+  ctaLabel: row.ctaLabel || '',
+  ctaHref: row.ctaHref || '',
+  startsAt: toLocalDatetime(row.startsAt),
+  endsAt: toLocalDatetime(row.endsAt),
+  isActive: row.isActive ?? false,
+  priority: String(row.priority ?? 0),
+});
+
+const toPayloadFromForm = (form) => ({
+  name: form.name,
+  eyebrow: form.eyebrow,
+  heading: form.heading,
+  subheading: form.subheading,
+  ctaLabel: form.ctaLabel,
+  ctaHref: form.ctaHref,
+  startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
+  endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
+  isActive: form.isActive,
+  priority: parseInt(form.priority, 10) || 0,
+});
 
 export function Campaigns() {
   const { showMessage } = useMessaging();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('campaigns', 'write');
   const canDelete = hasPermission('campaigns', 'delete');
+
   const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [submitting, setSubmitting] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [uploadingSlot, setUploadingSlot] = useState(null); // 'desktop' | 'mobile' | null
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
@@ -52,94 +80,82 @@ export function Campaigns() {
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => { fetchCampaigns(); }, [fetchCampaigns]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm(EMPTY_FORM);
-    setShowModal(true);
-  };
+  const crud = useRowCrud({
+    api: {
+      create: (payload) => campaignsApi.create(payload),
+      update: (id, payload) => campaignsApi.update(id, payload),
+      delete: (id) => campaignsApi.delete(id),
+    },
+    emptyForm: EMPTY_FORM,
+    toForm: toFormFromRow,
+    toPayload: toPayloadFromForm,
+    onAfterMutate: async (mode, row) => {
+      if (mode === 'create') {
+        showMessage('success', 'Created', `Campaign "${row?.name || ''}" created.`);
+        setIsDrawerOpen(false);
+        crud.reset();
+      } else if (mode === 'update') {
+        showMessage('success', 'Updated', `Campaign "${row?.name || ''}" saved.`);
+        setIsDrawerOpen(false);
+        crud.reset();
+      } else if (mode === 'delete') {
+        showMessage('success', 'Deleted', `Campaign "${row?.name || ''}" removed.`);
+      }
+      fetchCampaigns();
+    },
+  });
 
-  const openEdit = (campaign) => {
-    setEditing(campaign);
-    setForm({
-      name: campaign.name || '',
-      eyebrow: campaign.eyebrow || '',
-      heading: campaign.heading || '',
-      subheading: campaign.subheading || '',
-      ctaLabel: campaign.ctaLabel || '',
-      ctaHref: campaign.ctaHref || '',
-      startsAt: toLocalDatetime(campaign.startsAt),
-      endsAt: toLocalDatetime(campaign.endsAt),
-      isActive: campaign.isActive ?? false,
-      priority: String(campaign.priority ?? 0),
-    });
-    setShowModal(true);
+  const openCreate = () => { crud.openCreate(); setIsDrawerOpen(true); };
+  const openEdit = (row) => { crud.openEdit(row); setIsDrawerOpen(true); };
+
+  const closeDrawer = () => {
+    if (crud.submitting || uploadingSlot) return;
+    setIsDrawerOpen(false);
+    crud.reset();
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
     try {
-      const payload = {
-        name: form.name,
-        eyebrow: form.eyebrow,
-        heading: form.heading,
-        subheading: form.subheading,
-        ctaLabel: form.ctaLabel,
-        ctaHref: form.ctaHref,
-        startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
-        endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : null,
-        isActive: form.isActive,
-        priority: parseInt(form.priority) || 0,
-      };
-      if (editing) {
-        await campaignsApi.update(editing.id, payload);
-        showMessage('success', 'Updated', `Campaign "${form.name}" saved.`);
-      } else {
-        await campaignsApi.create(payload);
-        showMessage('success', 'Created', `Campaign "${form.name}" created.`);
-      }
-      setShowModal(false);
-      fetchCampaigns();
+      await crud.handleSubmit(e);
     } catch (err) {
       showMessage('error', 'Save Failed', err.message);
-    } finally {
-      setSubmitting(false);
     }
   };
 
-  const handleDelete = async (campaign) => {
-    if (!window.confirm(`Delete campaign "${campaign.name}"? This cannot be undone.`)) return;
+  const confirmDeleteRow = async () => {
     try {
-      await campaignsApi.delete(campaign.id);
-      showMessage('success', 'Deleted', `Campaign "${campaign.name}" removed.`);
-      fetchCampaigns();
+      await crud.confirmDelete();
     } catch (err) {
       showMessage('error', 'Delete Failed', err.message);
     }
   };
 
   const handleImageUpload = async (file, slot) => {
-    if (!editing) return;
+    if (!crud.editing) return;
+    setUploadingSlot(slot);
     try {
-      const updated = await campaignsApi.uploadImage(editing.id, file, slot);
-      setEditing(updated);
+      const updated = await campaignsApi.uploadImage(crud.editing.id, file, slot);
+      crud.openEdit(updated);
       fetchCampaigns();
       showMessage('success', 'Uploaded', `${slot === 'mobile' ? 'Mobile' : 'Desktop'} image uploaded.`);
     } catch (err) {
       showMessage('error', 'Upload Failed', err.message);
+    } finally {
+      setUploadingSlot(null);
     }
   };
 
   const handleImageRemove = async (slot) => {
-    if (!editing) return;
+    if (!crud.editing) return;
     try {
-      const updated = await campaignsApi.removeImage(editing.id, slot);
+      const updated = await campaignsApi.removeImage(crud.editing.id, slot);
       showMessage('success', 'Image Removed', `${slot === 'mobile' ? 'Mobile' : 'Desktop'} image cleared.`);
-      setEditing(updated);
+      crud.openEdit(updated);
       fetchCampaigns();
     } catch (err) {
       showMessage('error', 'Remove Failed', err.message);
@@ -148,6 +164,11 @@ export function Campaigns() {
 
   const previewCampaign = (campaign) => {
     window.open(`/?campaignPreview=${campaign.id}`, '_blank');
+  };
+
+  const setField = (key) => (e) => {
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    crud.setForm((f) => ({ ...f, [key]: value }));
   };
 
   const columns = [
@@ -178,7 +199,7 @@ export function Campaigns() {
             </button>
           )}
           {canDelete && (
-            <button className="btn-icon btn-icon--danger" title="Delete" onClick={() => handleDelete(row)}>
+            <button className="btn-icon btn-icon--danger" title="Delete" onClick={() => crud.askDelete(row)}>
               <Trash2 size={15} />
             </button>
           )}
@@ -187,65 +208,17 @@ export function Campaigns() {
     },
   ];
 
-  // Image slot component
-  const ImageSlot = ({ label, slot, currentUrl }) => (
-    <div style={{ marginBottom: '1rem' }}>
-      <label style={{ display: 'block', fontWeight: 500, marginBottom: '0.25rem', fontSize: '0.85rem' }}>
-        {label}
-      </label>
-      {currentUrl ? (
-        <div style={{ position: 'relative', display: 'inline-block' }}>
-          <img
-            src={currentUrl}
-            alt={label}
-            style={{ maxWidth: '100%', maxHeight: 160, borderRadius: 8, border: '1px solid var(--border)' }}
-          />
-          {canWrite && (
-            <button
-              className="btn-icon btn-icon--danger"
-              style={{ position: 'absolute', top: 4, right: 4 }}
-              title="Remove image"
-              onClick={() => handleImageRemove(slot)}
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      ) : canWrite ? (
-        <label
-          style={{
-            display: 'flex', alignItems: 'center', gap: '0.5rem',
-            padding: '0.75rem 1rem', border: '2px dashed var(--border)',
-            borderRadius: 8, cursor: 'pointer', fontSize: '0.85rem',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <Upload size={16} />
-          Upload {label.toLowerCase()}
-          <input
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) handleImageUpload(file, slot);
-              e.target.value = '';
-            }}
-          />
-        </label>
-      ) : (
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>No image</span>
-      )}
-    </div>
-  );
-
   return (
-    <div>
+    <div className="campaigns-page">
       <PageHeader
         title="Campaigns"
         subtitle="Schedule hero banners for the homepage"
         icon={<Megaphone size={22} />}
-        action={canWrite ? { label: 'New Campaign', icon: <Plus size={16} />, onClick: openCreate } : undefined}
+        actions={canWrite ? (
+          <button className="btn btn--primary" onClick={openCreate}>
+            <Plus size={16} /> New Campaign
+          </button>
+        ) : null}
       />
 
       <DataTable
@@ -265,12 +238,12 @@ export function Campaigns() {
         )}
       />
 
-      <Drawer isOpen={showModal} onClose={() => setShowModal(false)} title={editing ? 'Edit Campaign' : 'New Campaign'}>
-        <form onSubmit={handleSubmit}>
+      <Drawer isOpen={isDrawerOpen} onClose={closeDrawer} title={crud.editing ? 'Edit Campaign' : 'New Campaign'}>
+        <form onSubmit={handleSubmit} className="campaigns-form">
           <FormField label="Campaign Name" required>
             <input
-              className="input" value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="input" value={crud.form.name}
+              onChange={setField('name')}
               placeholder="e.g. Summer Sale 2027"
               required
             />
@@ -278,16 +251,16 @@ export function Campaigns() {
 
           <FormField label="Eyebrow Text" hint="Small text above the heading">
             <input
-              className="input" value={form.eyebrow}
-              onChange={(e) => setForm({ ...form, eyebrow: e.target.value })}
+              className="input" value={crud.form.eyebrow}
+              onChange={setField('eyebrow')}
               placeholder="e.g. Limited Time"
             />
           </FormField>
 
           <FormField label="Heading" required>
             <input
-              className="input" value={form.heading}
-              onChange={(e) => setForm({ ...form, heading: e.target.value })}
+              className="input" value={crud.form.heading}
+              onChange={setField('heading')}
               placeholder="e.g. The Summer Collection"
               required
             />
@@ -295,81 +268,161 @@ export function Campaigns() {
 
           <FormField label="Subheading">
             <textarea
-              className="input" rows={2} value={form.subheading}
-              onChange={(e) => setForm({ ...form, subheading: e.target.value })}
+              className="input" rows={2} value={crud.form.subheading}
+              onChange={setField('subheading')}
               placeholder="e.g. Discover fragrances inspired by warm summer evenings"
             />
           </FormField>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="campaigns-form__grid">
             <FormField label="CTA Label">
               <input
-                className="input" value={form.ctaLabel}
-                onChange={(e) => setForm({ ...form, ctaLabel: e.target.value })}
+                className="input" value={crud.form.ctaLabel}
+                onChange={setField('ctaLabel')}
                 placeholder="e.g. Shop Now"
               />
             </FormField>
             <FormField label="CTA Link">
               <input
-                className="input" value={form.ctaHref}
-                onChange={(e) => setForm({ ...form, ctaHref: e.target.value })}
+                className="input" value={crud.form.ctaHref}
+                onChange={setField('ctaHref')}
                 placeholder="e.g. shop.html?collection=summer"
               />
             </FormField>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="campaigns-form__grid">
             <FormField label="Starts At" required>
               <input
-                className="input" type="datetime-local" value={form.startsAt}
-                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+                className="input" type="datetime-local" value={crud.form.startsAt}
+                onChange={setField('startsAt')}
                 required
               />
             </FormField>
             <FormField label="Ends At" hint="Leave empty for no end date">
               <input
-                className="input" type="datetime-local" value={form.endsAt}
-                onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+                className="input" type="datetime-local" value={crud.form.endsAt}
+                onChange={setField('endsAt')}
               />
             </FormField>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <div className="campaigns-form__grid">
             <FormField label="Priority" hint="Higher = shown first">
               <input
-                className="input" type="number" value={form.priority}
-                onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                className="input" type="number" value={crud.form.priority}
+                onChange={setField('priority')}
               />
             </FormField>
             <FormField label="Published">
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minHeight: 44 }}>
                 <input
-                  type="checkbox" checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  type="checkbox" checked={crud.form.isActive}
+                  onChange={setField('isActive')}
+                  style={{ width: 20, height: 20, accentColor: 'var(--y-base)' }}
                 />
                 Active (visible when within date range)
               </label>
             </FormField>
           </div>
 
-          {editing && (
-            <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-              <h4 style={{ marginBottom: '0.75rem', fontSize: '0.9rem', fontWeight: 600 }}>Hero Images</h4>
-              <ImageSlot label="Desktop Image" slot="desktop" currentUrl={editing.desktopImage} />
-              <ImageSlot label="Mobile Image" slot="mobile" currentUrl={editing.mobileImage} />
+          {/* Image slots are only meaningful once the campaign has an id
+              to upload against. Permission-gated: read-only admins see a
+              disabled slot without upload affordance. */}
+          {crud.editing && (
+            <div className="campaigns-form__images">
+              <h4>Hero Images</h4>
+              <div className="campaigns-form__image-grid">
+                <FormField label="Desktop Image" hint="16:9 landscape; shown ≥768 px.">
+                  <ImageSlot
+                    label="Desktop image"
+                    imageUrl={crud.editing.desktopImage}
+                    onUpload={canWrite ? (file) => handleImageUpload(file, 'desktop') : undefined}
+                    onRemove={canWrite ? () => handleImageRemove('desktop') : undefined}
+                    uploading={uploadingSlot === 'desktop'}
+                    aspectRatio="16 / 9"
+                    maxWidth="320px"
+                    disabled={!canWrite}
+                    accept="image/*"
+                  />
+                </FormField>
+                <FormField label="Mobile Image" hint="4:5 portrait; shown <768 px.">
+                  <ImageSlot
+                    label="Mobile image"
+                    imageUrl={crud.editing.mobileImage}
+                    onUpload={canWrite ? (file) => handleImageUpload(file, 'mobile') : undefined}
+                    onRemove={canWrite ? () => handleImageRemove('mobile') : undefined}
+                    uploading={uploadingSlot === 'mobile'}
+                    aspectRatio="4 / 5"
+                    maxWidth="240px"
+                    disabled={!canWrite}
+                    accept="image/*"
+                  />
+                </FormField>
+              </div>
             </div>
           )}
 
-          <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
-            <button type="submit" className="btn btn--primary" disabled={submitting}>
-              {submitting ? 'Saving...' : editing ? 'Save Changes' : 'Create Campaign'}
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => setShowModal(false)}>
+          <div className="campaigns-form__actions">
+            <button type="button" className="btn btn--ghost" onClick={closeDrawer} disabled={crud.submitting || uploadingSlot}>
               Cancel
+            </button>
+            <button type="submit" className="btn btn--primary" disabled={crud.submitting || uploadingSlot || !canWrite}>
+              {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
+              <span>{crud.submitting ? 'Saving…' : crud.editing ? 'Save Changes' : 'Create Campaign'}</span>
             </button>
           </div>
         </form>
       </Drawer>
+
+      <ConfirmDelete
+        isOpen={!!crud.deleteTarget}
+        title={crud.deleteTarget ? `Delete campaign "${crud.deleteTarget.name}"?` : 'Delete campaign?'}
+        body={<p>This cannot be undone. The campaign is removed from the homepage immediately.</p>}
+        onCancel={crud.cancelDelete}
+        onConfirm={confirmDeleteRow}
+        busy={crud.deleting}
+      />
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        .campaigns-page { max-width: 1400px; margin: 0 auto; }
+        .campaigns-form { display: flex; flex-direction: column; }
+        .campaigns-form__grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+        }
+        .campaigns-form__images {
+          margin-top: var(--sp-4, 16px);
+          border-top: 1px solid var(--border-default);
+          padding-top: var(--sp-4, 16px);
+        }
+        .campaigns-form__images h4 {
+          margin: 0 0 var(--sp-3, 12px) 0;
+          font-size: 0.9rem;
+          font-weight: 600;
+        }
+        .campaigns-form__image-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+        }
+        .campaigns-form__actions {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          margin-top: var(--sp-5, 20px);
+        }
+        .campaigns-form__actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        @media (min-width: 640px) {
+          .campaigns-form__grid { grid-template-columns: 1fr 1fr; }
+          .campaigns-form__image-grid { grid-template-columns: 1fr 1fr; align-items: start; }
+          .campaigns-form__actions { flex-direction: row; justify-content: flex-end; }
+          .campaigns-form__actions .btn { width: auto; min-height: 40px; }
+        }
+      `}} />
     </div>
   );
 }
+
+export default Campaigns;
