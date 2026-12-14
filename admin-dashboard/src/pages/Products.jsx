@@ -46,7 +46,7 @@ export function Products() {
   const canWrite = hasPermission('products', 'write');
   const canDelete = hasPermission('products', 'delete');
 
-  const { activeTab, setActiveTab, scrollRef } = useHashTab(TABS, TABS[0].id);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, TABS[0].id);
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);

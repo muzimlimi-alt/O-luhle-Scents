@@ -9,7 +9,7 @@ const TABS = [
 ];
 
 export function BestsellersAndFeatured() {
-  const { activeTab, setActiveTab, scrollRef } = useHashTab(TABS, TABS[0].id);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, TABS[0].id);
 
   return (
     <div className="ws-page">

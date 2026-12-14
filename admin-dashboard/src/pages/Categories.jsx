@@ -65,7 +65,7 @@ export function Categories() {
 
   const [uploadingId, setUploadingId] = useState(null);
 
-  const [activeTab, setActiveTab] = useHashTab('all', TABS);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'all');
 
   const fetchCategories = useCallback(async () => {
     setLoading(true);
@@ -248,6 +248,8 @@ export function Categories() {
         tabs={TABS.map(t => ({ ...t, dirty: anyDirty && t.id === 'all' }))}
         activeId={activeTab}
         onChange={setActiveTab}
+        scrollRef={scrollRef}
+        ariaLabel="Categories tabs"
       />
 
       {/* ── New Category Card ── */}

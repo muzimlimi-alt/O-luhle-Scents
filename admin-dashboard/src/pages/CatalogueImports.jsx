@@ -38,7 +38,7 @@ export function CatalogueImports() {
   const canReview = hasPermission('catalogue', 'review');
   const canImport = hasPermission('catalogue', 'import');
 
-  const { activeTab, setActiveTab, scrollRef } = useHashTab(TABS, TABS[0].id);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, TABS[0].id);
 
   const [sources, setSources] = useState([]);
   const [imports, setImports] = useState([]);

@@ -34,7 +34,7 @@ const TABS = [
 export function Inventory() {
   const { showMessage } = useMessaging();
   const navigate = useNavigate();
-  const { activeTab, setActiveTab, scrollRef } = useHashTab(TABS, TABS[0].id);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, TABS[0].id);
 
   const [items, setItems] = useState([]);
   const [logs, setLogs] = useState([]);

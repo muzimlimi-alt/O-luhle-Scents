@@ -8,7 +8,7 @@ const TABS = [
 ];
 
 export function GiftSets() {
-  const { activeTab, setActiveTab, scrollRef } = useHashTab(TABS, TABS[0].id);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, TABS[0].id);
 
   return (
     <div className="ws-page">
