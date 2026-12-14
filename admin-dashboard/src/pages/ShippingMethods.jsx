@@ -1,53 +1,90 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { adminOpsApi } from '../services/api';
-import { Drawer } from '../components/Drawer';
-import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { StatusBadge } from '../components/StatusBadge';
-import { DataTable } from '../components/DataTable';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { FilterBar } from '../components/FilterBar';
 import { ConfirmDelete } from '../components/ConfirmDelete';
-import { useRowCrud } from '../hooks/useRowCrud';
+import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { useDirtyKeys } from '../hooks/useDirtyKeys';
+import { useHashTab } from '../hooks/useHashTab';
+import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
-import { Truck, Plus, Trash2, Pencil, Loader2 } from 'lucide-react';
+import {
+  Truck, Plus, Save, Loader2, Trash2, X, RotateCcw, Power,
+} from 'lucide-react';
+
+// Settings-style re-skin — same card stack treatment as Suppliers.
+// Each courier is a WorkspaceCard; per-card Save + dirty tracking +
+// inline Enable/Disable action. key is immutable after creation (server
+// rejects attempts to change it), so the key field disables on edit.
 
 const EMPTY_FORM = { key: '', name: '', trackingUrlTemplate: '', estimatedDays: '' };
+
+const TABS = [
+  { id: 'all', label: 'All couriers', icon: Truck },
+];
 
 const slugifyKey = (s) =>
   (s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
 
-const toFormFromRow = (row) => ({
-  key: row.key,
-  name: row.name,
-  trackingUrlTemplate: row.trackingUrlTemplate || '',
-  estimatedDays: row.estimatedDays?.toString() || '',
+const pickFields = (m) => ({
+  key: m.key || '',
+  name: m.name || '',
+  trackingUrlTemplate: m.trackingUrlTemplate || '',
+  estimatedDays: m.estimatedDays?.toString() || '',
 });
 
-// Edit mode omits `key` — it's immutable after creation; create mode
-// sends everything. The hook passes a `mode` argument so this is cheap
-// to split.
-const toPayloadFromForm = (form, mode) => {
-  const base = {
-    name: form.name,
-    trackingUrlTemplate: form.trackingUrlTemplate || undefined,
-    estimatedDays: form.estimatedDays || undefined,
-  };
-  if (mode === 'create') return { key: form.key, ...base };
-  return base;
+const flatten = (formsById) => {
+  const out = {};
+  for (const id of Object.keys(formsById || {})) {
+    const f = formsById[id] || {};
+    for (const k of ['key', 'name', 'trackingUrlTemplate', 'estimatedDays']) {
+      out[`${id}.${k}`] = f[k] || '';
+    }
+  }
+  return out;
 };
 
 export function ShippingMethods() {
   const { showMessage } = useMessaging();
   const [methods, setMethods] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const [baselines, setBaselines] = useState({});
+  const [forms, setForms] = useState({});
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const [saving, setSaving] = useState({});
+  const [togglingId, setTogglingId] = useState(null);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const [newDraft, setNewDraft] = useState(null);
+  const [creating, setCreating] = useState(false);
+
+  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
 
   const fetchMethods = useCallback(async () => {
     setLoading(true);
     try {
       const data = await adminOpsApi.shippingMethods.list();
-      setMethods(Array.isArray(data) ? data : []);
+      const next = Array.isArray(data) ? data : [];
+      setMethods(next);
+      setBaselines(() => {
+        const b = {};
+        for (const m of next) b[m.id] = pickFields(m);
+        return b;
+      });
+      setForms((prev) => {
+        const f = {};
+        for (const m of next) f[m.id] = prev[m.id] || pickFields(m);
+        return f;
+      });
+      setCollapsed((prev) => (prev.size === 0 ? new Set(next.map((m) => m.id)) : prev));
     } catch (err) {
       console.error('Failed to fetch shipping methods:', err.message);
       showMessage('error', 'Load Failed', 'Failed to load shipping methods. Please refresh.');
@@ -59,55 +96,58 @@ export function ShippingMethods() {
 
   useEffect(() => { fetchMethods(); }, [fetchMethods]);
 
-  const crud = useRowCrud({
-    api: {
-      create: (payload) => adminOpsApi.shippingMethods.create(payload),
-      update: (id, payload) => adminOpsApi.shippingMethods.update(id, payload),
-      delete: (id) => adminOpsApi.shippingMethods.delete(id),
-    },
-    emptyForm: EMPTY_FORM,
-    toForm: toFormFromRow,
-    toPayload: toPayloadFromForm,
-    onAfterMutate: async (mode, row) => {
-      if (mode === 'create') {
-        showMessage('success', 'Courier Added', `${row?.name || ''} has been saved.`);
-      } else if (mode === 'update') {
-        showMessage('success', 'Courier Updated', `${row?.name || ''} has been saved.`);
-      } else if (mode === 'delete') {
-        showMessage('success', 'Courier Removed', `${row?.name || ''} has been deleted.`);
-      }
-      setIsDrawerOpen(false);
-      crud.reset();
-      fetchMethods();
-    },
+  const currentFlat = useMemo(() => flatten(forms), [forms]);
+  const baselineFlat = useMemo(() => flatten(baselines), [baselines]);
+  const { isDirty: isKeyDirty, anyDirty } = useDirtyKeys(currentFlat, baselineFlat);
+
+  const isMethodDirty = (id) =>
+    ['key', 'name', 'trackingUrlTemplate', 'estimatedDays']
+      .some((k) => isKeyDirty(`${id}.${k}`));
+
+  useBeforeUnloadDirty(anyDirty || !!newDraft);
+
+  const toggleCollapsed = (id) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
   });
 
-  const openCreate = () => { crud.openCreate(); setIsDrawerOpen(true); };
-  const openEdit = (row) => { crud.openEdit(row); setIsDrawerOpen(true); };
-
-  const closeDrawer = () => {
-    if (crud.submitting) return;
-    setIsDrawerOpen(false);
-    crud.reset();
+  const setField = (id, key) => (e) => {
+    const value = e.target.value;
+    setForms((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), [key]: value } }));
   };
 
-  const handleSubmit = async (e) => {
+  const resetMethod = (id) => {
+    setForms((prev) => ({ ...prev, [id]: { ...baselines[id] } }));
+  };
+
+  const saveMethod = async (id) => {
+    const form = forms[id];
+    if (!form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A courier needs a name.');
+      return;
+    }
+    setSaving((prev) => ({ ...prev, [id]: true }));
+    // Edit mode omits `key` — immutable server-side.
+    const snapshot = {
+      name: form.name.trim(),
+      trackingUrlTemplate: form.trackingUrlTemplate || null,
+      estimatedDays: form.estimatedDays || null,
+    };
     try {
-      await crud.handleSubmit(e);
+      const updated = await adminOpsApi.shippingMethods.update(id, snapshot);
+      setBaselines((prev) => ({ ...prev, [id]: pickFields(updated || { ...form, ...snapshot }) }));
+      setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, ...(updated || snapshot) } : m)));
+      showMessage('success', 'Courier Updated', `${form.name.trim()} has been saved.`);
     } catch (err) {
-      showMessage('error', crud.editing ? 'Update Failed' : 'Create Failed', err.message);
+      showMessage('error', 'Update Failed', err.message);
+    } finally {
+      setSaving((prev) => ({ ...prev, [id]: false }));
     }
   };
 
-  const confirmDeleteRow = async () => {
-    try {
-      await crud.confirmDelete();
-    } catch (err) {
-      showMessage('error', 'Delete Failed', err.message);
-    }
-  };
-
-  const handleToggleActive = async (method) => {
+  const toggleActive = async (method) => {
+    setTogglingId(method.id);
     try {
       await adminOpsApi.shippingMethods.update(method.id, { active: !method.active });
       showMessage(
@@ -115,136 +155,338 @@ export function ShippingMethods() {
         method.active ? 'Courier Disabled' : 'Courier Enabled',
         `${method.name} is now ${method.active ? 'hidden from' : 'available for'} future dispatches.`,
       );
-      fetchMethods();
+      await fetchMethods();
     } catch (err) {
       showMessage('error', 'Update Failed', err.message);
+    } finally {
+      setTogglingId(null);
     }
   };
 
-  // Auto-derive `key` from `name` on create only. Edit mode keeps the
-  // key readonly (it's immutable on the server).
-  const handleNameChange = (e) => {
-    const name = e.target.value;
-    crud.setForm((f) => ({
-      ...f,
-      name,
-      key: crud.editing ? f.key : (f.key || slugifyKey(name)),
-    }));
+  const askDelete = (m) => setDeleteTarget(m);
+  const cancelDelete = () => { if (!deleting) setDeleteTarget(null); };
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await adminOpsApi.shippingMethods.delete(deleteTarget.id);
+      showMessage('success', 'Courier Removed', `${deleteTarget.name} has been deleted.`);
+      setDeleteTarget(null);
+      await fetchMethods();
+    } catch (err) {
+      showMessage('error', 'Delete Failed', err.message);
+    } finally {
+      setDeleting(false);
+    }
   };
 
-  const setField = (key) => (e) => {
-    crud.setForm((f) => ({ ...f, [key]: e.target.value }));
+  // ── New courier ──
+  const openNewDraft = () => setNewDraft({ form: { ...EMPTY_FORM } });
+  const closeNewDraft = () => { if (!creating) setNewDraft(null); };
+
+  const setNewField = (key) => (e) => {
+    const value = e.target.value;
+    setNewDraft((prev) => {
+      if (!prev) return prev;
+      // Auto-derive key from name while the admin is still typing — stops
+      // as soon as they touch the key field.
+      if (key === 'name') {
+        return {
+          ...prev,
+          form: {
+            ...prev.form,
+            name: value,
+            key: prev.form.key || slugifyKey(value),
+          },
+        };
+      }
+      return { ...prev, form: { ...prev.form, [key]: value } };
+    });
   };
 
-  const columns = [
-    { key: 'name', label: 'Courier', render: (val, row) => (
-      <div>
-        <p style={{ margin: 0, fontWeight: 600 }}>{val}</p>
-        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)', fontFamily: 'monospace' }}>{row.key}</p>
-      </div>
-    )},
-    { key: 'estimatedDays', label: 'Est. Days', render: (val) => val ? `${val} days` : '—' },
-    { key: 'active', label: 'Status', render: (val) => (
-      <StatusBadge tone={val ? 'success' : 'neutral'} label={val ? 'Active' : 'Disabled'} />
-    )},
-  ];
+  const submitNew = async () => {
+    if (!newDraft?.form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A courier needs a name.');
+      return;
+    }
+    if (!newDraft.form.key?.trim()) {
+      showMessage('warning', 'Key required', 'A courier needs an internal key.');
+      return;
+    }
+    setCreating(true);
+    try {
+      await adminOpsApi.shippingMethods.create({
+        key: newDraft.form.key,
+        name: newDraft.form.name,
+        trackingUrlTemplate: newDraft.form.trackingUrlTemplate || undefined,
+        estimatedDays: newDraft.form.estimatedDays || undefined,
+      });
+      showMessage('success', 'Courier Added', `${newDraft.form.name} has been saved.`);
+      setNewDraft(null);
+      await fetchMethods();
+    } catch (err) {
+      showMessage('error', 'Create Failed', err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const filteredMethods = useMemo(() => {
+    const q = searchTerm.toLowerCase();
+    if (!q) return methods;
+    return methods.filter((m) =>
+      m.name.toLowerCase().includes(q) || m.key.toLowerCase().includes(q),
+    );
+  }, [methods, searchTerm]);
 
   return (
-    <div className="shipping-methods-page">
-      <PageHeader
-        icon={<Truck size={22} />}
-        title="Shipping Methods"
-        subtitle="Couriers available for order dispatch and fulfillment tracking."
-        actions={(
-          <button className="btn btn--primary" onClick={openCreate}>
-            <Plus size={16} /> Add Courier
-          </button>
-        )}
+    <div className="ws-page shipping-methods-page">
+      <header className="ws-hero">
+        <div className="ws-hero__ornament" aria-hidden="true">
+          <span className="ws-hero__line" />
+          <span className="ws-hero__icon"><Truck size={18} /></span>
+          <span className="ws-hero__line" />
+        </div>
+        <p className="ws-hero__eyebrow">Fulfilment Network</p>
+        <h1 className="ws-hero__title">Shipping Methods</h1>
+        <p className="ws-hero__sub">
+          Couriers available for order dispatch and fulfillment tracking.
+          <br />
+          <span className="ws-hero__sub--muted">
+            Each courier saves independently — your edits in one card won't affect another.
+          </span>
+        </p>
+        <div className="ws-hero__divider" aria-hidden="true" />
+      </header>
+
+      <div className="ws-list-actions">
+        <button
+          className="btn btn--primary btn--sm"
+          onClick={openNewDraft}
+          disabled={!!newDraft}
+        >
+          <Plus size={15} /> Add Courier
+        </button>
+      </div>
+
+      <WorkspaceTabs
+        tabs={TABS.map((t) => ({ ...t, dirty: anyDirty || !!newDraft }))}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={tabsScrollRef}
+        ariaLabel="Shipping method sections"
+        panelIdPrefix="shipping-panel"
       />
 
-      {loading ? (
-        <LoadingState label="Loading shipping methods..." />
-      ) : (
-        <div className="card">
-          <DataTable
-            columns={columns}
-            data={methods}
-            emptyState={<EmptyState icon={<Truck size={40} />} title="No shipping methods configured" description="Add a courier to enable order dispatch." />}
-            actions={(m) => (
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="icon-btn" title="Edit" onClick={() => openEdit(m)}><Pencil size={14} /></button>
-                <button className="btn btn--outline btn--sm" onClick={() => handleToggleActive(m)}>
-                  {m.active ? 'Disable' : 'Enable'}
-                </button>
-                <button className="icon-btn danger" title="Delete" onClick={() => crud.askDelete(m)}><Trash2 size={14} /></button>
-              </div>
-            )}
-            mobileCardRenderer={(m, _cols, actions) => (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                  <span style={{ fontWeight: 600 }}>{m.name}</span>
-                  <StatusBadge tone={m.active ? 'success' : 'neutral'} label={m.active ? 'Active' : 'Disabled'} />
-                </div>
-                <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-1)', marginBottom: 'var(--sp-2)' }}>
-                  <code style={{ fontSize: '.72rem' }}>{m.key}</code>
-                  {m.estimatedDays && <span>Est. {m.estimatedDays} days</span>}
-                </div>
-                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(m)}</div>}
-              </div>
-            )}
-          />
-        </div>
-      )}
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClear={() => setSearchTerm('')}
+        placeholder="Search by name or key…"
+      />
 
-      <Drawer isOpen={isDrawerOpen} onClose={closeDrawer} title={crud.editing ? 'Edit Shipping Method' : 'Add Shipping Method'} width={440}>
-        <form onSubmit={handleSubmit} className="shipping-form">
-          <FormField label="Courier Name" required>
-            <input type="text" value={crud.form.name} onChange={handleNameChange} required placeholder="e.g. The Courier Guy" />
-          </FormField>
-          <FormField label="Key (used internally)" required hint={crud.editing ? 'Key cannot be changed after creation.' : undefined}>
-            <input type="text" value={crud.form.key} onChange={setField('key')} required placeholder="THE_COURIER_GUY" disabled={!!crud.editing} />
-          </FormField>
-          <FormField label="Tracking URL Template (optional)" hint="Use {trackingNumber} as a placeholder.">
-            <input type="text" value={crud.form.trackingUrlTemplate} onChange={setField('trackingUrlTemplate')} placeholder="https://example.com/track/{trackingNumber}" />
-          </FormField>
-          <FormField label="Estimated Delivery Days (optional)">
-            <input type="number" min="1" value={crud.form.estimatedDays} onChange={setField('estimatedDays')} placeholder="3" />
-          </FormField>
-          <div className="shipping-form__actions">
-            <button type="button" className="btn" onClick={closeDrawer} disabled={crud.submitting}>Cancel</button>
-            <button type="submit" className="btn btn--primary" disabled={crud.submitting}>
-              {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
-              <span>{crud.submitting ? 'Saving…' : crud.editing ? 'Save Changes' : 'Add Courier'}</span>
-            </button>
-          </div>
-        </form>
-      </Drawer>
+      <div
+        className="ws-stack"
+        role="tabpanel"
+        id={`shipping-panel-${activeTab}`}
+        aria-labelledby={`ws-tab-${activeTab}`}
+      >
+        {newDraft && (
+          <NewCourierCard
+            form={newDraft.form}
+            onField={setNewField}
+            onCancel={closeNewDraft}
+            onSave={submitNew}
+            saving={creating}
+          />
+        )}
+
+        {loading ? (
+          <LoadingState label="Loading shipping methods..." />
+        ) : filteredMethods.length === 0 ? (
+          <EmptyState
+            icon={<Truck size={40} />}
+            title={searchTerm ? 'No matching couriers' : 'No couriers configured'}
+            description={searchTerm ? 'Try a different search term.' : 'Add a courier to enable order dispatch.'}
+          />
+        ) : (
+          filteredMethods.map((m) => {
+            const dirty = isMethodDirty(m.id);
+            const busy = !!saving[m.id];
+            const toggling = togglingId === m.id;
+            const form = forms[m.id] || pickFields(m);
+            return (
+              <WorkspaceCard
+                key={m.id}
+                id={`courier-${m.id}`}
+                bodyIdPrefix="shipping"
+                icon={Truck}
+                title={form.name || m.name || 'Unnamed courier'}
+                subtitle={buildCourierSubtitle(m, form)}
+                collapsed={collapsed.has(m.id)}
+                onToggle={() => toggleCollapsed(m.id)}
+                dirty={dirty}
+                headerRight={
+                  <>
+                    {dirty && <WorkspaceDirtyBadge />}
+                    <StatusBadge tone={m.active ? 'success' : 'neutral'} label={m.active ? 'Active' : 'Disabled'} />
+                  </>
+                }
+                footer={
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--outline btn--sm"
+                      onClick={() => toggleActive(m)}
+                      disabled={busy || toggling || dirty}
+                      title={dirty ? 'Save or reset your changes first' : ''}
+                    >
+                      {toggling ? <Loader2 size={14} className="spin" /> : <Power size={14} />}
+                      <span>{m.active ? 'Disable' : 'Enable'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--outline btn--sm"
+                      onClick={() => askDelete(m)}
+                      disabled={busy}
+                    >
+                      <Trash2 size={14} /> <span>Delete</span>
+                    </button>
+                    {dirty && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm ws-reset-btn"
+                        onClick={() => resetMethod(m.id)}
+                        disabled={busy}
+                      >
+                        <RotateCcw size={14} /> <span>Reset</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--primary ws-save-btn"
+                      disabled={busy || !dirty}
+                      onClick={() => saveMethod(m.id)}
+                      aria-label={`Save ${form.name || m.name}`}
+                    >
+                      {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                      <span>{busy ? 'Saving…' : 'Save Changes'}</span>
+                    </button>
+                  </>
+                }
+              >
+                <div className="courier-form">
+                  <FormField label="Courier Name" required>
+                    <input type="text" value={form.name} onChange={setField(m.id, 'name')} />
+                  </FormField>
+                  <FormField label="Key (used internally)" hint="Key cannot be changed after creation.">
+                    <input type="text" value={form.key} disabled />
+                  </FormField>
+                  <FormField label="Tracking URL Template" hint="Use {trackingNumber} as a placeholder.">
+                    <input
+                      type="text"
+                      value={form.trackingUrlTemplate}
+                      onChange={setField(m.id, 'trackingUrlTemplate')}
+                      placeholder="https://example.com/track/{trackingNumber}"
+                    />
+                  </FormField>
+                  <FormField label="Estimated Delivery Days">
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.estimatedDays}
+                      onChange={setField(m.id, 'estimatedDays')}
+                      placeholder="3"
+                    />
+                  </FormField>
+                </div>
+              </WorkspaceCard>
+            );
+          })
+        )}
+      </div>
 
       <ConfirmDelete
-        isOpen={!!crud.deleteTarget}
-        title={crud.deleteTarget ? `Delete "${crud.deleteTarget.name}"?` : 'Delete courier?'}
+        isOpen={!!deleteTarget}
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete courier?'}
         body={<p>Historical orders keep their courier name; this only removes it from future dispatches.</p>}
-        onCancel={crud.cancelDelete}
-        onConfirm={confirmDeleteRow}
-        busy={crud.deleting}
+        onCancel={cancelDelete}
+        onConfirm={confirmDelete}
+        busy={deleting}
       />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .shipping-form { display: flex; flex-direction: column; }
-        .shipping-form__actions {
+        .ws-list-actions {
           display: flex;
-          flex-direction: column;
-          gap: var(--sp-2, 8px);
-          margin-top: var(--sp-3, 12px);
+          justify-content: stretch;
+          margin-bottom: var(--sp-2, 8px);
         }
-        .shipping-form__actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-        .icon-btn.danger { color: var(--error); }
+        .ws-list-actions > * { flex: 1; justify-content: center; }
+
+        .courier-form { display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
+
         @media (min-width: 640px) {
-          .shipping-form__actions { flex-direction: row; justify-content: flex-end; }
-          .shipping-form__actions .btn { width: auto; min-height: 40px; }
+          .ws-list-actions { justify-content: flex-end; }
+          .ws-list-actions > * { flex: 0 0 auto; }
         }
       `}} />
     </div>
+  );
+}
+
+function buildCourierSubtitle(m, form) {
+  const parts = [];
+  parts.push(form.key || m.key);
+  if (form.estimatedDays || m.estimatedDays) parts.push(`Est. ${form.estimatedDays || m.estimatedDays} days`);
+  return parts.join(' · ');
+}
+
+// ── New courier card ──
+function NewCourierCard({ form, onField, onCancel, onSave, saving }) {
+  const canSave = !!form.name?.trim() && !!form.key?.trim() && !saving;
+  return (
+    <WorkspaceCard
+      id="new-courier"
+      bodyIdPrefix="shipping"
+      icon={Plus}
+      title="Add courier"
+      className="ws-card--new"
+      headerRight={
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={onCancel}
+          disabled={saving}
+          aria-label="Cancel"
+        >
+          <X size={14} />
+        </button>
+      }
+      footer={
+        <>
+          <button type="button" className="btn btn--outline btn--sm" onClick={onCancel} disabled={saving}>Cancel</button>
+          <button type="button" className="btn btn--primary ws-save-btn" onClick={onSave} disabled={!canSave}>
+            {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+            <span>{saving ? 'Saving…' : 'Add Courier'}</span>
+          </button>
+        </>
+      }
+    >
+      <div className="courier-form">
+        <FormField label="Courier Name" required>
+          <input type="text" value={form.name} onChange={onField('name')} placeholder="e.g. The Courier Guy" autoFocus />
+        </FormField>
+        <FormField label="Key (used internally, no spaces)" required hint="Auto-derived from the name; edit to customise.">
+          <input type="text" value={form.key} onChange={onField('key')} placeholder="THE_COURIER_GUY" />
+        </FormField>
+        <FormField label="Tracking URL Template" hint="Use {trackingNumber} as a placeholder.">
+          <input type="text" value={form.trackingUrlTemplate} onChange={onField('trackingUrlTemplate')} placeholder="https://example.com/track/{trackingNumber}" />
+        </FormField>
+        <FormField label="Estimated Delivery Days">
+          <input type="number" min="1" value={form.estimatedDays} onChange={onField('estimatedDays')} placeholder="3" />
+        </FormField>
+      </div>
+    </WorkspaceCard>
   );
 }
 
