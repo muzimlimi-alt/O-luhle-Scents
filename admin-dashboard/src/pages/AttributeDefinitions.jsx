@@ -6,6 +6,8 @@ import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { FilterBar } from '../components/FilterBar';
 import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
 import {
@@ -61,6 +63,9 @@ export function AttributeDefinitions() {
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // URL-hash-synced active tab: /admin/attribute-definitions#candle, etc.
   const [activeTabId, setActiveTabId, tabsScrollRef] = useHashTab(TABS);
@@ -122,14 +127,18 @@ export function AttributeDefinitions() {
     }
   };
 
-  const handleDelete = async (def) => {
-    if (!window.confirm(`Delete "${def.label}"? Any product/variant values already using it are removed too.`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await adminOpsApi.attributeDefinitions.delete(def.id);
-      showMessage('success', 'Attribute Deleted', `${def.label} has been removed.`);
+      await adminOpsApi.attributeDefinitions.delete(deleteTarget.id);
+      showMessage('success', 'Attribute Deleted', `${deleteTarget.label} has been removed.`);
+      setDeleteTarget(null);
       fetchDefinitions();
     } catch (err) {
       showMessage('error', 'Delete Failed', err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -141,7 +150,9 @@ export function AttributeDefinitions() {
     return acc;
   }, {});
 
-  const activeItems = definitions.filter((d) => d.family === activeFamily);
+  const activeItems = definitions.filter((d) => d.family === activeFamily && (
+    !search || d.label.toLowerCase().includes(search.toLowerCase()) || d.key.toLowerCase().includes(search.toLowerCase())
+  ));
 
   return (
     <div className="ws-page">
@@ -185,6 +196,12 @@ export function AttributeDefinitions() {
         panelIdPrefix="attr-panel"
       />
 
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search attributes…"
+      />
+
       <div
         className="ws-stack"
         role="tabpanel"
@@ -217,7 +234,7 @@ export function AttributeDefinitions() {
                 </div>
                 <button
                   className="icon-btn danger"
-                  onClick={() => handleDelete(def)}
+                  onClick={() => setDeleteTarget(def)}
                   aria-label={`Delete ${def.label}`}
                 >
                   <Trash2 size={14} />
@@ -300,6 +317,15 @@ export function AttributeDefinitions() {
           </div>
         </form>
       </Drawer>
+
+      <ConfirmDelete
+        isOpen={!!deleteTarget}
+        title={deleteTarget ? `Delete "${deleteTarget.label}"?` : 'Delete attribute?'}
+        body={<p>Any product/variant values already using this attribute will be removed too.</p>}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        busy={deleting}
+      />
 
       <style dangerouslySetInnerHTML={{ __html: `
         /* Mobile-first. "New Attribute" is full-width on mobile, right-aligned
