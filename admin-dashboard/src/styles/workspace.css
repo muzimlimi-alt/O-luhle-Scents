@@ -276,14 +276,32 @@
 
 .ws-card-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
+  gap: var(--sp-3, 12px);
   padding: 16px 24px;
   border-top: 1px solid var(--border-default);
   background: rgba(var(--y-rgb), 0.015);
 }
+/* Normalize ALL footer buttons to the same height + density so
+   btn--sm, btn (no size), and ws-save-btn match visually. */
+.ws-card-footer .btn {
+  min-height: 36px;
+  height: 36px;
+  font-size: 0.8rem;
+  padding: 0 var(--sp-4, 16px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  border-radius: var(--r, 8px);
+}
+.ws-card-footer .ws-save-btn {
+  padding: 0 var(--sp-5, 20px);
+}
 .ws-card-footer--info { justify-content: flex-start; }
-.ws-card-footer--split { justify-content: space-between; gap: 12px; }
+.ws-card-footer--split { justify-content: space-between; }
 
 .ws-card-lede {
   font-size: 0.85rem;
@@ -383,6 +401,15 @@
   .ws-tab { padding: 12px; font-size: 0.76rem; letter-spacing: 0.02em; }
   .ws-card-header { padding: 16px 18px; }
   .ws-card-body { padding: 18px; }
-  .ws-card-footer { padding: 14px 18px; }
-  .ws-save-btn { min-width: 0; width: 100%; }
+  .ws-card-footer {
+    padding: 14px 18px;
+    gap: var(--sp-2, 8px);
+    flex-direction: column;
+  }
+  .ws-card-footer .btn {
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
