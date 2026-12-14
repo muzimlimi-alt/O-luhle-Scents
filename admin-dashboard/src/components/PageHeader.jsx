@@ -6,7 +6,17 @@
  * (page-title/content-header, couture-text/atelier-header, atelier-title
  * with eyebrow badge, ad hoc flex divs) that previously coexisted.
  */
-export function PageHeader({ icon, title, subtitle, actions }) {
+export function PageHeader({ icon, title, subtitle, actions, action }) {
+  // One-release bridge: `action` (singular) was used by Campaigns while
+  // every other page used `actions` (plural). Standardise on `actions`;
+  // accept both for now. Warn in dev so remaining callers get fixed.
+  if (action && !actions && import.meta.env?.DEV) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[PageHeader] "action" is deprecated; use "actions" instead.',
+    );
+  }
+  const resolvedActions = actions ?? action;
   return (
     <div className="page-header">
       <div className="page-header__heading">
@@ -16,7 +26,7 @@ export function PageHeader({ icon, title, subtitle, actions }) {
         </h2>
         {subtitle && <p className="page-header__subtitle">{subtitle}</p>}
       </div>
-      {actions && <div className="page-header__actions">{actions}</div>}
+      {resolvedActions && <div className="page-header__actions">{resolvedActions}</div>}
       <style dangerouslySetInnerHTML={{ __html: `
         .page-header {
           display: flex; justify-content: space-between; align-items: flex-start;
