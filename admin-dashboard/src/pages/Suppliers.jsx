@@ -337,6 +337,7 @@ export function Suppliers() {
                   <FormField label="Email">
                     <div className="suppliers-input">
                       <input
+                        className="form-input"
                         type="email"
                         value={form.contactEmail}
                         onChange={setField(s.id, 'contactEmail')}
@@ -357,6 +358,7 @@ export function Suppliers() {
                   <FormField label="Phone">
                     <div className="suppliers-input">
                       <input
+                        className="form-input"
                         type="tel"
                         value={form.phone}
                         onChange={setField(s.id, 'phone')}
@@ -433,10 +435,36 @@ export function Suppliers() {
           position: relative;
           width: 100%;
         }
+        /* FormField clones its child and injects .form-input — when the
+           child is the wrapper div, that gives it a border + height + bg.
+           Strip all of that so only the real input inside gets styled. */
+        .suppliers-input.form-input {
+          height: auto;
+          min-height: 0;
+          padding: 0;
+          border: none;
+          background: none;
+          border-radius: 0;
+          box-shadow: none;
+        }
         .suppliers-input > input,
         .suppliers-input > input.form-input {
           width: 100%;
           padding-right: 48px;
+        }
+        /* Kill the chrome autofill rectangle that fires on type="email"
+           and type="tel" fields with saved values — otherwise the browser
+           overrides our background/text colours and the input visibly
+           drifts from the Company Name field above it. */
+        .suppliers-input input:-webkit-autofill,
+        .suppliers-input input:-webkit-autofill:hover,
+        .suppliers-input input:-webkit-autofill:focus,
+        .suppliers-input input:-webkit-autofill:active {
+          -webkit-text-fill-color: var(--text-primary);
+          -webkit-box-shadow: 0 0 0 1000px var(--bg-elevated) inset;
+          box-shadow: 0 0 0 1000px var(--bg-elevated) inset;
+          caret-color: var(--text-primary);
+          transition: background-color 9999s ease-in-out 0s;
         }
         .suppliers-input__adornment {
           position: absolute;
