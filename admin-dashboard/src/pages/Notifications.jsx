@@ -5,14 +5,14 @@ import { useMessaging } from '../context/MessagingContext';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { FilterBar } from '../components/FilterBar';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import {
   Bell,
   CheckCircle,
   AlertTriangle,
   Info,
   Trash2,
-  Search,
-  Filter
 } from 'lucide-react';
 import { DateTime } from 'luxon';
 
@@ -42,6 +42,8 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchNotifications = async () => {
     try {
@@ -70,15 +72,21 @@ export default function Notifications() {
     }
   };
 
-  const deleteNotification = async (id) => {
-    if (!window.confirm('Permanently delete this notification?')) return;
+  const askDelete = (n) => setPendingDelete(n);
+  const cancelDelete = () => { if (!deleting) setPendingDelete(null); };
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    setDeleting(true);
     try {
-      await adminOpsApi.notifications.delete(id);
+      await adminOpsApi.notifications.delete(pendingDelete.id);
       showMessage('success', 'Notification Deleted', 'The entry has been removed.');
+      setPendingDelete(null);
       fetchNotifications();
     } catch (err) {
       showMessage('error', 'Delete Failed', 'Could not delete this notification.');
       console.error('Delete failed:', err);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -107,31 +115,23 @@ export default function Notifications() {
         subtitle="Operational alerts that need attention."
       />
 
-      <div className="atelier-discovery">
-        <div className="search-glass-wrapper">
-          <Search size={18} className="glass-icon" />
-          <input 
-            type="text"
-            aria-label="Search notifications by title or content"
-            className="search-glass-input"
-            placeholder="Discovery via alert title or content..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-        
-        <div className="filter-glass-matrix">
-           <div className="select-glass-wrapper">
-              <Filter size={14} className="glass-icon" />
-              <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                <option value="">Alerts: All Types</option>
-                {availableTypes.map(type => (
-                  <option key={type} value={type}>{humanizeType(type)}</option>
-                ))}
-              </select>
-           </div>
-        </div>
-      </div>
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClear={() => setSearchTerm('')}
+        placeholder="Search by alert title or content…"
+        selects={[
+          {
+            value: typeFilter,
+            onChange: setTypeFilter,
+            ariaLabel: 'Filter by alert type',
+            options: [
+              { value: '', label: 'Alerts: All Types' },
+              ...availableTypes.map((type) => ({ value: type, label: humanizeType(type) })),
+            ],
+          },
+        ]}
+      />
 
       <div className="atelier-grid vertical-feed">
         {loading ? (
@@ -163,7 +163,7 @@ export default function Notifications() {
                           <CheckCircle size={14} /> Resolve
                         </button>
                       )}
-                      <button className="btn-mini-action delete" onClick={() => deleteNotification(n.id)}>
+                      <button className="btn-mini-action delete" onClick={() => askDelete(n)}>
                         <Trash2 size={14} /> Purge
                       </button>
                    </div>
@@ -177,12 +177,9 @@ export default function Notifications() {
       <style dangerouslySetInnerHTML={{ __html: `
         .elite-notifications-container { padding: var(--sp-6); max-width: 1000px; margin: 0 auto; min-height: 100vh; }
 
-        .atelier-discovery { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-5); gap: var(--sp-5); }
-        .search-glass-wrapper { position: relative; height: var(--tap); background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r); padding: 0 var(--sp-4); display: flex; align-items: center; flex: 1; }
-        .search-glass-input { background: none; border: none; color: var(--text-primary); width: 100%; outline: none; margin-left: var(--sp-3); font-size: 0.9rem; font-family: var(--f-body); font-weight: 300; }
-        .filter-glass-matrix { display: flex; gap: var(--sp-4); }
-        .select-glass-wrapper { height: var(--tap); background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r); padding: 0 var(--sp-4); display: flex; align-items: center; gap: var(--sp-2); }
-        .select-glass-wrapper select { background: none; border: none; color: var(--text-primary); outline: none; cursor: pointer; font-size: 0.85rem; font-family: var(--f-body); font-weight: 300; }
+        /* Filter bar now provided by FilterBar; the old .atelier-discovery
+           / .search-glass-wrapper / .filter-glass-matrix / .select-glass-wrapper
+           CSS has been removed to prevent collision. */
 
         .vertical-feed { display: flex; flex-direction: column; gap: var(--sp-5); }
 
@@ -217,12 +214,26 @@ export default function Notifications() {
         @keyframes eliteFadeIn { from { opacity: 0; filter: blur(10px); } to { opacity: 1; filter: blur(0); } }
 
         @media (max-width: 768px) {
-          .atelier-discovery { flex-direction: column; align-items: stretch; }
           .elite-notifications-container { padding: var(--sp-4); }
           .alert-card { padding: var(--sp-4); gap: var(--sp-3); }
           .footer-actions { gap: var(--sp-3); }
         }
       `}} />
+
+      <ConfirmDelete
+        isOpen={!!pendingDelete}
+        title="Permanently delete this notification?"
+        body={
+          pendingDelete ? (
+            <p>
+              <strong>{humanizeType(pendingDelete.type)}</strong> — {pendingDelete.message}
+            </p>
+          ) : null
+        }
+        onCancel={cancelDelete}
+        onConfirm={confirmDelete}
+        busy={deleting}
+      />
     </div>
   );
 }
