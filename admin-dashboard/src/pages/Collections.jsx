@@ -1,37 +1,52 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { collectionsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
-import { Drawer } from '../components/Drawer';
-import { PageHeader } from '../components/PageHeader';
-import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
-import { ImageSlot } from '../components/ImageSlot';
+import { StatusBadge } from '../components/StatusBadge';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
+import { FilterBar } from '../components/FilterBar';
 import { ConfirmDelete } from '../components/ConfirmDelete';
-import { useRowCrud } from '../hooks/useRowCrud';
+import { ImageSlot } from '../components/ImageSlot';
+import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { useDirtyKeys } from '../hooks/useDirtyKeys';
+import { useHashTab } from '../hooks/useHashTab';
+import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
-import { Layers, Plus, Edit2, Archive, Loader2 } from 'lucide-react';
+import {
+  Layers, Plus, Save, Loader2, Archive, X, RotateCcw,
+} from 'lucide-react';
 
-// Collections are the merchandising groupings (Premium, Signature, Flame &
-// Bloom, Gourmet Petite…) that cut across — or sit inside — a Category.
-// Permission gates: canWrite controls New/Edit/image upload; canDelete
-// controls Archive.
+// Settings-style re-skin. Each collection is a WorkspaceCard; hero image
+// slot lives inline inside the card body (only after first save, since
+// we need a collection id to upload against). Write / archive buttons
+// are permission-gated (canWrite / canDelete) and disappear entirely for
+// read-only admins.
 
 const EMPTY_FORM = { name: '', description: '', displayOrder: '0', isActive: true };
 
-const toFormFromRow = (row) => ({
-  name: row.name,
-  description: row.description || '',
-  displayOrder: String(row.displayOrder ?? 0),
-  isActive: row.isActive ?? true,
+const TABS = [
+  { id: 'all', label: 'All collections', icon: Layers },
+];
+
+const pickFields = (c) => ({
+  name: c.name || '',
+  description: c.description || '',
+  displayOrder: String(c.displayOrder ?? 0),
+  isActive: c.isActive ?? true,
 });
 
-const toPayloadFromForm = (form) => ({
-  name: form.name,
-  description: form.description,
-  displayOrder: parseInt(form.displayOrder, 10) || 0,
-  isActive: form.isActive,
-});
+const flatten = (formsById) => {
+  const out = {};
+  for (const id of Object.keys(formsById || {})) {
+    const f = formsById[id] || {};
+    for (const k of ['name', 'description', 'displayOrder', 'isActive']) {
+      out[`${id}.${k}`] = typeof f[k] === 'boolean' ? String(f[k]) : (f[k] || '');
+    }
+  }
+  return out;
+};
 
 export function Collections() {
   const { showMessage } = useMessaging();
@@ -41,14 +56,39 @@ export function Collections() {
 
   const [collections, setCollections] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
+  const [baselines, setBaselines] = useState({});
+  const [forms, setForms] = useState({});
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const [saving, setSaving] = useState({});
+  const [uploadingId, setUploadingId] = useState(null);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const [newDraft, setNewDraft] = useState(null);
+  const [creating, setCreating] = useState(false);
+
+  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
 
   const fetchCollections = useCallback(async () => {
     setLoading(true);
     try {
       const data = await collectionsApi.list();
-      setCollections(Array.isArray(data) ? data : []);
+      const next = Array.isArray(data) ? data : [];
+      setCollections(next);
+      setBaselines(() => {
+        const b = {};
+        for (const c of next) b[c.id] = pickFields(c);
+        return b;
+      });
+      setForms((prev) => {
+        const f = {};
+        for (const c of next) f[c.id] = prev[c.id] || pickFields(c);
+        return f;
+      });
+      setCollapsed((prev) => (prev.size === 0 ? new Set(next.map((c) => c.id)) : prev));
     } catch (err) {
       console.error('Failed to fetch collections:', err.message);
       showMessage('error', 'Load Failed', 'Failed to load collections. Please refresh.');
@@ -60,245 +100,409 @@ export function Collections() {
 
   useEffect(() => { fetchCollections(); }, [fetchCollections]);
 
-  const crud = useRowCrud({
-    api: {
-      create: (payload) => collectionsApi.create(payload),
-      update: (id, payload) => collectionsApi.update(id, payload),
-      delete: (id) => collectionsApi.delete(id),
-    },
-    emptyForm: EMPTY_FORM,
-    toForm: toFormFromRow,
-    toPayload: toPayloadFromForm,
-    onAfterMutate: async (mode, row) => {
-      if (mode === 'create') {
-        showMessage('success', 'Collection Created', `${row?.name || ''} is now available.`);
-        setIsDrawerOpen(false);
-        crud.reset();
-      } else if (mode === 'update') {
-        showMessage('success', 'Collection Updated', `${row?.name || ''} has been saved.`);
-        setIsDrawerOpen(false);
-        crud.reset();
-      } else if (mode === 'delete') {
-        showMessage('success', 'Collection Archived', `"${row?.name || ''}" is now hidden from the storefront.`);
-      }
-      fetchCollections();
-    },
+  const currentFlat = useMemo(() => flatten(forms), [forms]);
+  const baselineFlat = useMemo(() => flatten(baselines), [baselines]);
+  const { isDirty: isKeyDirty, anyDirty } = useDirtyKeys(currentFlat, baselineFlat);
+
+  const isCollectionDirty = (id) =>
+    ['name', 'description', 'displayOrder', 'isActive']
+      .some((k) => isKeyDirty(`${id}.${k}`));
+
+  useBeforeUnloadDirty(anyDirty || !!newDraft);
+
+  const toggleCollapsed = (id) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
   });
 
-  const openCreate = () => { crud.openCreate(); setIsDrawerOpen(true); };
-  const openEdit = (row) => { crud.openEdit(row); setIsDrawerOpen(true); };
-
-  const closeDrawer = () => {
-    if (crud.submitting || uploadingImage) return;
-    setIsDrawerOpen(false);
-    crud.reset();
+  const setField = (id, key) => (e) => {
+    const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    setForms((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), [key]: value } }));
   };
 
-  const handleSubmit = async (e) => {
+  const resetCollection = (id) => {
+    setForms((prev) => ({ ...prev, [id]: { ...baselines[id] } }));
+  };
+
+  const saveCollection = async (id) => {
+    const form = forms[id];
+    if (!form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A collection needs a name.');
+      return;
+    }
+    setSaving((prev) => ({ ...prev, [id]: true }));
+    const snapshot = {
+      name: form.name,
+      description: form.description,
+      displayOrder: parseInt(form.displayOrder, 10) || 0,
+      isActive: form.isActive,
+    };
     try {
-      await crud.handleSubmit(e);
+      const updated = await collectionsApi.update(id, snapshot);
+      setBaselines((prev) => ({ ...prev, [id]: pickFields(updated || { ...form, ...snapshot }) }));
+      setCollections((prev) => prev.map((c) => (c.id === id ? { ...c, ...(updated || snapshot) } : c)));
+      showMessage('success', 'Collection Updated', `${form.name} has been saved.`);
     } catch (err) {
       showMessage('error', 'Save Failed', err.message);
+    } finally {
+      setSaving((prev) => ({ ...prev, [id]: false }));
     }
   };
 
+  const askArchive = (c) => setDeleteTarget(c);
+  const cancelArchive = () => { if (!deleting) setDeleteTarget(null); };
   const confirmArchive = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await crud.confirmDelete();
+      await collectionsApi.delete(deleteTarget.id);
+      showMessage('success', 'Collection Archived', `"${deleteTarget.name}" is now hidden from the storefront.`);
+      setDeleteTarget(null);
+      await fetchCollections();
     } catch (err) {
       showMessage('error', 'Archive Failed', err.message);
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleImageUpload = async (file) => {
-    if (!crud.editing) return;
-    setUploadingImage(true);
+  // ── Image upload ──
+  const handleImageUpload = async (id, file) => {
+    if (!canWrite) return;
+    setUploadingId(id);
     try {
-      const updated = await collectionsApi.uploadImage(crud.editing.id, file);
-      // Patch the local editing row so the preview updates without a
-      // Drawer close/reopen.
-      crud.openEdit(updated);
+      const updated = await collectionsApi.uploadImage(id, file);
+      setCollections((prev) => prev.map((c) => (c.id === id ? updated : c)));
       showMessage('success', 'Image Uploaded', 'Collection image has been updated.');
-      fetchCollections();
     } catch (err) {
       showMessage('error', 'Image Upload Failed', err.message);
     } finally {
-      setUploadingImage(false);
+      setUploadingId(null);
     }
   };
 
-  const handleImageRemove = async () => {
-    if (!crud.editing) return;
+  const handleImageRemove = async (id) => {
+    if (!canWrite) return;
     try {
-      const updated = await collectionsApi.removeImage(crud.editing.id);
-      crud.openEdit(updated);
+      const updated = await collectionsApi.removeImage(id);
+      setCollections((prev) => prev.map((c) => (c.id === id ? updated : c)));
       showMessage('success', 'Image Removed', 'Collection image has been cleared.');
-      fetchCollections();
     } catch (err) {
       showMessage('error', 'Image Remove Failed', err.message);
     }
   };
 
-  const setField = (key) => (e) => {
+  // ── New collection ──
+  const openNewDraft = () => setNewDraft({ form: { ...EMPTY_FORM } });
+  const closeNewDraft = () => { if (!creating) setNewDraft(null); };
+  const setNewField = (key) => (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    crud.setForm((f) => ({ ...f, [key]: value }));
+    setNewDraft((prev) => (prev ? { ...prev, form: { ...prev.form, [key]: value } } : prev));
+  };
+  const submitNew = async () => {
+    if (!newDraft?.form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A collection needs a name.');
+      return;
+    }
+    setCreating(true);
+    try {
+      await collectionsApi.create({
+        name: newDraft.form.name,
+        description: newDraft.form.description,
+        displayOrder: parseInt(newDraft.form.displayOrder, 10) || 0,
+        isActive: newDraft.form.isActive,
+      });
+      showMessage('success', 'Collection Created', `${newDraft.form.name} is now available.`);
+      setNewDraft(null);
+      await fetchCollections();
+    } catch (err) {
+      showMessage('error', 'Create Failed', err.message);
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const columns = [
-    { key: 'name', label: 'Collection', render: (val) => <span style={{ fontWeight: 600 }}>{val}</span> },
-    { key: 'slug', label: 'Slug', render: (val) => <code style={{ fontSize: '0.75rem' }}>{val}</code> },
-    { key: '_count', label: 'Products', render: (val) => val?.products ?? 0 },
-    { key: 'displayOrder', label: 'Order' },
-    { key: 'isActive', label: 'Status', render: (val) => (
-      <StatusBadge tone={val ? 'success' : 'neutral'} label={val ? 'Active' : 'Archived'} />
-    )},
-  ];
-
-  const heroImageUrl = crud.editing?.image ? `/images/collections/${crud.editing.image}` : '';
+  const filteredCollections = useMemo(() => {
+    const q = searchTerm.toLowerCase();
+    if (!q) return collections;
+    return collections.filter((c) =>
+      c.name.toLowerCase().includes(q) || (c.slug || '').toLowerCase().includes(q),
+    );
+  }, [collections, searchTerm]);
 
   return (
-    <div className="collections-page">
-      <PageHeader
-        icon={<Layers size={22} />}
-        title="Collections"
-        subtitle="Merchandising groupings — Premium, Signature, Flame & Bloom. Sit alongside Categories; one product can belong to many."
-        actions={canWrite ? (
-          <button className="btn btn--primary" onClick={openCreate}>
-            <Plus size={16} /> New Collection
+    <div className="ws-page collections-page">
+      <header className="ws-hero">
+        <div className="ws-hero__ornament" aria-hidden="true">
+          <span className="ws-hero__line" />
+          <span className="ws-hero__icon"><Layers size={18} /></span>
+          <span className="ws-hero__line" />
+        </div>
+        <p className="ws-hero__eyebrow">Merchandising</p>
+        <h1 className="ws-hero__title">Collections</h1>
+        <p className="ws-hero__sub">
+          Merchandising groupings — Premium, Signature, Flame &amp; Bloom. Sit alongside Categories; one product can belong to many.
+          <br />
+          <span className="ws-hero__sub--muted">
+            Each collection saves independently — your edits in one card won't affect another.
+          </span>
+        </p>
+        <div className="ws-hero__divider" aria-hidden="true" />
+      </header>
+
+      {canWrite && (
+        <div className="ws-list-actions">
+          <button className="btn btn--primary btn--sm" onClick={openNewDraft} disabled={!!newDraft}>
+            <Plus size={15} /> New Collection
           </button>
-        ) : null}
+        </div>
+      )}
+
+      <WorkspaceTabs
+        tabs={TABS.map((t) => ({ ...t, dirty: anyDirty || !!newDraft }))}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={tabsScrollRef}
+        ariaLabel="Collection sections"
+        panelIdPrefix="collections-panel"
       />
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={collections}
-          loading={loading}
-          actions={(row) => (
-            <>
-              {canWrite && <button className="icon-btn" title="Edit" onClick={() => openEdit(row)}><Edit2 size={16} /></button>}
-              {canDelete && <button className="icon-btn" title="Archive" onClick={() => crud.askDelete(row)}><Archive size={16} /></button>}
-            </>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                <span style={{ fontWeight: 600 }}>{row.name}</span>
-                <StatusBadge tone={row.isActive ? 'success' : 'neutral'} label={row.isActive ? 'Active' : 'Archived'} />
-              </div>
-              <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
-                <code style={{ fontSize: '.72rem' }}>{row.slug}</code>
-                <span>{row._count?.products ?? 0} products</span>
-                {row.displayOrder != null && <span>#{row.displayOrder}</span>}
-              </div>
-              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-            </div>
-          )}
-        />
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClear={() => setSearchTerm('')}
+        placeholder="Search by name or slug…"
+      />
+
+      <div className="ws-stack" role="tabpanel" id={`collections-panel-${activeTab}`} aria-labelledby={`ws-tab-${activeTab}`}>
+        {newDraft && canWrite && (
+          <NewCollectionCard
+            form={newDraft.form}
+            onField={setNewField}
+            onCancel={closeNewDraft}
+            onSave={submitNew}
+            saving={creating}
+          />
+        )}
+
+        {loading ? (
+          <LoadingState label="Loading collections..." />
+        ) : filteredCollections.length === 0 ? (
+          <EmptyState
+            icon={<Layers size={40} />}
+            title={searchTerm ? 'No matching collections' : 'No collections yet'}
+            description={searchTerm ? 'Try a different search term.' : 'Create your first merchandising collection to get started.'}
+          />
+        ) : (
+          filteredCollections.map((c) => {
+            const dirty = isCollectionDirty(c.id);
+            const busy = !!saving[c.id];
+            const uploading = uploadingId === c.id;
+            const form = forms[c.id] || pickFields(c);
+            const heroImageUrl = c.image ? `/images/collections/${c.image}` : '';
+            return (
+              <WorkspaceCard
+                key={c.id}
+                id={`collection-${c.id}`}
+                bodyIdPrefix="collections"
+                icon={Layers}
+                title={form.name || c.name || 'Unnamed collection'}
+                subtitle={buildCollectionSubtitle(c, form)}
+                collapsed={collapsed.has(c.id)}
+                onToggle={() => toggleCollapsed(c.id)}
+                dirty={dirty}
+                headerRight={
+                  <>
+                    {dirty && <WorkspaceDirtyBadge />}
+                    <StatusBadge tone={c.isActive ? 'success' : 'neutral'} label={c.isActive ? 'Active' : 'Archived'} />
+                  </>
+                }
+                footer={
+                  <>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="btn btn--outline btn--sm"
+                        onClick={() => askArchive(c)}
+                        disabled={busy || uploading}
+                      >
+                        <Archive size={14} /> <span>Archive</span>
+                      </button>
+                    )}
+                    {dirty && canWrite && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm ws-reset-btn"
+                        onClick={() => resetCollection(c.id)}
+                        disabled={busy}
+                      >
+                        <RotateCcw size={14} /> <span>Reset</span>
+                      </button>
+                    )}
+                    {canWrite && (
+                      <button
+                        type="button"
+                        className="btn btn--primary ws-save-btn"
+                        disabled={busy || uploading || !dirty}
+                        onClick={() => saveCollection(c.id)}
+                        aria-label={`Save ${form.name || c.name}`}
+                      >
+                        {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                        <span>{busy ? 'Saving…' : 'Save Changes'}</span>
+                      </button>
+                    )}
+                  </>
+                }
+              >
+                <div className="collection-form">
+                  <FormField label="Name" required>
+                    <input type="text" value={form.name} onChange={setField(c.id, 'name')} disabled={!canWrite} />
+                  </FormField>
+                  <FormField label="Description">
+                    <textarea
+                      rows={3}
+                      value={form.description}
+                      onChange={setField(c.id, 'description')}
+                      disabled={!canWrite}
+                      placeholder="A short editorial line shown on the storefront landing page."
+                    />
+                  </FormField>
+                  <FormField label="Display Order">
+                    <input type="number" value={form.displayOrder} onChange={setField(c.id, 'displayOrder')} disabled={!canWrite} />
+                  </FormField>
+                  <label className="collection-active-check">
+                    <input
+                      type="checkbox"
+                      checked={!!form.isActive}
+                      onChange={setField(c.id, 'isActive')}
+                      disabled={!canWrite}
+                    />
+                    Visible on the storefront
+                  </label>
+                  <FormField
+                    label="Hero image"
+                    hint={`Shown on /shop.html?collection=${c.slug}. Portrait storefront crop is 3:4 on mobile, 2:3 on desktop.`}
+                  >
+                    <ImageSlot
+                      label="Hero image"
+                      imageUrl={heroImageUrl}
+                      onUpload={canWrite ? (file) => handleImageUpload(c.id, file) : undefined}
+                      onRemove={canWrite ? () => handleImageRemove(c.id) : undefined}
+                      uploading={uploading}
+                      aspectRatio="3 / 4"
+                      maxWidth="240px"
+                      disabled={!canWrite}
+                      accept="image/jpeg,image/png,image/webp"
+                    />
+                  </FormField>
+                </div>
+              </WorkspaceCard>
+            );
+          })
+        )}
       </div>
 
-      <Drawer isOpen={isDrawerOpen} onClose={closeDrawer} title={crud.editing ? 'Edit Collection' : 'New Collection'} width={480}>
-        <form onSubmit={handleSubmit} className="col-form">
-          <FormField label="Name" required>
-            <input
-              type="text"
-              value={crud.form.name}
-              onChange={setField('name')}
-              required
-              placeholder="e.g. Flame & Bloom"
-            />
-          </FormField>
-          <FormField label="Description">
-            <textarea
-              rows={3}
-              value={crud.form.description}
-              onChange={setField('description')}
-              placeholder="A short editorial line shown on the storefront landing page."
-            />
-          </FormField>
-          <FormField label="Display Order">
-            <input
-              type="number"
-              value={crud.form.displayOrder}
-              onChange={setField('displayOrder')}
-            />
-          </FormField>
-
-          {/* Hero image slot — only shown once the collection has been
-              created (we need its id to upload against). Permission-gated:
-              a read-only admin sees the preview but no upload affordance. */}
-          {crud.editing && (
-            <FormField
-              label="Hero image"
-              hint={`Shown on /shop.html?collection=${crud.editing.slug}. Portrait storefront crop is 3:4 on mobile, 2:3 on desktop.`}
-            >
-              <ImageSlot
-                label="Hero image"
-                imageUrl={heroImageUrl}
-                onUpload={canWrite ? handleImageUpload : undefined}
-                onRemove={canWrite ? handleImageRemove : undefined}
-                uploading={uploadingImage}
-                aspectRatio="3 / 4"
-                maxWidth="240px"
-                disabled={!canWrite}
-                accept="image/jpeg,image/png,image/webp"
-              />
-            </FormField>
-          )}
-
-          <FormField label="Active">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
-              <input
-                type="checkbox"
-                checked={crud.form.isActive}
-                onChange={setField('isActive')}
-                style={{ width: 20, height: 20, accentColor: 'var(--y-base)' }}
-              />
-              <span>Visible on the storefront</span>
-            </label>
-          </FormField>
-
-          <div className="col-actions">
-            <button type="button" className="btn" onClick={closeDrawer} disabled={crud.submitting || uploadingImage}>Cancel</button>
-            <button type="submit" className="btn btn--primary" disabled={crud.submitting || uploadingImage || !canWrite}>
-              {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
-              <span>{crud.submitting ? 'Saving…' : crud.editing ? 'Save Changes' : 'Create Collection'}</span>
-            </button>
-          </div>
-        </form>
-      </Drawer>
-
       <ConfirmDelete
-        isOpen={!!crud.deleteTarget}
-        title={crud.deleteTarget ? `Archive "${crud.deleteTarget.name}"?` : 'Archive collection?'}
+        isOpen={!!deleteTarget}
+        title={deleteTarget ? `Archive "${deleteTarget.name}"?` : 'Archive collection?'}
         confirmLabel="Archive"
         destructive={false}
-        body={
-          <p>
-            This only works if the collection has no linked products. It hides
-            the collection from the storefront but keeps its data for reference.
-          </p>
-        }
-        onCancel={crud.cancelDelete}
+        body={<p>This only works if the collection has no linked products. It hides the collection from the storefront but keeps its data for reference.</p>}
+        onCancel={cancelArchive}
         onConfirm={confirmArchive}
-        busy={crud.deleting}
+        busy={deleting}
       />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .col-form { display: flex; flex-direction: column; }
-        .col-actions {
+        .ws-list-actions {
           display: flex;
-          flex-direction: column;
-          gap: var(--sp-2, 8px);
-          margin-top: var(--sp-3, 12px);
+          justify-content: stretch;
+          margin-bottom: var(--sp-2, 8px);
         }
-        .col-actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .ws-list-actions > * { flex: 1; justify-content: center; }
+
+        .collection-form { display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
+        .collection-active-check {
+          display: flex;
+          align-items: center;
+          gap: var(--sp-2, 8px);
+          font-size: 0.85rem;
+          color: var(--text-muted);
+          min-height: 44px;
+          cursor: pointer;
+        }
+        .collection-active-check input[type="checkbox"] {
+          width: 20px; height: 20px;
+          accent-color: var(--y-base);
+          cursor: pointer;
+        }
+
         @media (min-width: 640px) {
-          .col-actions { flex-direction: row; justify-content: flex-end; }
-          .col-actions .btn { width: auto; min-height: 40px; }
+          .ws-list-actions { justify-content: flex-end; }
+          .ws-list-actions > * { flex: 0 0 auto; }
+          .collection-active-check { min-height: 0; }
+          .collection-active-check input[type="checkbox"] { width: 16px; height: 16px; }
         }
       `}} />
     </div>
+  );
+}
+
+function buildCollectionSubtitle(c, form) {
+  const parts = [];
+  if (c.slug) parts.push(c.slug);
+  const productCount = c._count?.products ?? 0;
+  parts.push(`${productCount} product${productCount === 1 ? '' : 's'}`);
+  if ((form.displayOrder || c.displayOrder) != null) {
+    parts.push(`#${form.displayOrder || c.displayOrder}`);
+  }
+  return parts.join(' · ');
+}
+
+function NewCollectionCard({ form, onField, onCancel, onSave, saving }) {
+  const canSave = !!form.name?.trim() && !saving;
+  return (
+    <WorkspaceCard
+      id="new-collection"
+      bodyIdPrefix="collections"
+      icon={Plus}
+      title="New collection"
+      className="ws-card--new"
+      headerRight={
+        <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel} disabled={saving} aria-label="Cancel">
+          <X size={14} />
+        </button>
+      }
+      footer={
+        <>
+          <button type="button" className="btn btn--outline btn--sm" onClick={onCancel} disabled={saving}>Cancel</button>
+          <button type="button" className="btn btn--primary ws-save-btn" onClick={onSave} disabled={!canSave}>
+            {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+            <span>{saving ? 'Saving…' : 'Create Collection'}</span>
+          </button>
+        </>
+      }
+    >
+      <div className="collection-form">
+        <FormField label="Name" required>
+          <input type="text" value={form.name} onChange={onField('name')} placeholder="e.g. Flame & Bloom" autoFocus />
+        </FormField>
+        <FormField label="Description">
+          <textarea rows={3} value={form.description} onChange={onField('description')} placeholder="A short editorial line shown on the storefront landing page." />
+        </FormField>
+        <FormField label="Display Order">
+          <input type="number" value={form.displayOrder} onChange={onField('displayOrder')} />
+        </FormField>
+        <label className="collection-active-check">
+          <input type="checkbox" checked={!!form.isActive} onChange={onField('isActive')} />
+          Visible on the storefront
+        </label>
+        <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+          Hero image can be uploaded after creation — save first, then open the card.
+        </p>
+      </div>
+    </WorkspaceCard>
   );
 }
 
