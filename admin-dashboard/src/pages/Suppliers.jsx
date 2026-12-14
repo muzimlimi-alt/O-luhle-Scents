@@ -1,15 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { adminOpsApi } from '../services/api';
-import { Drawer } from '../components/Drawer';
-import { DataTable } from '../components/DataTable';
-import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { FilterBar } from '../components/FilterBar';
-import { useRowCrud } from '../hooks/useRowCrud';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { useDirtyKeys } from '../hooks/useDirtyKeys';
+import { useHashTab } from '../hooks/useHashTab';
+import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
-import { Truck, Plus, Mail, Phone, Loader2 } from 'lucide-react';
+import {
+  Truck, Plus, Mail, Phone, Save, Loader2, Trash2, X, RotateCcw,
+} from 'lucide-react';
+
+// Single-tab setup today for consistency with every other workspace page
+// (Settings, LegalPolicies, Content, AttributeDefinitions, Privacy — all
+// expose a WorkspaceTabs strip beneath the hero). When Suppliers grows a
+// natural grouping (active/archived, by region, etc.), add tab entries
+// here and nothing else in the page needs to change — WorkspaceTabs will
+// render the strip, useHashTab handles deep-linking, and the stack
+// filter already keys off activeTab.
+const TABS = [
+  { id: 'all', label: 'All suppliers', icon: Truck },
+];
+
+// Re-skinned on 2026-12-14 to match the Settings pattern — each supplier
+// is now a ws-card you expand to edit inline, with per-card Save + dirty
+// tracking. Drawer-based editing is gone. Keeps the Settings mental model:
+// pick the row you want, open it, make the edit, save it; the other rows
+// are untouched.
 
 const EMPTY_FORM = { name: '', contactEmail: '', phone: '' };
 
@@ -17,98 +38,210 @@ export function Suppliers() {
   const { showMessage } = useMessaging();
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => { fetchSuppliers(); }, []);
+  // Per-supplier state (keyed by supplier id).
+  // - baselines: last-saved values per supplier, for dirty-tracking.
+  // - forms: current form values per supplier, drives the inputs.
+  // - collapsed: which card bodies are hidden.
+  // - saving: per-supplier saving flag.
+  const [baselines, setBaselines] = useState({});
+  const [forms, setForms] = useState({});
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const [saving, setSaving] = useState({});
 
-  async function fetchSuppliers() {
+  // Delete-confirmation target.
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // New-supplier card: null when closed; shape { form } when open.
+  const [newDraft, setNewDraft] = useState(null);
+  const [creating, setCreating] = useState(false);
+
+  // Hash-synced active tab. One tab today; adding more is a matter of
+  // extending the TABS constant above.
+  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
+
+  const fetchSuppliers = useCallback(async () => {
     try {
+      setLoading(true);
       const data = await adminOpsApi.suppliers.list();
-      setSuppliers(data);
+      const next = Array.isArray(data) ? data : [];
+      setSuppliers(next);
+      // Rebuild baselines and forms. Preserve any mid-edit form values for
+      // cards that still exist so a background refresh doesn't clobber
+      // unsaved work.
+      setBaselines((prev) => {
+        const b = {};
+        for (const s of next) b[s.id] = pickFields(s);
+        return b;
+      });
+      setForms((prev) => {
+        const f = {};
+        for (const s of next) f[s.id] = prev[s.id] || pickFields(s);
+        return f;
+      });
+      // Collapse every supplier by default on first load; preserve what the
+      // admin had open on subsequent refreshes.
+      setCollapsed((prev) => (prev.size === 0 ? new Set(next.map((s) => s.id)) : prev));
     } catch (err) {
       console.error('Failed to fetch suppliers:', err);
       showMessage('error', 'Load Failed', 'Failed to load suppliers. Please refresh.');
     } finally {
       setLoading(false);
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const crud = useRowCrud({
-    api: {
-      create: (payload) => adminOpsApi.suppliers.create(payload),
-    },
-    emptyForm: EMPTY_FORM,
-    onAfterMutate: async (mode, row) => {
-      if (mode === 'create') {
-        showMessage(
-          'success',
-          'Partner Registered',
-          `${row?.name || 'Supplier'} has been added as a supplier.`,
-        );
-        setIsDrawerOpen(false);
-        crud.reset();
-        fetchSuppliers();
-      }
-    },
+  useEffect(() => { fetchSuppliers(); }, [fetchSuppliers]);
+
+  // Flat current/baseline maps for useDirtyKeys. Keys are `${id}.${field}`
+  // so useDirtyKeys' deep-equal operates per field.
+  const currentFlat = useMemo(() => flatten(forms), [forms]);
+  const baselineFlat = useMemo(() => flatten(baselines), [baselines]);
+  const { isDirty: isKeyDirty, anyDirty } = useDirtyKeys(currentFlat, baselineFlat);
+
+  const isSupplierDirty = (id) =>
+    isKeyDirty(`${id}.name`) ||
+    isKeyDirty(`${id}.contactEmail`) ||
+    isKeyDirty(`${id}.phone`);
+
+  // Covers close / reload / address-bar nav.
+  useBeforeUnloadDirty(anyDirty || !!newDraft);
+
+  const toggleCollapsed = (id) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
   });
 
-  const openCreate = () => {
-    crud.openCreate();
-    setIsDrawerOpen(true);
+  const setField = (id, key) => (e) => {
+    const value = e.target.value;
+    setForms((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), [key]: value } }));
   };
 
-  const closeDrawer = () => {
-    if (crud.submitting) return;
-    setIsDrawerOpen(false);
-    crud.reset();
+  const resetSupplier = (id) => {
+    setForms((prev) => ({ ...prev, [id]: { ...baselines[id] } }));
   };
 
-  const handleSubmit = async (e) => {
+  const saveSupplier = async (id) => {
+    const form = forms[id];
+    if (!form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A supplier needs a name.');
+      return;
+    }
+    setSaving((prev) => ({ ...prev, [id]: true }));
+    // Snapshot BEFORE the request — concurrency rule: if the admin edits
+    // again mid-save, baseline bumps to what we actually sent, not to
+    // what's currently in the form.
+    const snapshot = { name: form.name.trim(), contactEmail: form.contactEmail || '', phone: form.phone || '' };
     try {
-      await crud.handleSubmit(e);
+      const updated = await adminOpsApi.suppliers.update(id, snapshot);
+      setBaselines((prev) => ({ ...prev, [id]: pickFields(updated) }));
+      // Patch the row in the list so the card title updates immediately
+      // without a full refetch.
+      setSuppliers((prev) => prev.map((s) => (s.id === id ? { ...s, ...updated } : s)));
+      showMessage('success', 'Supplier Saved', `${updated.name} has been updated.`);
     } catch (err) {
-      showMessage('error', 'Registration Failed', err.message);
+      showMessage('error', 'Save Failed', err.message);
+    } finally {
+      setSaving((prev) => ({ ...prev, [id]: false }));
     }
   };
 
-  const setField = (key) => (e) => crud.setForm((f) => ({ ...f, [key]: e.target.value }));
+  const askDelete = (supplier) => setDeleteTarget(supplier);
+  const cancelDelete = () => { if (!deleting) setDeleteTarget(null); };
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await adminOpsApi.suppliers.delete(deleteTarget.id);
+      showMessage('success', 'Supplier Removed', `${deleteTarget.name} has been deleted.`);
+      setDeleteTarget(null);
+      await fetchSuppliers();
+    } catch (err) {
+      showMessage('error', 'Delete Failed', err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
-  const filteredSuppliers = suppliers.filter((s) =>
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.contactEmail.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+  // ── New-supplier card ──
+  const openNewDraft = () => setNewDraft({ form: { ...EMPTY_FORM } });
+  const closeNewDraft = () => { if (!creating) setNewDraft(null); };
+  const setNewField = (key) => (e) => {
+    const value = e.target.value;
+    setNewDraft((prev) => (prev ? { ...prev, form: { ...prev.form, [key]: value } } : prev));
+  };
+  const submitNew = async () => {
+    if (!newDraft?.form?.name?.trim()) {
+      showMessage('warning', 'Name required', 'A supplier needs a name.');
+      return;
+    }
+    setCreating(true);
+    try {
+      const created = await adminOpsApi.suppliers.create({
+        name: newDraft.form.name.trim(),
+        contactEmail: newDraft.form.contactEmail || null,
+        phone: newDraft.form.phone || null,
+      });
+      showMessage('success', 'Partner Registered', `${created.name} has been added as a supplier.`);
+      setNewDraft(null);
+      await fetchSuppliers();
+    } catch (err) {
+      showMessage('error', 'Registration Failed', err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
 
-  const columns = [
-    { key: 'name', label: 'Supplier', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 600 }}>
-        <Truck size={16} color="var(--color-primary)" /> {val}
-      </div>
-    )},
-    { key: 'contactEmail', label: 'Email', render: (val) => (
-      <a href={`mailto:${val}`} style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-text)' }}>
-        <Mail size={13} color="var(--color-text-muted)" /> {val}
-      </a>
-    )},
-    { key: 'phone', label: 'Phone', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <Phone size={13} color="var(--color-text-muted)" /> {val || '—'}
-      </div>
-    )},
-    { key: 'createdAt', label: 'Partner Since', render: (val) => new Date(val).toLocaleDateString() },
-  ];
+  // ── Rendering ──
+  const filteredSuppliers = useMemo(() => {
+    const q = searchTerm.toLowerCase();
+    if (!q) return suppliers;
+    return suppliers.filter((s) =>
+      s.name.toLowerCase().includes(q) ||
+      (s.contactEmail || '').toLowerCase().includes(q),
+    );
+  }, [suppliers, searchTerm]);
 
   return (
-    <div className="suppliers-page animate-fade-in">
-      <PageHeader
-        icon={<Truck size={22} />}
-        title="Suppliers"
-        subtitle="Distribution and raw material fulfillment partners."
-        actions={(
-          <button className="btn btn--primary" onClick={openCreate}>
-            <Plus size={18} /> Register Partner
-          </button>
-        )}
+    <div className="ws-page suppliers-page">
+      <header className="ws-hero">
+        <div className="ws-hero__ornament" aria-hidden="true">
+          <span className="ws-hero__line" />
+          <span className="ws-hero__icon"><Truck size={18} /></span>
+          <span className="ws-hero__line" />
+        </div>
+        <p className="ws-hero__eyebrow">Fulfilment Network</p>
+        <h1 className="ws-hero__title">Suppliers</h1>
+        <p className="ws-hero__sub">
+          Distribution and raw material fulfillment partners.
+          <br />
+          <span className="ws-hero__sub--muted">
+            Each supplier saves independently — your edits in one card won't affect another.
+          </span>
+        </p>
+        <div className="ws-hero__divider" aria-hidden="true" />
+      </header>
+
+      <div className="suppliers-actions">
+        <button
+          className="btn btn--primary btn--sm"
+          onClick={openNewDraft}
+          disabled={!!newDraft}
+        >
+          <Plus size={15} /> Register Partner
+        </button>
+      </div>
+
+      <WorkspaceTabs
+        tabs={TABS.map((t) => ({ ...t, dirty: anyDirty || !!newDraft }))}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={tabsScrollRef}
+        ariaLabel="Supplier sections"
+        panelIdPrefix="suppliers-panel"
       />
 
       <FilterBar
@@ -118,106 +251,338 @@ export function Suppliers() {
         placeholder="Search by name or email…"
       />
 
-      {loading ? (
-        <LoadingState label="Loading suppliers..." />
-      ) : (
-        <div className="card">
-          <DataTable
-            columns={columns}
-            data={filteredSuppliers}
-            emptyState={<EmptyState icon={<Truck size={40} />} title="No suppliers yet" description="Register your first distribution partner to get started." />}
-            mobileCardRenderer={(s) => (
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-                  <Truck size={16} color="var(--y-base)" />
-                  <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{s.name}</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-2)', fontSize: '.83rem', color: 'var(--text-secondary)' }}>
-                  <a href={`mailto:${s.contactEmail}`} style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'inherit' }}>
-                    <Mail size={12} color="var(--text-muted)" /> {s.contactEmail}
-                  </a>
-                  {s.phone && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Phone size={12} color="var(--text-muted)" /> {s.phone}
-                    </div>
-                  )}
-                  <div style={{ color: 'var(--text-muted)', fontSize: '.72rem' }}>Partner since {new Date(s.createdAt).toLocaleDateString()}</div>
-                </div>
-              </div>
-            )}
+      <div
+        className="ws-stack"
+        role="tabpanel"
+        id={`suppliers-panel-${activeTab}`}
+        aria-labelledby={`ws-tab-${activeTab}`}
+      >
+        {newDraft && (
+          <NewSupplierCard
+            form={newDraft.form}
+            onField={setNewField}
+            onCancel={closeNewDraft}
+            onSave={submitNew}
+            saving={creating}
           />
-        </div>
-      )}
+        )}
 
-      <Drawer isOpen={isDrawerOpen} onClose={closeDrawer} title="Register Partner" width={480}>
-        <form onSubmit={handleSubmit} className="suppliers-form">
-          <FormField label="Company Name" required>
-            <input
-              type="text"
-              value={crud.form.name}
-              onChange={setField('name')}
-              required
-              placeholder="e.g. Grasse Essence Co."
-            />
-          </FormField>
-          <FormField label="Email" required>
-            <input
-              type="email"
-              value={crud.form.contactEmail}
-              onChange={setField('contactEmail')}
-              required
-              placeholder="fulfillment@grasse.com"
-            />
-          </FormField>
-          <FormField label="Phone">
-            <input
-              type="tel"
-              value={crud.form.phone}
-              onChange={setField('phone')}
-              placeholder="+33 4 00 00 00 00"
-            />
-          </FormField>
+        {loading ? (
+          <LoadingState label="Loading suppliers..." />
+        ) : filteredSuppliers.length === 0 ? (
+          <EmptyState
+            icon={<Truck size={40} />}
+            title={searchTerm ? 'No matching suppliers' : 'No suppliers yet'}
+            description={searchTerm ? 'Try a different search term.' : 'Register your first distribution partner to get started.'}
+          />
+        ) : (
+          filteredSuppliers.map((s) => {
+            const dirty = isSupplierDirty(s.id);
+            const busy = !!saving[s.id];
+            const form = forms[s.id] || pickFields(s);
+            return (
+              <WorkspaceCard
+                key={s.id}
+                id={`supplier-${s.id}`}
+                bodyIdPrefix="suppliers"
+                icon={Truck}
+                title={form.name || s.name || 'Unnamed supplier'}
+                subtitle={buildSupplierSubtitle(s)}
+                collapsed={collapsed.has(s.id)}
+                onToggle={() => toggleCollapsed(s.id)}
+                dirty={dirty}
+                headerRight={dirty ? <WorkspaceDirtyBadge /> : null}
+                footer={
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--outline btn--sm"
+                      onClick={() => askDelete(s)}
+                      disabled={busy}
+                    >
+                      <Trash2 size={14} /> <span>Delete</span>
+                    </button>
+                    {dirty && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm ws-reset-btn"
+                        onClick={() => resetSupplier(s.id)}
+                        disabled={busy}
+                      >
+                        <RotateCcw size={14} /> <span>Reset</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn--primary ws-save-btn"
+                      disabled={busy || !dirty}
+                      onClick={() => saveSupplier(s.id)}
+                      aria-label={`Save ${form.name || s.name}`}
+                    >
+                      {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                      <span>{busy ? 'Saving…' : 'Save Changes'}</span>
+                    </button>
+                  </>
+                }
+              >
+                <div className="suppliers-form">
+                  <FormField label="Company Name" required>
+                    <input
+                      type="text"
+                      value={form.name}
+                      onChange={setField(s.id, 'name')}
+                      placeholder="e.g. Grasse Essence Co."
+                    />
+                  </FormField>
+                  <FormField label="Email">
+                    <div className="suppliers-input">
+                      <input
+                        type="email"
+                        value={form.contactEmail}
+                        onChange={setField(s.id, 'contactEmail')}
+                        placeholder="fulfillment@grasse.com"
+                      />
+                      {s.contactEmail && (
+                        <a
+                          className="suppliers-input__adornment"
+                          href={`mailto:${s.contactEmail}`}
+                          aria-label={`Email ${s.name}`}
+                          title="Send email"
+                        >
+                          <Mail size={14} />
+                        </a>
+                      )}
+                    </div>
+                  </FormField>
+                  <FormField label="Phone">
+                    <div className="suppliers-input">
+                      <input
+                        type="tel"
+                        value={form.phone}
+                        onChange={setField(s.id, 'phone')}
+                        placeholder="+33 4 00 00 00 00"
+                      />
+                      {s.phone && (
+                        <a
+                          className="suppliers-input__adornment"
+                          href={`tel:${s.phone.replace(/\s+/g, '')}`}
+                          aria-label={`Call ${s.name}`}
+                          title="Call"
+                        >
+                          <Phone size={14} />
+                        </a>
+                      )}
+                    </div>
+                  </FormField>
+                  <div className="suppliers-meta">
+                    {s.createdAt && (
+                      <span>
+                        <Mail size={12} /> Partner since{' '}
+                        {new Date(s.createdAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </WorkspaceCard>
+            );
+          })
+        )}
+      </div>
 
-          <div className="suppliers-form__actions">
-            <button type="button" className="btn btn--outline" onClick={closeDrawer} disabled={crud.submitting}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn--primary" disabled={crud.submitting}>
-              {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
-              <span>{crud.submitting ? 'Registering…' : 'Register Partner'}</span>
-            </button>
-          </div>
-        </form>
-      </Drawer>
+      <ConfirmDelete
+        isOpen={!!deleteTarget}
+        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete supplier?'}
+        body={<p>This removes the supplier record. Products previously linked to this supplier will no longer show them as a source.</p>}
+        onCancel={cancelDelete}
+        onConfirm={confirmDelete}
+        busy={deleting}
+      />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        /* Mobile-first. Everything the old .elite-suppliers-container +
-           .atelier-discovery + .modal-actions-elite blocks did, now using
-           the shared FilterBar + standard page-level spacing. */
-        .suppliers-page {
-          padding: var(--sp-4, 16px);
-          max-width: 1400px;
-          margin: 0 auto;
-          min-height: 100vh;
-        }
-        .suppliers-form { display: flex; flex-direction: column; }
-        .suppliers-form__actions {
+        /* Mobile-first. Mirrors the Settings page rhythm: hero on top,
+           action row above the card stack, FilterBar, ws-stack of
+           WorkspaceCards underneath. */
+        .suppliers-actions {
           display: flex;
-          flex-direction: column;
-          gap: var(--sp-2, 8px);
-          margin-top: var(--sp-4, 16px);
+          justify-content: stretch;
+          margin-bottom: var(--sp-2, 8px);
         }
-        .suppliers-form__actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .suppliers-actions > * { flex: 1; justify-content: center; }
+
+        .suppliers-form { display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
+        .suppliers-meta {
+          display: flex;
+          gap: var(--sp-3, 12px);
+          align-items: center;
+          flex-wrap: wrap;
+          font-size: 0.74rem;
+          color: var(--text-muted);
+          padding-top: var(--sp-2, 8px);
+          margin-top: var(--sp-2, 8px);
+          border-top: 1px dashed var(--border-low);
+        }
+        .suppliers-meta span {
+          display: inline-flex; align-items: center; gap: 6px;
+        }
+
+        /* Email / Phone fields use an in-input adornment so the mail/tel
+           icon sits inside the input's right edge (same visual pattern as
+           FilterBar's clear button). Reserves 44px of right-padding on
+           the input for the icon on mobile, 40px on sm+. */
+        .suppliers-input {
+          position: relative;
+          width: 100%;
+        }
+        .suppliers-input > input,
+        .suppliers-input > input.form-input {
+          width: 100%;
+          padding-right: 48px;
+        }
+        .suppliers-input__adornment {
+          position: absolute;
+          top: 50%;
+          right: 4px;
+          transform: translateY(-50%);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 36px;
+          height: 36px;
+          border: 0;
+          border-radius: calc(var(--r, 8px) - 2px);
+          color: var(--text-muted);
+          background: transparent;
+          text-decoration: none;
+          transition: color 0.18s ease, background 0.18s ease;
+          cursor: pointer;
+          touch-action: manipulation;
+        }
+        .suppliers-input__adornment:hover {
+          color: var(--y-base);
+          background: rgba(var(--y-rgb, 212,175,55), 0.08);
+        }
+        .suppliers-input__adornment:focus-visible {
+          outline: none;
+          box-shadow: 0 0 0 2px var(--y-glow, rgba(212,175,55,.4));
+        }
+
         @media (min-width: 640px) {
-          .suppliers-page { padding: var(--sp-5, 20px); }
-          .suppliers-form__actions { flex-direction: row; justify-content: flex-end; }
-          .suppliers-form__actions .btn { width: auto; min-height: 40px; }
-        }
-        @media (min-width: 1024px) {
-          .suppliers-page { padding: var(--sp-7, 28px); }
+          .suppliers-actions { justify-content: flex-end; }
+          .suppliers-actions > * { flex: 0 0 auto; }
+          .suppliers-input > input,
+          .suppliers-input > input.form-input { padding-right: 44px; }
+          .suppliers-input__adornment { width: 32px; height: 32px; }
         }
       `}} />
     </div>
+  );
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────
+
+function pickFields(s) {
+  return {
+    name: s.name || '',
+    contactEmail: s.contactEmail || '',
+    phone: s.phone || '',
+  };
+}
+
+function flatten(formsById) {
+  const out = {};
+  for (const id of Object.keys(formsById || {})) {
+    const f = formsById[id] || {};
+    out[`${id}.name`] = f.name || '';
+    out[`${id}.contactEmail`] = f.contactEmail || '';
+    out[`${id}.phone`] = f.phone || '';
+  }
+  return out;
+}
+
+// Build the one-line glance string shown under the supplier name when
+// the card is collapsed — preserves the DataTable's at-a-glance email /
+// phone / "partner since" affordance, so admins don't have to expand
+// every card to scan their network.
+function buildSupplierSubtitle(s) {
+  const parts = [];
+  if (s.contactEmail) parts.push(s.contactEmail);
+  if (s.phone) parts.push(s.phone);
+  if (s.createdAt) {
+    parts.push(`Partner since ${new Date(s.createdAt).toLocaleDateString()}`);
+  }
+  return parts.length ? parts.join(' · ') : null;
+}
+
+// ─── New-supplier card ───────────────────────────────────────────────────
+// Non-collapsible WorkspaceCard that lives at the top of the stack while
+// an admin is registering a new partner. Cancel discards, Save creates.
+function NewSupplierCard({ form, onField, onCancel, onSave, saving }) {
+  // Save button stays disabled until the required name is non-empty,
+  // matching the server's validation (400 on empty name).
+  const canSave = !!form.name?.trim() && !saving;
+  return (
+    <WorkspaceCard
+      id="new-supplier"
+      bodyIdPrefix="suppliers"
+      icon={Plus}
+      title="Register partner"
+      className="ws-card--new"
+      headerRight={
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={onCancel}
+          disabled={saving}
+          aria-label="Cancel registration"
+        >
+          <X size={14} />
+        </button>
+      }
+      footer={
+        <>
+          <button type="button" className="btn btn--outline btn--sm" onClick={onCancel} disabled={saving}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary ws-save-btn"
+            onClick={onSave}
+            disabled={!canSave}
+          >
+            {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+            <span>{saving ? 'Registering…' : 'Register Partner'}</span>
+          </button>
+        </>
+      }
+    >
+      <div className="suppliers-form">
+        <FormField label="Company Name" required>
+          <input
+            type="text"
+            value={form.name}
+            onChange={onField('name')}
+            placeholder="e.g. Grasse Essence Co."
+            autoFocus
+          />
+        </FormField>
+        <FormField label="Email">
+          <input
+            type="email"
+            value={form.contactEmail}
+            onChange={onField('contactEmail')}
+            placeholder="fulfillment@grasse.com"
+          />
+        </FormField>
+        <FormField label="Phone">
+          <input
+            type="tel"
+            value={form.phone}
+            onChange={onField('phone')}
+            placeholder="+33 4 00 00 00 00"
+          />
+        </FormField>
+      </div>
+    </WorkspaceCard>
   );
 }
 

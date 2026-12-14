@@ -33,6 +33,10 @@ import { ChevronDown } from 'lucide-react';
  * - icon: lucide icon component rendered gold in the header.
  * - title: card title (h3).
  * - collapsed / onToggle: controlled collapse state.
+ * - subtitle: optional ReactNode rendered beneath the h3 title in the
+ *             header, in muted text. Use for at-a-glance metadata that
+ *             should stay visible even when the card is collapsed (an
+ *             email, a phone, a count). Keep it short — one line.
  * - headerRight: ReactNode slot BEFORE the chevron in the header cluster.
  *                Use for dirty pills, StatusBadge, etc. Keep it to
  *                read-only indicators — interactive controls inside the
@@ -58,6 +62,7 @@ export function WorkspaceCard({
   bodyIdPrefix = 'workspace-body',
   icon: Icon,
   title,
+  subtitle = null,
   collapsed = false,
   onToggle,
   headerRight = null,
@@ -91,6 +96,17 @@ export function WorkspaceCard({
   // Non-collapsible variant: when onToggle is omitted the card has no
   // chevron and the header is a plain div, not a button. Preserves
   // workflows like NewPolicyCard where the card is always expanded.
+  // Headings wrap both title and the optional subtitle so they stack
+  // vertically inside the header. No subtitle → plain h3 as before.
+  const heading = subtitle ? (
+    <div className="ws-card-heading">
+      <h3>{title}</h3>
+      <div className="ws-card-subtitle">{subtitle}</div>
+    </div>
+  ) : (
+    <h3>{title}</h3>
+  );
+
   const collapsible = typeof onToggle === 'function';
   const header = collapsible ? (
     <button
@@ -101,7 +117,7 @@ export function WorkspaceCard({
       onClick={onToggle}
     >
       {Icon && <Icon size={resolvedIconSize} color={iconColor} aria-hidden="true" />}
-      <h3>{title}</h3>
+      {heading}
       <span className="ws-card-header-right">
         {headerRight}
         <ChevronDown size={resolvedChevronSize} className="ws-card-chevron" aria-hidden="true" />
@@ -110,7 +126,7 @@ export function WorkspaceCard({
   ) : (
     <div className="ws-card-header">
       {Icon && <Icon size={resolvedIconSize} color={iconColor} aria-hidden="true" />}
-      <h3>{title}</h3>
+      {heading}
       {headerRight && <span className="ws-card-header-right">{headerRight}</span>}
     </div>
   );

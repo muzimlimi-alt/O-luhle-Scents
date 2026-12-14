@@ -143,6 +143,51 @@ router.post('/suppliers', requireAdmin, async (req, res, next) => {
   }
 })
 
+// Update + delete added to support Settings-style per-card edit on the
+// admin page. Validation mirrors create.
+router.put('/suppliers/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const { id } = req.params
+    const { name, contactEmail, phone } = req.body
+    if (name !== undefined) {
+      if (!name?.trim()) return res.status(400).json({ error: 'Supplier name is required' })
+      if (name.length > 150) return res.status(400).json({ error: 'Supplier name must be 150 characters or fewer' })
+    }
+    const data = {}
+    if (name !== undefined) data.name = name.trim()
+    if (contactEmail !== undefined) data.contactEmail = contactEmail || null
+    if (phone !== undefined) data.phone = phone || null
+    const supplier = await prisma.supplier.update({ where: { id }, data })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'UPDATE_SUPPLIER', entity: 'Supplier', entityId: supplier.id, details: { name: supplier.name } }
+    })
+    res.json(supplier)
+  } catch (err) {
+    if (err?.code === 'P2025') return res.status(404).json({ error: 'Supplier not found' })
+    next(err)
+  }
+})
+
+router.delete('/suppliers/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const { id } = req.params
+    // Snapshot the name for the audit trail before deletion.
+    const existing = await prisma.supplier.findUnique({ where: { id }, select: { name: true } })
+    if (!existing) return res.status(404).json({ error: 'Supplier not found' })
+    await prisma.supplier.delete({ where: { id } })
+    await prisma.auditLog.create({
+      data: { adminUserId: req.adminId, action: 'DELETE_SUPPLIER', entity: 'Supplier', entityId: id, details: { name: existing.name } }
+    })
+    res.status(204).end()
+  } catch (err) {
+    // P2003: still linked by ProductSupplier or similar.
+    if (err?.code === 'P2003') {
+      return res.status(409).json({ error: 'Cannot delete — supplier is still linked to one or more products.' })
+    }
+    next(err)
+  }
+})
+
 import { sendRestockNotification, payPurchase } from '../lib/supplierService.js'
 
 // Restock Alert
@@ -846,6 +891,7 @@ router.patch('/admin-users/:id/password', requireRole('admin'), async (req, res,
         where: { id: req.params.id },
         data: { passwordHash }
       })
+      await tx.adminSession.deleteMany({ where: { adminUserId: req.params.id } })
       await tx.auditLog.create({
         data: { adminUserId: req.adminId, action: 'RESET_PASSWORD', entity: 'AdminUser', entityId: req.params.id }
       })

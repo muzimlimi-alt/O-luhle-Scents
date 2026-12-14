@@ -34,20 +34,26 @@ async function resolveErrorData(error) {
   }
 }
 
+let isRedirectingToLogin = false;
+
 // Error Interceptor for Global Feedback
 api.interceptors.response.use(
   (response) => response.data,
   async (error) => {
     const status = error.response?.status;
+    const url = error.config?.url || '';
     const data = await resolveErrorData(error);
     const message = data?.message || data?.error || error.message || 'API Communication Error';
 
-    if (status === 401) {
+    if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/logout')) {
       localStorage.removeItem('toca_admin_token');
-      // Only notify if not already on login page
-      if (!window.location.pathname.includes('/login')) {
+      if (!isRedirectingToLogin && !window.location.pathname.includes('/login')) {
+        isRedirectingToLogin = true;
         dispatchAdminMessage('error', 'Session Expired', 'Please log in again to continue.');
-        window.location.href = '/login';
+        const returnTo = window.location.pathname + window.location.search;
+        const returnParam = returnTo && returnTo !== '/admin' && returnTo !== '/admin/'
+          ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+        window.location.href = `/admin/login${returnParam}`;
       }
     } else if (status === 403) {
       dispatchAdminMessage('error', 'Access Denied', 'You do not have permission for this artisanal operation.');
@@ -245,6 +251,8 @@ export const adminOpsApi = {
   suppliers: {
     list: () => api.get('/admin/ops/suppliers'),
     create: (data) => api.post('/admin/ops/suppliers', data),
+    update: (id, data) => api.put(`/admin/ops/suppliers/${id}`, data),
+    delete: (id) => api.delete(`/admin/ops/suppliers/${id}`),
   },
 
   purchases: {
