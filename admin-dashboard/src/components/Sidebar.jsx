@@ -44,7 +44,10 @@ import {
   Megaphone,
   MessageSquare,
   Heart,
-  Scale
+  Scale,
+  Gift,
+  TrendingUp,
+  Compass,
 } from 'lucide-react';
 
 // Single source of truth for the sidebar navigation — seven functional
@@ -69,6 +72,9 @@ const NAV = [
           { path: '/collections', label: 'Collections', icon: <Layers size={16} /> },
           { path: '/attributes', label: 'Attributes', icon: <SlidersHorizontal size={16} /> },
           { path: '/catalogue-imports', label: 'Catalogue Imports', icon: <FileText size={16} /> },
+          { path: '/gift-sets', label: 'Gift Sets', icon: <Gift size={16} /> },
+          { path: '/bestsellers', label: 'Bestsellers & Featured', icon: <TrendingUp size={16} /> },
+          { path: '/scent-discovery', label: 'Scent Discovery', icon: <Compass size={16} /> },
         ]
       },
       {

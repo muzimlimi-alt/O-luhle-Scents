@@ -51,6 +51,9 @@ const Campaigns          = lazy(() => n(import('./pages/Campaigns'),          'C
 const Reviews            = lazy(() => n(import('./pages/Reviews'),            'Reviews'));
 const Wishlists          = lazy(() => n(import('./pages/Wishlists'),          'Wishlists'));
 const LegalPolicies      = lazy(() => n(import('./pages/LegalPolicies'),      'LegalPolicies'));
+const GiftSets           = lazy(() => n(import('./pages/GiftSets'),           'GiftSets'));
+const BestsellersAndFeatured = lazy(() => n(import('./pages/BestsellersAndFeatured'), 'BestsellersAndFeatured'));
+const ScentDiscovery     = lazy(() => n(import('./pages/ScentDiscovery'),     'ScentDiscovery'));
 
 // Protective Layer
 const ProtectedRoute = ({ children }) => {
@@ -103,6 +106,9 @@ function App() {
               <Route path="catalogue-imports" element={<CatalogueImports />} />
               <Route path="attributes" element={<AttributeDefinitions />} />
               <Route path="inventory" element={<Inventory />} />
+              <Route path="gift-sets" element={<GiftSets />} />
+              <Route path="bestsellers" element={<BestsellersAndFeatured />} />
+              <Route path="scent-discovery" element={<ScentDiscovery />} />
               <Route path="orders" element={<Orders />} />
               <Route path="payments" element={<Payments />} />
               <Route path="customers" element={<Customers />} />
