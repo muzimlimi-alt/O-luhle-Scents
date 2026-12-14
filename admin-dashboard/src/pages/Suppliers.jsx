@@ -6,21 +6,21 @@ import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { FilterBar } from '../components/FilterBar';
+import { useRowCrud } from '../hooks/useRowCrud';
 import { useMessaging } from '../context/MessagingContext';
-import { Truck, Plus, Mail, Phone, Search } from 'lucide-react';
+import { Truck, Plus, Mail, Phone, Loader2 } from 'lucide-react';
+
+const EMPTY_FORM = { name: '', contactEmail: '', phone: '' };
 
 export function Suppliers() {
   const { showMessage } = useMessaging();
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [newSupplier, setNewSupplier] = useState({ name: '', contactEmail: '', phone: '' });
-  const [submitting, setSubmitting] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    fetchSuppliers();
-  }, []);
+  useEffect(() => { fetchSuppliers(); }, []);
 
   async function fetchSuppliers() {
     try {
@@ -34,25 +34,49 @@ export function Suppliers() {
     }
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setSubmitting(true);
+  const crud = useRowCrud({
+    api: {
+      create: (payload) => adminOpsApi.suppliers.create(payload),
+    },
+    emptyForm: EMPTY_FORM,
+    onAfterMutate: async (mode, row) => {
+      if (mode === 'create') {
+        showMessage(
+          'success',
+          'Partner Registered',
+          `${row?.name || 'Supplier'} has been added as a supplier.`,
+        );
+        setIsDrawerOpen(false);
+        crud.reset();
+        fetchSuppliers();
+      }
+    },
+  });
+
+  const openCreate = () => {
+    crud.openCreate();
+    setIsDrawerOpen(true);
+  };
+
+  const closeDrawer = () => {
+    if (crud.submitting) return;
+    setIsDrawerOpen(false);
+    crud.reset();
+  };
+
+  const handleSubmit = async (e) => {
     try {
-      await adminOpsApi.suppliers.create(newSupplier);
-      showMessage('success', 'Partner Registered', `${newSupplier.name} has been added as a supplier.`);
-      setShowModal(false);
-      setNewSupplier({ name: '', contactEmail: '', phone: '' });
-      fetchSuppliers();
+      await crud.handleSubmit(e);
     } catch (err) {
       showMessage('error', 'Registration Failed', err.message);
-    } finally {
-      setSubmitting(false);
     }
-  }
+  };
 
-  const filteredSuppliers = suppliers.filter(s => 
+  const setField = (key) => (e) => crud.setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const filteredSuppliers = suppliers.filter((s) =>
     s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.contactEmail.toLowerCase().includes(searchTerm.toLowerCase())
+    s.contactEmail.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   const columns = [
@@ -75,31 +99,24 @@ export function Suppliers() {
   ];
 
   return (
-    <div className="elite-suppliers-container animate-fade-in">
+    <div className="suppliers-page animate-fade-in">
       <PageHeader
         icon={<Truck size={22} />}
         title="Suppliers"
         subtitle="Distribution and raw material fulfillment partners."
         actions={(
-          <button className="btn btn--primary" onClick={() => setShowModal(true)}>
+          <button className="btn btn--primary" onClick={openCreate}>
             <Plus size={18} /> Register Partner
           </button>
         )}
       />
 
-      <div className="atelier-discovery">
-        <div className="search-glass-wrapper">
-          <Search size={18} className="glass-icon" />
-          <input
-            type="text"
-            aria-label="Search suppliers by name or email"
-            className="search-glass-input"
-            placeholder="Search by name or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-      </div>
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClear={() => setSearchTerm('')}
+        placeholder="Search by name or email…"
+      />
 
       {loading ? (
         <LoadingState label="Loading suppliers..." />
@@ -132,13 +149,13 @@ export function Suppliers() {
         </div>
       )}
 
-      <Drawer isOpen={showModal} onClose={() => setShowModal(false)} title="Register Partner" width={480}>
-        <form onSubmit={handleSubmit} className="elite-form">
+      <Drawer isOpen={isDrawerOpen} onClose={closeDrawer} title="Register Partner" width={480}>
+        <form onSubmit={handleSubmit} className="suppliers-form">
           <FormField label="Company Name" required>
             <input
               type="text"
-              value={newSupplier.name}
-              onChange={e => setNewSupplier({...newSupplier, name: e.target.value})}
+              value={crud.form.name}
+              onChange={setField('name')}
               required
               placeholder="e.g. Grasse Essence Co."
             />
@@ -146,8 +163,8 @@ export function Suppliers() {
           <FormField label="Email" required>
             <input
               type="email"
-              value={newSupplier.contactEmail}
-              onChange={e => setNewSupplier({...newSupplier, contactEmail: e.target.value})}
+              value={crud.form.contactEmail}
+              onChange={setField('contactEmail')}
               required
               placeholder="fulfillment@grasse.com"
             />
@@ -155,41 +172,53 @@ export function Suppliers() {
           <FormField label="Phone">
             <input
               type="tel"
-              value={newSupplier.phone}
-              onChange={e => setNewSupplier({...newSupplier, phone: e.target.value})}
+              value={crud.form.phone}
+              onChange={setField('phone')}
               placeholder="+33 4 00 00 00 00"
             />
           </FormField>
 
-          <div className="modal-actions-elite">
-            <button type="submit" className="btn btn--primary" disabled={submitting}>
-              {submitting ? 'Registering...' : 'Register Partner'}
+          <div className="suppliers-form__actions">
+            <button type="button" className="btn btn--outline" onClick={closeDrawer} disabled={crud.submitting}>
+              Cancel
             </button>
-            <button type="button" className="btn btn--outline" onClick={() => setShowModal(false)}>Cancel</button>
+            <button type="submit" className="btn btn--primary" disabled={crud.submitting}>
+              {crud.submitting ? <Loader2 size={14} className="spin" /> : null}
+              <span>{crud.submitting ? 'Registering…' : 'Register Partner'}</span>
+            </button>
           </div>
         </form>
       </Drawer>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .elite-suppliers-container { padding: var(--sp-7); max-width: 1400px; margin: 0 auto; min-height: 100vh; }
-
-        .atelier-discovery { margin-bottom: var(--sp-6); }
-        .search-glass-wrapper { position: relative; background: var(--bg-elevated); border: 1.5px solid var(--border-default); border-radius: var(--r); padding: var(--sp-3) var(--sp-4); display: flex; align-items: center; max-width: 500px; }
-        .search-glass-input { background: none; border: none; color: var(--text-primary); width: 100%; outline: none; margin-left: var(--sp-3); font-size: 0.9rem; font-family: var(--f-body); font-weight: 300; }
-
-        .elite-form { display: flex; flex-direction: column; }
-        .modal-actions-elite { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); }
-
-        @media (max-width: 768px) {
-          .atelier-discovery { flex-direction: column; align-items: stretch; }
-          .elite-suppliers-container { padding: var(--sp-5); }
-          .search-glass-wrapper { max-width: 100%; }
+        /* Mobile-first. Everything the old .elite-suppliers-container +
+           .atelier-discovery + .modal-actions-elite blocks did, now using
+           the shared FilterBar + standard page-level spacing. */
+        .suppliers-page {
+          padding: var(--sp-4, 16px);
+          max-width: 1400px;
+          margin: 0 auto;
+          min-height: 100vh;
         }
-
-        @media (max-width: 480px) {
-          .elite-suppliers-container { padding: var(--sp-4); }
+        .suppliers-form { display: flex; flex-direction: column; }
+        .suppliers-form__actions {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          margin-top: var(--sp-4, 16px);
+        }
+        .suppliers-form__actions .btn { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        @media (min-width: 640px) {
+          .suppliers-page { padding: var(--sp-5, 20px); }
+          .suppliers-form__actions { flex-direction: row; justify-content: flex-end; }
+          .suppliers-form__actions .btn { width: auto; min-height: 40px; }
+        }
+        @media (min-width: 1024px) {
+          .suppliers-page { padding: var(--sp-7, 28px); }
         }
       `}} />
     </div>
   );
 }
+
+export default Suppliers;
