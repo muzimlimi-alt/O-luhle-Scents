@@ -17,7 +17,7 @@ function signCustomerToken(customer) {
   return jwt.sign(
     { id: customer.id, email: customer.email, type: 'customer' },
     process.env.JWT_SECRET,
-    { expiresIn: '30d' }
+    { algorithm: 'HS256', expiresIn: '30d' }
   )
 }
 

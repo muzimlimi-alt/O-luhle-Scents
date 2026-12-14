@@ -351,6 +351,10 @@ router.delete('/subscribers/:id', requireAdmin, async (req, res) => {
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
+import { matchesFileSignature } from '../lib/fileSignature.js'
+
+const ALLOWED_ATTACHMENT_TYPES = /jpeg|jpg|png|pdf/
+const ALLOWED_IMAGE_TYPES = /jpeg|jpg|png|webp/
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -364,7 +368,16 @@ const storage = multer.diskStorage({
     cb(null, `${name}-${Date.now()}${ext}`)
   }
 })
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } }) // 10MB limit
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const extOk = ALLOWED_ATTACHMENT_TYPES.test(path.extname(file.originalname).toLowerCase())
+    const mimeOk = ALLOWED_ATTACHMENT_TYPES.test(file.mimetype)
+    if (extOk && mimeOk) return cb(null, true)
+    cb(new Error('Only images (jpg, png) and PDFs are allowed as attachments'))
+  }
+})
 
 // --- Public Images Storage for Quill ---
 const imageStorage = multer.diskStorage({
@@ -379,18 +392,29 @@ const imageStorage = multer.diskStorage({
     cb(null, `img-${Date.now()}${ext}`)
   }
 })
-const uploadImage = multer({ storage: imageStorage, limits: { fileSize: 10 * 1024 * 1024 } })
+const uploadImage = multer({
+  storage: imageStorage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const extOk = ALLOWED_IMAGE_TYPES.test(path.extname(file.originalname).toLowerCase())
+    const mimeOk = ALLOWED_IMAGE_TYPES.test(file.mimetype)
+    if (extOk && mimeOk) return cb(null, true)
+    cb(new Error('Only images (jpg, png, webp) are allowed'))
+  }
+})
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/newsletter/campaigns/upload — Admin: Upload attachment
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/campaigns/upload', requireAdmin, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' })
-  
-  // Store the local path and original filename so Nodemailer can use it
+  if (!matchesFileSignature(req.file.path, req.file.mimetype)) {
+    fs.unlinkSync(req.file.path)
+    return res.status(400).json({ error: 'File content does not match its declared type' })
+  }
   res.json({
     filename: asciiFilename(req.file.originalname),
-    path: req.file.path,
+    path: req.file.filename,
     mimetype: req.file.mimetype,
     size: req.file.size
   })
@@ -402,13 +426,14 @@ router.post('/campaigns/upload', requireAdmin, upload.single('file'), (req, res)
 // ─────────────────────────────────────────────────────────────────────────────
 router.post('/campaigns/image-upload', requireAdmin, uploadImage.single('image'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No image uploaded' })
-  
-  // Calculate public URL
-  // We use the protocol and host from the request headers to ensure it works via ngrok
+  if (!matchesFileSignature(req.file.path, req.file.mimetype)) {
+    fs.unlinkSync(req.file.path)
+    return res.status(400).json({ error: 'File content does not match its declared type' })
+  }
   const protocol = req.headers['x-forwarded-proto'] || req.protocol
   const host = req.headers['x-forwarded-host'] || req.get('host')
   const publicUrl = `${protocol}://${host}/images/newsletter/${req.file.filename}`
-  
+
   res.json({ url: publicUrl })
 })
 

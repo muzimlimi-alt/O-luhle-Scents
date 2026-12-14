@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Lock,
@@ -25,6 +25,13 @@ export function Login() {
   
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  function getSafeReturnPath() {
+    const raw = searchParams.get('returnTo') || '';
+    if (!raw || !raw.startsWith('/admin') || raw.includes('//') || raw.includes(':')) return '/';
+    return raw.replace(/^\/admin\/?/, '/') || '/';
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,7 +42,7 @@ export function Login() {
       await login(email, password);
       setSuccess(true);
       setTimeout(() => {
-        navigate('/');
+        navigate(getSafeReturnPath());
       }, 1500);
     } catch (err) {
       setError(err.message || 'Invalid administrative credentials.');

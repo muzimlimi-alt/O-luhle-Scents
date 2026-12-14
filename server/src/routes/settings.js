@@ -8,6 +8,7 @@ import prisma from '../lib/prisma.js'
 import { requireRole } from '../middleware/auth.js'
 import configStore from '../lib/configStore.js'
 import { storedUploadName } from '../lib/uploadNames.js'
+import { matchesFileSignature } from '../lib/fileSignature.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const uploadDir = path.join(__dirname, '../../../images/site')
@@ -77,6 +78,10 @@ router.get('/public', async (req, res, next) => {
 router.post('/upload-image', requireRole('admin'), upload.single('image'), (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No image file provided' })
+    if (!matchesFileSignature(req.file.path, req.file.mimetype)) {
+      fs.unlinkSync(req.file.path)
+      return res.status(400).json({ error: 'File content does not match its declared type' })
+    }
     res.json({ url: `/images/site/${req.file.filename}` })
   } catch (err) { next(err) }
 })

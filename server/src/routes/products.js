@@ -10,6 +10,7 @@ import { adjustStock } from '../lib/inventoryService.js'
 import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
 import { storedUploadName } from '../lib/uploadNames.js'
+import { matchesFileSignature } from '../lib/fileSignature.js'
 
 const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'ARCHIVED']
 
@@ -145,6 +146,17 @@ const upload = multer({
     cb(new Error('Only images are allowed'))
   }
 })
+
+function validateProductImages(req, res, next) {
+  if (!req.files?.length) return next()
+  for (const file of req.files) {
+    if (!matchesFileSignature(file.path, file.mimetype)) {
+      for (const f of req.files) fs.unlinkSync(f.path)
+      return res.status(400).json({ error: 'One or more files failed content validation — file bytes do not match the declared type' })
+    }
+  }
+  next()
+}
 
 const router = Router()
 
@@ -675,7 +687,7 @@ router.get('/low-stock', requirePerm('products', 'read'), async (req, res, next)
 })
 
 // POST /api/products (admin only)
-router.post('/', requirePerm('products', 'write'), upload.array('images', 10), async (req, res, next) => {
+router.post('/', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, async (req, res, next) => {
   try {
     const {
       name, brand, description, categoryId, variants, supplierId,
@@ -838,7 +850,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), a
 })
 
 // PATCH /api/products/:id
-router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10), async (req, res, next) => {
+router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, async (req, res, next) => {
   try {
     const {
       name, brand, description, categoryId, status, variants,
