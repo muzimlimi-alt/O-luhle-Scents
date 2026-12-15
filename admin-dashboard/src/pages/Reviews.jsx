@@ -1,19 +1,29 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Check, X, Trash2, Star, MessageSquare } from 'lucide-react';
-import { PageHeader } from '../components/PageHeader';
-import { DataTable } from '../components/DataTable';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Check, X, Trash2, MessageSquare, RefreshCw, Clock, CheckCircle2, XCircle } from 'lucide-react';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { FilterBar } from '../components/FilterBar';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
-import { Modal } from '../components/Modal';
+import { LoadingState } from '../components/LoadingState';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
 import { reviewsApi } from '../services/api';
 
 const STATUS_TONE = { pending: 'warning', approved: 'success', rejected: 'error' };
 
+const TABS = [
+  { id: 'all', label: 'All reviews', icon: MessageSquare },
+  { id: 'pending', label: 'Pending', icon: Clock },
+  { id: 'approved', label: 'Approved', icon: CheckCircle2 },
+  { id: 'rejected', label: 'Rejected', icon: XCircle },
+];
+
 function Stars({ rating }) {
   return (
-    <span style={{ color: '#b89b6a', fontSize: '0.9rem', letterSpacing: 2 }}>
+    <span style={{ color: 'var(--y-base, #b89b6a)', fontSize: '0.95rem', letterSpacing: 2 }}>
       {[1, 2, 3, 4, 5].map(i => (
         <span key={i} style={{ opacity: i <= rating ? 1 : 0.25 }}>&#9733;</span>
       ))}
@@ -30,9 +40,16 @@ export function Reviews() {
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState({});
+
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'all');
+
+  const statusFilter = activeTab === 'all' ? '' : activeTab;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,17 +76,21 @@ export function Reviews() {
   useEffect(() => { load(); }, [load]);
 
   async function moderate(id, status) {
+    setBusyId(id);
     try {
       await reviewsApi.moderate(id, status);
       showMessage('success', status === 'approved' ? 'Approved' : 'Rejected');
       load();
     } catch (err) {
       showMessage('error', 'Failed', err.message);
+    } finally {
+      setBusyId(null);
     }
   }
 
   async function handleDelete() {
     if (!deleteTarget) return;
+    setDeleting(true);
     try {
       await reviewsApi.remove(deleteTarget.id);
       showMessage('success', 'Deleted', 'Review removed.');
@@ -77,138 +98,252 @@ export function Reviews() {
       load();
     } catch (err) {
       showMessage('error', 'Delete Failed', err.message);
+    } finally {
+      setDeleting(false);
     }
   }
 
-  const columns = [
-    {
-      key: 'rating',
-      label: 'Rating',
-      render: (val) => <Stars rating={val} />,
-    },
-    {
-      key: 'product',
-      label: 'Product',
-      render: (_val, row) => row.product?.name || '—',
-    },
-    {
-      key: 'customer',
-      label: 'Customer',
-      render: (_val, row) => row.customer?.name || row.customer?.email || '—',
-    },
-    {
-      key: 'title',
-      label: 'Title',
-      render: (val) => val || <span style={{ color: 'var(--text-tertiary)' }}>No title</span>,
-    },
-    {
-      key: 'body',
-      label: 'Review',
-      render: (val) => (
-        <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', maxWidth: 260, display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {val || '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'status',
-      label: 'Status',
-      render: (val) => <StatusBadge status={val} tone={STATUS_TONE[val]} />,
-    },
-    {
-      key: 'createdAt',
-      label: 'Date',
-      render: (val) => new Date(val).toLocaleDateString('en-ZA'),
-    },
-    {
-      key: 'actions',
-      label: '',
-      render: (_val, row) => (
-        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-          {canWrite && row.status !== 'approved' && (
-            <button className="btn btn-icon btn-ghost" title="Approve" onClick={() => moderate(row.id, 'approved')}>
-              <Check size={15} />
-            </button>
-          )}
-          {canWrite && row.status !== 'rejected' && (
-            <button className="btn btn-icon btn-ghost" title="Reject" onClick={() => moderate(row.id, 'rejected')}>
-              <X size={15} />
-            </button>
-          )}
-          {canDelete && (
-            <button className="btn btn-icon btn-ghost btn-danger" title="Delete" onClick={() => setDeleteTarget(row)}>
-              <Trash2 size={15} />
-            </button>
-          )}
-        </div>
-      ),
-    },
-  ];
+  const filtered = useMemo(() => {
+    if (!search.trim()) return items;
+    const q = search.toLowerCase();
+    return items.filter(r =>
+      (r.product?.name || '').toLowerCase().includes(q) ||
+      (r.customer?.name || '').toLowerCase().includes(q) ||
+      (r.customer?.email || '').toLowerCase().includes(q) ||
+      (r.title || '').toLowerCase().includes(q) ||
+      (r.body || '').toLowerCase().includes(q)
+    );
+  }, [items, search]);
+
+  const toggle = (id) => setCollapsed(prev => ({ ...prev, [id]: prev[id] === false ? true : false }));
+
+  const fmtDate = (d) => new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' });
+
+  const tabsWithDirty = TABS.map(t => ({
+    ...t,
+    dirty: t.id === 'pending' && pendingCount > 0,
+  }));
 
   return (
-    <div className="page-content">
-      <PageHeader
-        title="Reviews"
-        subtitle={`${total} total${pendingCount ? ` · ${pendingCount} pending` : ''}`}
-      />
-
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-        {['', 'pending', 'approved', 'rejected'].map(s => (
-          <button
-            key={s}
-            className={`btn btn-sm ${statusFilter === s ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setStatusFilter(s)}
-          >
-            {s || 'All'}
-          </button>
-        ))}
+    <div className="ws-page">
+      {/* ── Hero ── */}
+      <div className="ws-hero">
+        <div className="ws-hero__ornament">
+          <span className="ws-hero__line" />
+          <MessageSquare size={20} className="ws-hero__icon" />
+          <span className="ws-hero__line" />
+        </div>
+        <span className="ws-hero__eyebrow">Customer voice</span>
+        <h1 className="ws-hero__title">Reviews</h1>
+        <p className="ws-hero__subtitle">
+          {total} review{total === 1 ? '' : 's'}{pendingCount ? ` · ${pendingCount} pending moderation` : ''}
+        </p>
+        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
+          Moderate feedback before it appears on the storefront
+        </p>
+        <div className="ws-hero__divider" />
       </div>
 
-      {loading ? (
-        <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--text-tertiary)' }}>Loading...</div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<MessageSquare size={40} />}
-          title="No reviews yet"
-          description="Customer reviews will appear here once submitted."
-        />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={items}
-          mobileCardRenderer={(row) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.product?.name || '—'}</div>
-                  <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.customer?.name || row.customer?.email || '—'}</div>
-                </div>
-                <StatusBadge tone={STATUS_TONE[row.status]} label={row.status} />
-              </div>
-              <div style={{ color: '#b89b6a', fontSize: '.9rem', letterSpacing: 2, marginBottom: 'var(--sp-2)' }}>
-                {[1,2,3,4,5].map(i => <span key={i} style={{ opacity: i <= row.rating ? 1 : 0.25 }}>★</span>)}
-              </div>
-              {row.title && <div style={{ fontSize: '.82rem', fontWeight: 500, marginBottom: 2 }}>{row.title}</div>}
-              {row.body && <div style={{ fontSize: '.78rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{row.body}</div>}
-            </div>
-          )}
-        />
-      )}
+      {/* ── Tabs ── */}
+      <WorkspaceTabs
+        tabs={tabsWithDirty}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={scrollRef}
+        ariaLabel="Reviews tabs"
+      />
 
-      <Modal
+      {/* ── Filter bar ── */}
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by product, customer, title, or body…"
+        rightSlot={
+          <button type="button" className="btn btn--sm" onClick={load} title="Refresh">
+            <RefreshCw size={14} />
+          </button>
+        }
+      />
+
+      {/* ── Card stack ── */}
+      <div className="ws-stack">
+        {loading && items.length === 0 ? (
+          <LoadingState label="Loading reviews…" />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<MessageSquare size={40} />}
+            title={search ? 'No reviews match your search' : 'No reviews yet'}
+            description={search ? 'Try a different search term.' : 'Customer reviews will appear here once submitted.'}
+          />
+        ) : (
+          filtered.map(r => {
+            const id = r.id;
+            const isBusy = busyId === id;
+            const customerName = r.customer?.name || r.customer?.email || 'Anonymous';
+            return (
+              <WorkspaceCard
+                key={id}
+                id={`rv-${id}`}
+                icon={MessageSquare}
+                title={r.product?.name || 'Unknown product'}
+                subtitle={[
+                  customerName,
+                  `${r.rating} star${r.rating === 1 ? '' : 's'}`,
+                  fmtDate(r.createdAt),
+                ].filter(Boolean).join(' · ')}
+                collapsed={collapsed[id] !== false}
+                onToggle={() => toggle(id)}
+                headerRight={<StatusBadge status={r.status} tone={STATUS_TONE[r.status]} />}
+                footer={
+                  <>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger"
+                        onClick={() => setDeleteTarget(r)}
+                        disabled={isBusy}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    )}
+                    {canWrite && r.status !== 'rejected' && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={() => moderate(id, 'rejected')}
+                        disabled={isBusy}
+                      >
+                        <X size={14} /> Reject
+                      </button>
+                    )}
+                    {canWrite && r.status !== 'approved' && (
+                      <button
+                        type="button"
+                        className="btn btn--primary ws-save-btn"
+                        onClick={() => moderate(id, 'approved')}
+                        disabled={isBusy}
+                      >
+                        <Check size={14} /> {isBusy ? 'Working…' : 'Approve'}
+                      </button>
+                    )}
+                  </>
+                }
+              >
+                <div className="rv-meta">
+                  <div className="rv-meta__field">
+                    <span className="rv-meta__label">RATING</span>
+                    <Stars rating={r.rating} />
+                  </div>
+                  <div className="rv-meta__field">
+                    <span className="rv-meta__label">PRODUCT</span>
+                    <span className="rv-meta__value">{r.product?.name || '—'}</span>
+                  </div>
+                  <div className="rv-meta__field">
+                    <span className="rv-meta__label">CUSTOMER</span>
+                    <span className="rv-meta__value">{customerName}</span>
+                    {r.customer?.email && <span className="rv-meta__sub">{r.customer.email}</span>}
+                  </div>
+                  <div className="rv-meta__field">
+                    <span className="rv-meta__label">SUBMITTED</span>
+                    <span className="rv-meta__value">{fmtDate(r.createdAt)}</span>
+                  </div>
+                </div>
+                {r.title && (
+                  <div className="rv-body-block">
+                    <span className="rv-meta__label">TITLE</span>
+                    <p className="rv-body-block__title">{r.title}</p>
+                  </div>
+                )}
+                {r.body && (
+                  <div className="rv-body-block">
+                    <span className="rv-meta__label">REVIEW</span>
+                    <p className="rv-body-block__body">{r.body}</p>
+                  </div>
+                )}
+              </WorkspaceCard>
+            );
+          })
+        )}
+      </div>
+
+      <ConfirmDelete
         isOpen={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
-        title="Delete Review"
-        maxWidth={440}
-      >
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 24, lineHeight: 1.6 }}>
-          Permanently remove this {deleteTarget?.rating}-star review by {deleteTarget?.customer?.name || 'Anonymous'}?
-        </p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--sp-3)' }}>
-          <button className="btn btn--outline" onClick={() => setDeleteTarget(null)}>Cancel</button>
-          <button className="btn btn--danger" onClick={handleDelete}>Delete</button>
-        </div>
-      </Modal>
+        title="Delete review?"
+        body={
+          <p>
+            Permanently remove this {deleteTarget?.rating}-star review by{' '}
+            <strong>{deleteTarget?.customer?.name || deleteTarget?.customer?.email || 'Anonymous'}</strong>?
+          </p>
+        }
+        confirmLabel="Delete"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        busy={deleting}
+      />
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        .rv-meta {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+          margin-bottom: var(--sp-4, 16px);
+        }
+        @media (min-width: 640px) {
+          .rv-meta { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (min-width: 1024px) {
+          .rv-meta { grid-template-columns: repeat(4, 1fr); }
+        }
+        .rv-meta__field {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 10px 12px;
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          border-radius: var(--r, 10px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+        }
+        .rv-meta__label {
+          font-size: 0.68rem;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          color: var(--text-muted);
+          font-weight: 600;
+        }
+        .rv-meta__value {
+          font-size: 0.86rem;
+          color: var(--text-primary);
+          font-weight: 500;
+        }
+        .rv-meta__sub {
+          font-size: 0.74rem;
+          color: var(--text-muted);
+        }
+        .rv-body-block {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding: 12px 14px;
+          margin-top: var(--sp-3, 12px);
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          border-radius: var(--r, 10px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+        }
+        .rv-body-block__title {
+          margin: 0;
+          font-size: 0.95rem;
+          font-weight: 600;
+          color: var(--text-primary);
+          line-height: 1.4;
+        }
+        .rv-body-block__body {
+          margin: 0;
+          font-size: 0.86rem;
+          color: var(--text-secondary);
+          line-height: 1.6;
+          white-space: pre-wrap;
+        }
+      ` }} />
     </div>
   );
 }
