@@ -257,7 +257,7 @@ export function Categories() {
         <div className="ws-stack" style={{ marginBottom: 'var(--sp-3, 12px)' }}>
           <WorkspaceCard
             id="new-category"
-            icon={<Plus size={16} />}
+            icon={Plus}
             title="New Category"
             as="form"
             onSubmit={handleCreate}

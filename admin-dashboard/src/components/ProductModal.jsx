@@ -361,6 +361,12 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
 
   const [noteSearch, setNoteSearch] = useState('');
 
+  // Per-section collapse state. All sections start expanded on open;
+  // the CSS hides collapsed bodies without unmounting React children,
+  // so form state is preserved across toggles.
+  const [collapsed, setCollapsed] = useState({});
+  const toggle = (id) => setCollapsed((p) => ({ ...p, [id]: !p[id] }));
+
   const filteredNotes = AROMATIC_NOTES.filter(n =>
     n.toLowerCase().includes(noteSearch.toLowerCase())
   );
@@ -483,7 +489,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         {/* ── DETAILS ───────────────────────────────────────── */}
         {activeTab === 'details' && (
           <div className="ws-stack pm-stack">
-            <WorkspaceCard id="pm-identity" icon={Info} title="Identity &amp; status" subtitle="Core product identification" nested as="section">
+            <WorkspaceCard id="pm-identity" icon={Info} title="Identity &amp; status" subtitle="Core product identification" nested as="section" collapsed={collapsed['identity'] ?? false} onToggle={() => toggle('identity')}>
               <FormField label="Fragrance name" required id="pm-name">
                 <input
                   id="pm-name"
@@ -540,7 +546,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
               </FormField>
             </WorkspaceCard>
 
-            <WorkspaceCard id="pm-supply" icon={Truck} title="Supply" subtitle={isEdit ? `Primary &amp; ${altSuppliers.length} alternative` : 'Primary supplier'} nested as="section">
+            <WorkspaceCard id="pm-supply" icon={Truck} title="Supply" subtitle={isEdit ? `Primary &amp; ${altSuppliers.length} alternative` : 'Primary supplier'} nested as="section" collapsed={collapsed['supply'] ?? false} onToggle={() => toggle('supply')}>
               <FormField label="Primary supplier" id="pm-supplier">
                 <select id="pm-supplier" value={formData.supplierId} onChange={e => set('supplierId', e.target.value)}>
                   <option value="">Select supplier…</option>
@@ -592,7 +598,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
           <div className="ws-stack pm-stack">
             {isPerfume ? (
               <>
-                <WorkspaceCard id="pm-type" icon={Sparkles} title="Artisan classification" subtitle="Type, concentration, longevity" nested as="section">
+                <WorkspaceCard id="pm-type" icon={Sparkles} title="Artisan classification" subtitle="Type, concentration, longevity" nested as="section" collapsed={collapsed['type'] ?? false} onToggle={() => toggle('type')}>
                   <FormField label="Product type" id="pm-ptype">
                     <select id="pm-ptype" value={formData.type} onChange={e => set('type', e.target.value)}>
                       {PERFUME_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
@@ -608,7 +614,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                   </div>
                 </WorkspaceCard>
 
-                <WorkspaceCard id="pm-sensory" icon={Layers} title="Sensory architecture" subtitle="Category, scent family, character" nested as="section">
+                <WorkspaceCard id="pm-sensory" icon={Layers} title="Sensory architecture" subtitle="Category, scent family, character" nested as="section" collapsed={collapsed['sensory'] ?? false} onToggle={() => toggle('sensory')}>
                   <div className="ws-row">
                     <FormField label="Category" required id="pm-cat">
                       <select id="pm-cat" value={formData.categoryId} onChange={e => set('categoryId', e.target.value)} required>
@@ -628,7 +634,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                   </FormField>
                 </WorkspaceCard>
 
-                <WorkspaceCard id="pm-notes" icon={Sparkles} title="Scent architecture" subtitle="Top, heart, and base notes" nested as="section">
+                <WorkspaceCard id="pm-notes" icon={Sparkles} title="Scent architecture" subtitle="Top, heart, and base notes" nested as="section" collapsed={collapsed['notes'] ?? false} onToggle={() => toggle('notes')}>
                   <div className="pm-note-search">
                     <input
                       type="search"
@@ -666,7 +672,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                 </WorkspaceCard>
               </>
             ) : (
-              <WorkspaceCard id="pm-attrs" icon={Boxes} title={`${familyLabel} attributes`} subtitle="Family-driven properties" nested as="section">
+              <WorkspaceCard id="pm-attrs" icon={Boxes} title={`${familyLabel} attributes`} subtitle="Family-driven properties" nested as="section" collapsed={collapsed['attrs'] ?? false} onToggle={() => toggle('attrs')}>
                 <div className="ws-row">
                   <FormField label="Category" required id="pm-ncat">
                     <select id="pm-ncat" value={formData.categoryId} onChange={e => set('categoryId', e.target.value)} required>
@@ -719,7 +725,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         {/* ── GALLERY ──────────────────────────────────────── */}
         {activeTab === 'images' && (
           <div className="ws-stack pm-stack">
-            <WorkspaceCard id="pm-gallery" icon={ImagePlus} title="Visual assets" subtitle="Drag to reorder — first image is the primary thumbnail" nested as="section">
+            <WorkspaceCard id="pm-gallery" icon={ImagePlus} title="Visual assets" subtitle="Drag to reorder — first image is the primary thumbnail" nested as="section" collapsed={collapsed['gallery'] ?? false} onToggle={() => toggle('gallery')}>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -795,6 +801,8 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
               subtitle={`${variants.length} ${variants.length === 1 ? 'variant' : 'variants'}`}
               nested
               as="section"
+              collapsed={collapsed['vars'] ?? false}
+              onToggle={() => toggle('vars')}
               footer={
                 <button type="button" className="btn btn--sm" onClick={addVariant}>
                   <Plus size={14} /> New variant
@@ -881,7 +889,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         {/* ── MERCHANDISING ────────────────────────────────── */}
         {activeTab === 'merchandising' && (
           <div className="ws-stack pm-stack">
-            <WorkspaceCard id="pm-feat" icon={Star} title="Featured placement" subtitle="Promote on homepage and shop" nested as="section">
+            <WorkspaceCard id="pm-feat" icon={Star} title="Featured placement" subtitle="Promote on homepage and shop" nested as="section" collapsed={collapsed['feat'] ?? false} onToggle={() => toggle('feat')}>
               <label className="pm-check">
                 <input
                   type="checkbox"
@@ -902,7 +910,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
               </FormField>
             </WorkspaceCard>
 
-            <WorkspaceCard id="pm-pair" icon={Sparkles} title="Complete the scent experience" subtitle={isEdit ? `${pairingIds.length} selected` : 'Available after save'} nested as="section">
+            <WorkspaceCard id="pm-pair" icon={Sparkles} title="Complete the scent experience" subtitle={isEdit ? `${pairingIds.length} selected` : 'Available after save'} nested as="section" collapsed={collapsed['pair'] ?? false} onToggle={() => toggle('pair')}>
               {isEdit ? (
                 <>
                   <p className="pm-hint">

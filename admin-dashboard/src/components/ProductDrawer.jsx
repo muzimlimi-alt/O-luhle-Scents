@@ -68,6 +68,12 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  // Per-section collapse state. All sections start expanded — collapsed
+  // cards keep their React state (CSS `display: none` on the body), so
+  // toggling never discards form input.
+  const [collapsed, setCollapsed] = useState({});
+  const toggle = (id) => setCollapsed((p) => ({ ...p, [id]: !p[id] }));
+
   // Hydrate from product on open
   useEffect(() => {
     if (!isOpen) return;
@@ -244,6 +250,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
             subtitle="Identity and classification"
             nested
             as="section"
+            collapsed={collapsed['general'] ?? false}
+            onToggle={() => toggle('general')}
           >
             <FormField label="Product name" required id="pd-name">
               <input
@@ -302,6 +310,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
               subtitle="Type, concentration, scent profile"
               nested
               as="section"
+              collapsed={collapsed['classification'] ?? false}
+              onToggle={() => toggle('classification')}
             >
               <div className="ws-row">
                 <FormField label="Perfume type" id="pd-type">
@@ -338,6 +348,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
             subtitle="Shown on product cards and detail pages"
             nested
             as="section"
+            collapsed={collapsed['image'] ?? false}
+            onToggle={() => toggle('image')}
           >
             <ImageSlot
               label="Primary image"
@@ -366,6 +378,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
             subtitle={`${variants.length} ${variants.length === 1 ? 'variant' : 'variants'}`}
             nested
             as="section"
+            collapsed={collapsed['variants'] ?? false}
+            onToggle={() => toggle('variants')}
             footer={
               <button type="button" className="btn btn--sm" onClick={addVariant}>
                 <Plus size={14} /> Add variant
@@ -438,6 +452,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
             subtitle="Featured placement and card badge"
             nested
             as="section"
+            collapsed={collapsed['visibility'] ?? false}
+            onToggle={() => toggle('visibility')}
           >
             <label className="pd-check">
               <input type="checkbox" checked={formData.isFeatured} onChange={setField('isFeatured')} />
