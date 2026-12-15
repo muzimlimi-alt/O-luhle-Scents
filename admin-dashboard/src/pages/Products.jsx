@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { DateTime } from 'luxon';
-import { KpiCard } from '../components/KpiCard';
 import { productsApi, categoriesApi, testimonialsApi } from '../services/api';
 import {
   Plus, Package, ImageIcon, Tag, Truck, Layers, Eye, EyeOff,
@@ -214,20 +213,6 @@ export function Products() {
 
       {activeTab === 'catalogue' && (
         <>
-          {/* ── Category KPIs ── */}
-          {topLevelCategories.length > 0 && (
-            <div className="products-kpis">
-              {topLevelCategories.map((cat) => (
-                <KpiCard
-                  key={cat.id}
-                  label={cat.name}
-                  value={`${cat._count?.products ?? 0}`}
-                  icon={<Package size={16} />}
-                  footnote={cat.description || 'products in this collection'}
-                />
-              ))}
-            </div>
-          )}
 
           {/* ── Filters ── */}
           <FilterBar
@@ -476,10 +461,6 @@ export function Products() {
         .ws-hero__actions {
           display: flex; gap: var(--sp-3, 12px); flex-wrap: wrap;
           padding: 0 var(--sp-5, 20px) var(--sp-4, 16px);
-        }
-        .products-kpis {
-          display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-          gap: var(--sp-4); padding: var(--sp-4) var(--sp-5, 20px);
         }
         .products-status-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
         .products-chip {
