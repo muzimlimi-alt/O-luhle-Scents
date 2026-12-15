@@ -324,7 +324,7 @@ export function Categories() {
               <WorkspaceCard
                 key={c.id}
                 id={`cat-${c.id}`}
-                icon={c.depth > 0 ? <CornerDownRight size={16} /> : <FolderTree size={16} />}
+                icon={c.depth > 0 ? CornerDownRight : FolderTree}
                 title={c.name}
                 subtitle={[
                   c.slug,
