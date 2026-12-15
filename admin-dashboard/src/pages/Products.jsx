@@ -7,6 +7,7 @@ import {
   AlertCircle, Fingerprint, Star, Edit2, Trash2, Loader2,
 } from 'lucide-react';
 import ProductModal from '../components/ProductModal';
+import { ProductDrawer } from '../components/ProductDrawer';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { WorkspaceCard } from '../components/WorkspaceCard';
@@ -52,7 +53,8 @@ export function Products() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);   // Advanced editor (ProductModal)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false); // Quick editor (ProductDrawer)
   const [editingProduct, setEditingProduct] = useState(null);
   const [draftCount, setDraftCount] = useState(null);
   const [pendingReviews, setPendingReviews] = useState([]);
@@ -133,8 +135,9 @@ export function Products() {
     return () => { mounted = false; };
   }, []);
 
-  const handleCreate = () => { setEditingProduct(null); setIsModalOpen(true); };
-  const handleEdit = (product) => { setEditingProduct(product); setIsModalOpen(true); };
+  const handleCreate = () => { setEditingProduct(null); setIsDrawerOpen(true); };
+  const handleEdit = (product) => { setEditingProduct(product); setIsDrawerOpen(true); };
+  const handleOpenAdvanced = () => { setIsDrawerOpen(false); setIsModalOpen(true); };
 
   const handleSave = async (formData, id) => {
     try {
@@ -450,7 +453,17 @@ export function Products() {
         busy={deleting}
       />
 
-      {/* ── ProductModal (create/edit) ── */}
+      {/* ── ProductDrawer (primary editor) ── */}
+      <ProductDrawer
+        isOpen={isDrawerOpen}
+        onClose={() => setIsDrawerOpen(false)}
+        product={editingProduct}
+        categories={categories}
+        onSave={handleSave}
+        onOpenAdvanced={handleOpenAdvanced}
+      />
+
+      {/* ── ProductModal (advanced editor for scent notes, attributes, multi-image, pairings) ── */}
       <ProductModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
