@@ -222,7 +222,7 @@ export function Products() {
             selects={[
               {
                 value: selectedCategory,
-                onChange: (e) => { setSelectedCategory(e.target.value); setPage(1); },
+                onChange: (v) => { setSelectedCategory(v); setPage(1); },
                 ariaLabel: 'Category filter',
                 options: [
                   { value: 'all', label: 'All categories' },
@@ -231,7 +231,7 @@ export function Products() {
               },
               {
                 value: sortBy,
-                onChange: (e) => { setSortBy(e.target.value); setPage(1); },
+                onChange: (v) => { setSortBy(v); setPage(1); },
                 ariaLabel: 'Sort order',
                 options: [
                   { value: 'newest', label: 'Newest first' },
