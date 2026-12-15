@@ -2,19 +2,19 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DateTime } from 'luxon';
 import { adminOpsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { FilterBar } from '../components/FilterBar';
+import { KpiCard } from '../components/KpiCard';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
-import { KpiCard } from '../components/KpiCard';
+import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
-import { Users, Mail, Search, ShoppingBag, Gem, Crown, UserX, Download } from 'lucide-react';
+import {
+  Users, Mail, ShoppingBag, Gem, Crown, UserX, Download, User, RefreshCw, MapPin,
+} from 'lucide-react';
 
-// Tiers are derived live from real lifetime spend — nobody is assigned one,
-// nothing is stored. Thresholds match the reference brief's own "Atelier =
-// spend above R8,000" framing; Maison is the natural middle band above the
-// entry tier. There's no points/referral system in this app (confirmed
-// absent from the schema), so — unlike the reference — this only ever
-// shows tier membership, never fabricated points balances.
+// Tiers derived from lifetime spend — never stored.
 const ATELIER_THRESHOLD = 8000;
 const MAISON_THRESHOLD = 2000;
 const AT_RISK_DAYS = 180;
@@ -27,28 +27,37 @@ function tierFor(spend) {
 
 const TIER_PILL = { Atelier: 'gold', Maison: 'info', 'Découverte': 'mute' };
 
+const TABS = [
+  { id: 'all', label: 'All customers', icon: Users },
+  { id: 'atelier', label: 'Atelier', icon: Crown },
+  { id: 'maison', label: 'Maison', icon: Gem },
+  { id: 'atrisk', label: 'At risk', icon: UserX },
+];
+
 export default function Customers() {
   const navigate = useNavigate();
   const { showMessage } = useMessaging();
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [segment, setSegment] = useState('all');
+  const [collapsed, setCollapsed] = useState({});
 
-  useEffect(() => {
-    async function fetchCustomers() {
-      try {
-        const data = await adminOpsApi.customers.list();
-        setCustomers(data);
-      } catch (err) {
-        console.error('Failed to fetch customers:', err);
-        showMessage('error', 'Load Failed', 'Could not load customer list. Please refresh.');
-      } finally {
-        setLoading(false);
-      }
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'all');
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const data = await adminOpsApi.customers.list();
+      setCustomers(data);
+    } catch (err) {
+      console.error('Failed to fetch customers:', err);
+      showMessage('error', 'Load Failed', 'Could not load customer list. Please refresh.');
+    } finally {
+      setLoading(false);
     }
-    fetchCustomers();
-  }, []);
+  };
+
+  useEffect(() => { load(); }, []);
 
   const enriched = useMemo(() => customers.map((c) => {
     const spend = c.lifetimeSpend || 0;
@@ -57,6 +66,7 @@ export default function Customers() {
       ...c,
       tier: tierFor(spend),
       atRisk: daysSinceOrder != null && daysSinceOrder > AT_RISK_DAYS,
+      daysSinceOrder,
     };
   }), [customers]);
 
@@ -71,13 +81,14 @@ export default function Customers() {
   const newThisMonth = enriched.filter((c) => c.createdAt && DateTime.fromISO(c.createdAt) >= DateTime.now().startOf('month')).length;
 
   const segmentFiltered = enriched.filter((c) => {
-    if (segment === 'atelier') return c.tier === 'Atelier';
-    if (segment === 'maison') return c.tier === 'Maison';
-    if (segment === 'atrisk') return c.atRisk;
+    if (activeTab === 'atelier') return c.tier === 'Atelier';
+    if (activeTab === 'maison') return c.tier === 'Maison';
+    if (activeTab === 'atrisk') return c.atRisk;
     return true;
   });
 
   const filteredCustomers = segmentFiltered.filter(c =>
+    !searchTerm ||
     c.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     c.email?.toLowerCase().includes(searchTerm.toLowerCase())
   );
@@ -92,54 +103,46 @@ export default function Customers() {
     const url = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `customers_${segment}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `customers_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
   };
 
-  const columns = [
-    { key: 'name', label: 'Customer', render: (val, row) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div className="patron-avatar">{val?.charAt(0) || 'C'}</div>
-        <div>
-          <p style={{ fontWeight: 600, margin: 0 }}>{val}</p>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            <Mail size={11} />{row.email}
-          </div>
-        </div>
-      </div>
-    )},
-    { key: 'city', label: 'Location', render: (val) => val || '—' },
-    { key: 'orderCount', label: 'Orders', render: (val) => `${val || 0}` },
-    { key: 'lifetimeSpend', label: 'Lifetime spend', render: (val) => `R${Number(val || 0).toLocaleString()}` },
-    { key: 'tier', label: 'Tier', render: (val) => <span className={`pill ${TIER_PILL[val]}`}>{val}</span> },
-    { key: 'createdAt', label: 'Customer Since', render: (val) => val ? new Date(val).toLocaleDateString() : '—' },
-  ];
+  const toggle = (id) => setCollapsed(prev => ({ ...prev, [id]: prev[id] === false ? true : false }));
+
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+  const fmtMoney = (n) => `R ${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+
+  const tabsWithDirty = TABS.map(t => ({
+    ...t,
+    dirty: t.id === 'atrisk' && atRiskCount > 0,
+  }));
 
   return (
-    <div className="elite-customers-container animate-fade-in">
-      <div className="page-head">
-        <div>
-          <ol className="crumbs"><li>Revenue</li><li aria-current="page">Customers</li></ol>
-          <h1>Customers</h1>
-          <p className="sub">
-            {totalCustomers.toLocaleString()} account{totalCustomers === 1 ? '' : 's'}
-            {repeatRate != null && ` · ${repeatRate.toFixed(1)}% purchase more than once`}
-          </p>
+    <div className="ws-page">
+      {/* ── Hero ── */}
+      <div className="ws-hero">
+        <div className="ws-hero__ornament">
+          <span className="ws-hero__line" />
+          <Users size={20} className="ws-hero__icon" />
+          <span className="ws-hero__line" />
         </div>
-        <div className="head-actions">
-          <button type="button" className="btn-outline btn-sm" onClick={handleExportSegment}>
-            <Download size={14} /> Export segment
-          </button>
-          <button type="button" className="btn-primary btn-sm" onClick={() => navigate('/newsletters')}>
-            <Mail size={14} /> New campaign
-          </button>
-        </div>
+        <span className="ws-hero__eyebrow">Revenue</span>
+        <h1 className="ws-hero__title">Customers</h1>
+        <p className="ws-hero__subtitle">
+          {totalCustomers.toLocaleString()} account{totalCustomers === 1 ? '' : 's'}
+          {repeatRate != null && ` · ${repeatRate.toFixed(1)}% return`}
+        </p>
+        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
+          Patrons across the Atelier, Maison and Découverte tiers
+        </p>
+        <div className="ws-hero__divider" />
       </div>
 
-      <div className="kpi-grid-responsive mb-6">
+      {/* ── KPI strip ── */}
+      <div className="cu-kpi-strip">
         <KpiCard
           label="Total customers"
           value={totalCustomers.toLocaleString()}
@@ -148,7 +151,7 @@ export default function Customers() {
         />
         <KpiCard
           label="Lifetime value"
-          value={`R ${avgLifetimeValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}`}
+          value={fmtMoney(avgLifetimeValue)}
           icon={<Gem size={16} />}
           footnote="Average across all accounts"
         />
@@ -156,7 +159,7 @@ export default function Customers() {
           label="Atelier tier"
           value={`${atelierCount}`}
           icon={<Crown size={16} />}
-          footnote={`Spend above R ${ATELIER_THRESHOLD.toLocaleString()}`}
+          footnote={`Spend above ${fmtMoney(ATELIER_THRESHOLD)}`}
         />
         <KpiCard
           label="At risk"
@@ -166,192 +169,296 @@ export default function Customers() {
         />
       </div>
 
-      <div className="grid g-83">
-        <section className="card">
-          <div className="card-head">
-            <h3>Directory</h3>
-            <div className="chips" role="group" aria-label="Segment filter">
-              {[
-                { v: 'all', l: 'All' },
-                { v: 'atelier', l: 'Atelier' },
-                { v: 'maison', l: 'Maison' },
-                { v: 'atrisk', l: 'At risk' },
-              ].map((c) => (
-                <button key={c.v} type="button" className="chip" aria-pressed={segment === c.v} onClick={() => setSegment(c.v)}>{c.l}</button>
-              ))}
-            </div>
-          </div>
+      {/* ── Primary actions ── */}
+      <div className="ws-list-actions ws-list-actions--split">
+        <button type="button" className="btn btn--sm" onClick={handleExportSegment}>
+          <Download size={14} /> Export segment
+        </button>
+        <button type="button" className="btn btn--primary btn--sm" onClick={() => navigate('/newsletters')}>
+          <Mail size={14} /> New campaign
+        </button>
+      </div>
 
-          <div className="toolbar">
-            <span className="field-inline">
-              <Search size={13} aria-hidden="true" />
-              <label className="vh" htmlFor="custSearch">Search customers</label>
-              <input
-                className="input"
-                id="custSearch"
-                type="search"
-                aria-label="Search customers by name or email"
-                placeholder="Search by name or email…"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </span>
-            <span className="push mono">{filteredCustomers.length} result{filteredCustomers.length === 1 ? '' : 's'}</span>
-          </div>
+      {/* ── Tabs ── */}
+      <WorkspaceTabs
+        tabs={tabsWithDirty}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={scrollRef}
+        ariaLabel="Customer segments"
+      />
 
-          {loading ? (
-            <LoadingState label="Loading customers..." />
-          ) : (
-            <div className="card-body flush">
-              <DataTable
-                columns={columns}
-                data={filteredCustomers}
-                emptyState={<EmptyState icon={<ShoppingBag size={40} />} title="No customers found" description="Registered storefront accounts will appear here." />}
-                caption="Customer directory"
-                mobileCardRenderer={(row) => (
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-                      <div className="patron-avatar">{row.name?.charAt(0) || 'C'}</div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontWeight: 600, margin: 0 }}>{row.name}</p>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          <Mail size={11} />{row.email}
-                        </div>
-                      </div>
-                      <span className={`pill ${TIER_PILL[row.tier]}`}>{row.tier}</span>
+      {/* ── Filter bar ── */}
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        placeholder="Search by name or email…"
+        rightSlot={
+          <>
+            <span className="cu-count">{filteredCustomers.length} result{filteredCustomers.length === 1 ? '' : 's'}</span>
+            <button type="button" className="btn btn--sm" onClick={load} title="Refresh">
+              <RefreshCw size={14} />
+            </button>
+          </>
+        }
+      />
+
+      {/* ── Card stack ── */}
+      <div className="ws-stack">
+        {loading && customers.length === 0 ? (
+          <LoadingState label="Loading customers…" />
+        ) : filteredCustomers.length === 0 ? (
+          <EmptyState
+            icon={<ShoppingBag size={40} />}
+            title={searchTerm ? 'No customers match your search' : 'No customers in this segment'}
+            description={searchTerm ? 'Try a different name or email.' : 'Registered storefront accounts will appear here.'}
+          />
+        ) : (
+          filteredCustomers.map(c => {
+            const id = c.id;
+            return (
+              <WorkspaceCard
+                key={id}
+                id={`cu-${id}`}
+                icon={User}
+                title={c.name || c.email || 'Unknown'}
+                subtitle={[
+                  c.email,
+                  c.city,
+                  `${c.orderCount || 0} order${(c.orderCount || 0) === 1 ? '' : 's'}`,
+                  fmtMoney(c.lifetimeSpend),
+                ].filter(Boolean).join(' · ')}
+                collapsed={collapsed[id] !== false}
+                onToggle={() => toggle(id)}
+                headerRight={
+                  <span className={`cu-pill cu-pill--${TIER_PILL[c.tier]}`}>{c.tier}</span>
+                }
+              >
+                <div className="cu-detail">
+                  <div className="cu-detail__avatar" aria-hidden="true">
+                    {(c.name || c.email || 'C').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="cu-meta">
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">EMAIL</span>
+                      <span className="cu-meta__value">
+                        <Mail size={12} style={{ marginRight: 4 }} />{c.email || '—'}
+                      </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.84rem', color: 'var(--text-secondary)' }}>
-                      <span>{row.city || '—'} · {row.orderCount || 0} order{(row.orderCount || 0) === 1 ? '' : 's'}</span>
-                      <span style={{ fontFamily: 'var(--f-mono)', color: 'var(--text-primary)', fontWeight: 600 }}>R{Number(row.lifetimeSpend || 0).toLocaleString()}</span>
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">LOCATION</span>
+                      <span className="cu-meta__value">
+                        <MapPin size={12} style={{ marginRight: 4 }} />{c.city || '—'}
+                      </span>
+                    </div>
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">ORDERS</span>
+                      <span className="cu-meta__value">{c.orderCount || 0}</span>
+                    </div>
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">LIFETIME SPEND</span>
+                      <span className="cu-meta__value cu-meta__value--mono">{fmtMoney(c.lifetimeSpend)}</span>
+                    </div>
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">LAST ORDER</span>
+                      <span className="cu-meta__value">
+                        {fmtDate(c.lastOrderAt)}
+                        {c.atRisk && <span className="cu-meta__flag"> · at risk</span>}
+                      </span>
+                    </div>
+                    <div className="cu-meta__field">
+                      <span className="cu-meta__label">CUSTOMER SINCE</span>
+                      <span className="cu-meta__value">{fmtDate(c.createdAt)}</span>
                     </div>
                   </div>
-                )}
-              />
-            </div>
-          )}
-        </section>
+                </div>
+              </WorkspaceCard>
+            );
+          })
+        )}
+      </div>
 
-        <section className="card">
-          <div className="card-head"><div><h3>Loyalty <em>tiers</em></h3></div></div>
-          <div className="card-body">
-            <div className="bars">
+      {/* ── Loyalty tier card ── */}
+      {totalCustomers > 0 && (
+        <div className="ws-stack" style={{ marginTop: 'var(--sp-5, 20px)' }}>
+          <WorkspaceCard
+            id="cu-loyalty"
+            icon={Crown}
+            title="Loyalty tiers"
+            subtitle="Distribution across lifetime-spend bands"
+          >
+            <div className="cu-bars">
               {[
                 { label: 'Atelier', count: atelierCount },
                 { label: 'Maison', count: maisonCount },
                 { label: 'Découverte', count: decouverteCount },
-              ].map((t) => {
+              ].map(t => {
                 const pct = totalCustomers > 0 ? Math.round((t.count / totalCustomers) * 100) : 0;
                 return (
-                  <div key={t.label} className="bar-row">
-                    <span className="lbl">{t.label}</span>
-                    <span className="bar-track"><span className="bar-fill" style={{ width: `${pct}%` }} role="img" aria-label={`${pct} percent`} /></span>
-                    <span className="num">{t.count.toLocaleString()}</span>
+                  <div key={t.label} className="cu-bar-row">
+                    <span className="cu-bar-row__lbl">{t.label}</span>
+                    <span className="cu-bar-row__track">
+                      <span className="cu-bar-row__fill" style={{ width: `${pct}%` }} aria-label={`${pct} percent`} />
+                    </span>
+                    <span className="cu-bar-row__num">{t.count.toLocaleString()}</span>
                   </div>
                 );
               })}
             </div>
-            <ul className="stat-list" style={{ marginTop: 'var(--sp-6)' }}>
+            <ul className="cu-stat-list">
               <li>Repeat customers <span className="v">{withOrders.filter((c) => c.orderCount >= 2).length.toLocaleString()}</span></li>
               <li>New this month <span className="v">{newThisMonth.toLocaleString()}</span></li>
-              <li>Average lifetime value <span className="v">R {avgLifetimeValue.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></li>
+              <li>Average lifetime value <span className="v">{fmtMoney(avgLifetimeValue)}</span></li>
             </ul>
-          </div>
-        </section>
-      </div>
+          </WorkspaceCard>
+        </div>
+      )}
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .elite-customers-container { padding: 40px; max-width: 1600px; margin: 0 auto; min-height: 100vh; }
+        .cu-kpi-strip {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+          margin-bottom: var(--sp-4, 16px);
+        }
+        @media (min-width: 640px) {
+          .cu-kpi-strip { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (min-width: 1024px) {
+          .cu-kpi-strip { grid-template-columns: repeat(4, 1fr); }
+        }
+        .ws-list-actions--split {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          margin-bottom: var(--sp-3, 12px);
+        }
+        .ws-list-actions--split > * { flex: 1; justify-content: center; }
+        @media (min-width: 640px) {
+          .ws-list-actions--split { flex-direction: row; justify-content: flex-end; }
+          .ws-list-actions--split > * { flex: 0 0 auto; }
+        }
+        .cu-count {
+          font-family: var(--f-mono);
+          font-size: 0.74rem;
+          color: var(--text-muted);
+          padding: 0 var(--sp-2, 8px);
+        }
+        .cu-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 11px;
+          border-radius: var(--r-pill, 999px);
+          font-size: 0.7rem;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          border: 1px solid;
+          white-space: nowrap;
+          font-weight: 500;
+        }
+        .cu-pill::before {
+          content: "";
+          width: 5px; height: 5px; border-radius: 50%;
+          background: currentColor;
+          flex: none;
+        }
+        .cu-pill--gold { color: var(--y-base); border-color: rgba(var(--y-rgb, 184,155,106), .45); background: rgba(var(--y-rgb, 184,155,106), .12); }
+        .cu-pill--info { color: var(--info, #6ca0b8); border-color: rgba(var(--info-rgb, 108,160,184), .4); background: rgba(var(--info-rgb, 108,160,184), .09); }
+        .cu-pill--mute { color: var(--text-muted); border-color: var(--border-default); }
 
-        .vh {
-          position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-          overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+        .cu-detail {
+          display: flex;
+          gap: var(--sp-4, 16px);
+          align-items: flex-start;
+        }
+        .cu-detail__avatar {
+          width: 48px; height: 48px;
+          flex: none;
+          background: linear-gradient(135deg, var(--y-base), var(--y-dark, #8a6f3a));
+          color: #1a1611;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 800;
+          font-size: 1.1rem;
+          font-family: var(--f-display, inherit);
+        }
+        .cu-meta {
+          flex: 1;
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+        }
+        @media (min-width: 640px) {
+          .cu-meta { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (min-width: 1024px) {
+          .cu-meta { grid-template-columns: repeat(3, 1fr); }
+        }
+        .cu-meta__field {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 10px 12px;
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          border-radius: var(--r, 10px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+        }
+        .cu-meta__label {
+          font-size: 0.68rem;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          color: var(--text-muted);
+          font-weight: 600;
+        }
+        .cu-meta__value {
+          font-size: 0.86rem;
+          color: var(--text-primary);
+          font-weight: 500;
+          display: inline-flex;
+          align-items: center;
+        }
+        .cu-meta__value--mono { font-family: var(--f-mono); }
+        .cu-meta__flag {
+          color: var(--danger, #c87564);
+          font-weight: 500;
+          font-size: 0.78rem;
+          margin-left: 4px;
         }
 
-        .elite-customers-container .card { border-color: var(--border-low); }
-        .mb-6 { margin-bottom: var(--sp-6); }
-
-        .page-head {
-          display: flex; align-items: flex-end; justify-content: space-between;
-          gap: var(--sp-5); flex-wrap: wrap;
-          padding-bottom: var(--sp-5); margin-bottom: var(--sp-6);
-          border-bottom: 1px solid var(--border-low);
+        .cu-bars { display: flex; flex-direction: column; gap: var(--sp-4, 16px); }
+        .cu-bar-row {
+          display: grid;
+          grid-template-columns: 90px 1fr 60px;
+          align-items: center;
+          gap: var(--sp-4, 16px);
+          font-size: .84rem;
         }
-        .page-head h1 { font-size: 2rem; }
-        .page-head .sub { color: var(--text-muted); font-size: .9rem; margin-top: var(--sp-2); }
-        .crumbs { display: flex; align-items: center; gap: var(--sp-2); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-3); padding: 0; }
-        .crumbs li { list-style: none; display: flex; align-items: center; gap: var(--sp-2); }
-        .crumbs li + li::before { content: "/"; color: var(--border-strong); }
-        .crumbs [aria-current] { color: var(--y-base); }
-        .head-actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+        .cu-bar-row__track { height: 8px; background: var(--bg-elevated); border-radius: var(--r-pill); overflow: hidden; }
+        .cu-bar-row__fill { display: block; height: 100%; background: linear-gradient(90deg, var(--y-dark), var(--y-base)); border-radius: var(--r-pill); }
+        .cu-bar-row__num { text-align: right; font-family: var(--f-mono); font-size: .8rem; color: var(--text-muted); }
+        .cu-bar-row__lbl { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-        .btn-primary, .btn-outline {
-          display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-          min-height: var(--tap); padding: 0 var(--sp-5);
-          border-radius: var(--r); font-size: .86rem; font-weight: 400;
-          letter-spacing: .06em; text-transform: uppercase;
-          border: 1px solid transparent; cursor: pointer;
-          transition: all var(--t-fast) var(--ease); white-space: nowrap;
+        .cu-stat-list {
+          list-style: none;
+          margin: var(--sp-5, 20px) 0 0;
+          padding: 0;
         }
-        .btn-primary { background: var(--y-base); color: var(--text-inverse); font-weight: 500; }
-        .btn-primary:hover { background: var(--y-hover); box-shadow: 0 6px 22px rgba(var(--y-rgb), .3); }
-        .btn-outline { border-color: var(--border-strong); color: var(--text-primary); background: none; }
-        .btn-outline:hover { border-color: var(--y-base); background: var(--y-base); color: var(--text-inverse); }
-        .btn-sm { min-height: 36px; padding: 0 var(--sp-4); font-size: .74rem; }
-        .btn-primary:focus-visible, .btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow); }
-
-        .grid { display: grid; gap: var(--sp-5); }
-        .g-83 { grid-template-columns: 2.1fr 1fr; }
-        @media (max-width: 1180px) { .g-83 { grid-template-columns: 1fr; } }
-
-        .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-5) var(--sp-5) var(--sp-4); border-bottom: 1px solid var(--border-low); flex-wrap: wrap; }
-        .card-head h3 { font-size: 1.15rem; }
-        .card-body { padding: var(--sp-5); }
-        .card-body.flush { padding: 0; }
-
-        .toolbar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border-low); }
-        .field-inline { position: relative; min-width: 240px; display: inline-flex; align-items: center; }
-        .field-inline svg { position: absolute; left: 12px; color: var(--text-muted); pointer-events: none; }
-        .input {
-          height: var(--tap); padding: 0 var(--sp-4);
-          background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r);
-          color: var(--text-primary); font-family: var(--f-body); font-weight: 300; font-size: .86rem;
+        .cu-stat-list li {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: var(--sp-4, 16px);
+          padding: var(--sp-3, 12px) 0;
+          border-bottom: 1px solid var(--border-low, rgba(253,248,241,.05));
+          font-size: .86rem;
+          color: var(--text-secondary);
         }
-        .field-inline .input { width: 100%; padding-left: 36px; }
-        .input::placeholder { color: var(--text-muted); }
-        .input:hover { border-color: var(--border-strong); }
-        .input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow); }
-        .push { margin-left: auto; }
-        .mono { font-family: var(--f-mono); font-size: .76rem; color: var(--text-muted); }
-
-        .chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-        .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 var(--sp-4); border: 1px solid var(--border-default); border-radius: var(--r-pill); font-size: .76rem; color: var(--text-secondary); background: none; cursor: pointer; transition: all var(--t-fast) var(--ease); }
-        .chip:hover { border-color: var(--y-dark); color: var(--text-primary); }
-        .chip[aria-pressed="true"] { background: rgba(var(--y-rgb), .14); border-color: var(--y-base); color: var(--y-base); }
-
-        .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: var(--r-pill); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; border: 1px solid; white-space: nowrap; }
-        .pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
-        .pill.gold { color: var(--y-base); border-color: rgba(var(--y-rgb), .45); background: rgba(var(--y-rgb), .12); }
-        .pill.info { color: var(--info); border-color: rgba(var(--info-rgb), .4); background: rgba(var(--info-rgb), .09); }
-        .pill.mute { color: var(--text-muted); border-color: var(--border-default); }
-
-        .bars { display: flex; flex-direction: column; gap: var(--sp-4); }
-        .bar-row { display: grid; grid-template-columns: 90px 1fr 60px; align-items: center; gap: var(--sp-4); font-size: .84rem; }
-        .bar-track { height: 8px; background: var(--bg-elevated); border-radius: var(--r-pill); overflow: hidden; }
-        .bar-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--y-dark), var(--y-base)); border-radius: var(--r-pill); }
-        .bar-row .num { text-align: right; font-family: var(--f-mono); font-size: .8rem; color: var(--text-muted); }
-        .bar-row .lbl { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-        .stat-list { list-style: none; margin: 0; padding: 0; }
-        .stat-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border-low); font-size: .86rem; color: var(--text-secondary); }
-        .stat-list li:last-child { border-bottom: 0; }
-        .stat-list .v { font-family: var(--f-mono); color: var(--text-primary); font-size: .88rem; }
-
-        .patron-avatar { width: 36px; height: 36px; flex-shrink: 0; background: linear-gradient(135deg, var(--y-base), var(--y-dark)); color: #1a1611; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; font-family: var(--f-display); }
-
-        @media (max-width: 768px) {
-          .elite-customers-container { padding: 20px; }
-        }
-      `}} />
+        .cu-stat-list li:last-child { border-bottom: 0; }
+        .cu-stat-list .v { font-family: var(--f-mono); color: var(--text-primary); font-size: .88rem; }
+      ` }} />
     </div>
   );
 }
