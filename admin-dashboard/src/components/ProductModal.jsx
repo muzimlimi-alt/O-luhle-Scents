@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  X, Plus, Trash2, GripVertical, AlertCircle, Loader2,
-  Sparkles, Camera, ImagePlus,
-  Package, Info, Layout, Boxes, Truck, Star
+  Plus, Trash2, GripVertical, AlertCircle, Loader2,
+  Sparkles, ImagePlus, Package, Info, Boxes, Truck, Star,
+  UploadCloud, Layers,
 } from 'lucide-react';
 import { ReactSortable } from 'react-sortablejs';
 import { adminOpsApi, productsApi } from '../services/api';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
+import { WorkspaceCard } from './WorkspaceCard';
+import { WorkspaceTabs } from './WorkspaceTabs';
 import { useMessaging } from '../context/MessagingContext';
 
 const PRODUCT_FAMILIES = [
@@ -77,20 +79,20 @@ const EMPTY_FORM = {
 };
 
 const AROMATIC_NOTES = [
-  "Absinthe", "Aged Cedarwood", "Aged Oak", "Amber", "Ambrette Seed", "Aromatic Thyme", "Artemisia", "Benzoin", "Benzoin Resin", 
-  "Bitter Orange Blossom", "Black Musk", "Blackcurrant Bud", "Blonde Woods", "Blue Chamomile", "Caramelised Amber", "Cashmere Musk", 
-  "Cedarwood", "Clary Sage", "Clean Amber", "Clove Bud", "Cocoa", "Cold Metal", "Cool Stone", "Crushed Sea Salt", "Dark Patchouli", 
-  "Dark Vetiver", "Delicate Mimosa", "Dewy Peony", "Dried Fruits", "Driftwood", "Elemi Resin", "Geranium", "Ginger", "Grapefruit Zest", 
-  "Green Tea", "Honeyed Heliotrope", "Incense", "Iris", "Japanese Cypress", "Labdanum", "Lavender", "Leather", "Lily Of The Valley", 
-  "Magnolia", "Mandarin", "Musk", "Night-Scented Stock", "Nutmeg", "Pale Musks", "Passion Fruit", "Patchouli", "Peony", "Pink Champagne Accord", 
-  "Pink Pepper", "Powdered Violet", "Praline", "Raspberry", "Rosewood", "Saffron", "Saffron Threads", "Shiso Leaf", "Silver Birch", 
-  "Smoky Birch Tar", "Smoky Labdanum", "Smoky Vetiver", "Soft Musk", "Suede", "Taif Rose", "Tobacco Leaf", "Tonka Bean", "Vanilla Absolute", 
-  "Vanilla Orchid", "Vetiver", "Violet Leaf", "White Amber", "White Musk", "White Peach", "White Woods", "Ylang-Ylang", "Aged Oud", 
-  "Ambergris", "Black Cardamom", "Black Pepper", "Bulgarian Rose Absolute", "Cashmeran", "Cinnamon Bark", "Cool Moonflower", 
-  "Creamy Sandalwood", "Crisp Bergamot", "Damask Rose Absolute", "Dark Violet", "Deep Sandalwood", "Golden Amber", "Grey Amber", 
-  "Gunpowder Accord", "Hinoki Wood", "Iris Butter", "Iris Pallida", "Italian Bergamot", "Juicy Peach", "Juniper Berry", 
-  "Night-Blooming Jasmine", "Oakmoss", "Oceanic Ozone", "Orris Root", "Oud Wood", "Pear Blossom", "Powdery Orris Root", 
-  "Ripe Red Berries", "Sage", "Sandalwood", "Smoky Oud", "Sparkling Bergamot", "Sun-Warmed Neroli", "Tuberose", "Turkish Rose", 
+  "Absinthe", "Aged Cedarwood", "Aged Oak", "Amber", "Ambrette Seed", "Aromatic Thyme", "Artemisia", "Benzoin", "Benzoin Resin",
+  "Bitter Orange Blossom", "Black Musk", "Blackcurrant Bud", "Blonde Woods", "Blue Chamomile", "Caramelised Amber", "Cashmere Musk",
+  "Cedarwood", "Clary Sage", "Clean Amber", "Clove Bud", "Cocoa", "Cold Metal", "Cool Stone", "Crushed Sea Salt", "Dark Patchouli",
+  "Dark Vetiver", "Delicate Mimosa", "Dewy Peony", "Dried Fruits", "Driftwood", "Elemi Resin", "Geranium", "Ginger", "Grapefruit Zest",
+  "Green Tea", "Honeyed Heliotrope", "Incense", "Iris", "Japanese Cypress", "Labdanum", "Lavender", "Leather", "Lily Of The Valley",
+  "Magnolia", "Mandarin", "Musk", "Night-Scented Stock", "Nutmeg", "Pale Musks", "Passion Fruit", "Patchouli", "Peony", "Pink Champagne Accord",
+  "Pink Pepper", "Powdered Violet", "Praline", "Raspberry", "Rosewood", "Saffron", "Saffron Threads", "Shiso Leaf", "Silver Birch",
+  "Smoky Birch Tar", "Smoky Labdanum", "Smoky Vetiver", "Soft Musk", "Suede", "Taif Rose", "Tobacco Leaf", "Tonka Bean", "Vanilla Absolute",
+  "Vanilla Orchid", "Vetiver", "Violet Leaf", "White Amber", "White Musk", "White Peach", "White Woods", "Ylang-Ylang", "Aged Oud",
+  "Ambergris", "Black Cardamom", "Black Pepper", "Bulgarian Rose Absolute", "Cashmeran", "Cinnamon Bark", "Cool Moonflower",
+  "Creamy Sandalwood", "Crisp Bergamot", "Damask Rose Absolute", "Dark Violet", "Deep Sandalwood", "Golden Amber", "Grey Amber",
+  "Gunpowder Accord", "Hinoki Wood", "Iris Butter", "Iris Pallida", "Italian Bergamot", "Juicy Peach", "Juniper Berry",
+  "Night-Blooming Jasmine", "Oakmoss", "Oceanic Ozone", "Orris Root", "Oud Wood", "Pear Blossom", "Powdery Orris Root",
+  "Ripe Red Berries", "Sage", "Sandalwood", "Smoky Oud", "Sparkling Bergamot", "Sun-Warmed Neroli", "Tuberose", "Turkish Rose",
   "Violet", "Warm Vanilla", "White Jasmine", "White Lotus"
 ].sort();
 
@@ -109,11 +111,20 @@ const EMPTY_VARIANT = {
   lowStockThreshold: '5'
 };
 
+// Tab manifest for WorkspaceTabs.
+const TABS = [
+  { id: 'details',       label: 'Details',       icon: Info },
+  { id: 'classification', label: 'Classification', icon: Sparkles },
+  { id: 'images',        label: 'Gallery',       icon: ImagePlus },
+  { id: 'inventory',     label: 'Variants',      icon: Package },
+  { id: 'merchandising', label: 'Merchandising', icon: Star },
+];
+
 const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppliers = [], onSave }) => {
   const { showMessage } = useMessaging();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('details'); // details, images, inventory
+  const [activeTab, setActiveTab] = useState('details');
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [images, setImages] = useState([]);
   const [variants, setVariants] = useState([{ ...EMPTY_VARIANT }]);
@@ -122,7 +133,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
 
   // PIM: family-driven attributes (e.g. Candle -> Wax Type) and alternative suppliers
   const [attributeDefs, setAttributeDefs] = useState([]);
-  const [attributeValues, setAttributeValues] = useState({}); // { [definitionId]: value }
+  const [attributeValues, setAttributeValues] = useState({});
   const [altSuppliers, setAltSuppliers] = useState([]);
   const [newAltSupplier, setNewAltSupplier] = useState({ supplierId: '', supplierSku: '', leadTimeDays: '', minOrderQty: '' });
 
@@ -180,8 +191,6 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         featuredOrder: String(product.featuredOrder ?? 0)
       });
 
-      // Media library records (alt text) are keyed by filename so they can be
-      // merged onto the legacy images array without changing how it's stored.
       const mediaByFilename = {};
       (product.media || []).forEach(pm => {
         mediaByFilename[pm.media.storageKey] = { mediaId: pm.mediaId, altText: pm.media.altText || '' };
@@ -246,8 +255,6 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
     setActiveTab('details');
   }, [product, isOpen, categories]);
 
-  // Load the attribute set for whichever family is currently selected —
-  // re-fetches whenever the admin switches Perfume <-> Candle etc.
   useEffect(() => {
     if (!isOpen) return;
     adminOpsApi.attributeDefinitions.list(formData.family)
@@ -308,7 +315,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
   };
 
   const saveAltText = async (img) => {
-    if (!img.mediaId) return; // brand-new, unsaved images have no MediaAsset yet
+    if (!img.mediaId) return;
     try {
       await adminOpsApi.media.updateAltText(img.mediaId, img.altText);
     } catch (err) {
@@ -331,21 +338,21 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
     });
   };
 
-  const safeParseNotes = (val) => {
+  function safeParseNotes(val) {
     if (!val) return [];
     if (Array.isArray(val)) return val;
-    try { 
-      const parsed = JSON.parse(val); 
+    try {
+      const parsed = JSON.parse(val);
       return Array.isArray(parsed) ? parsed : [];
-    } catch { 
-      return typeof val === 'string' ? val.split(',').filter(Boolean).map(s => s.trim()) : []; 
+    } catch {
+      return typeof val === 'string' ? val.split(',').filter(Boolean).map(s => s.trim()) : [];
     }
-  };
+  }
 
   const toggleNote = (group, note) => {
     setFormData(prev => {
       const current = prev[group] || [];
-      const updated = current.includes(note) 
+      const updated = current.includes(note)
         ? current.filter(n => n !== note)
         : [...current, note];
       return { ...prev, [group]: updated };
@@ -354,15 +361,14 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
 
   const [noteSearch, setNoteSearch] = useState('');
 
-  const filteredNotes = AROMATIC_NOTES.filter(n => 
+  const filteredNotes = AROMATIC_NOTES.filter(n =>
     n.toLowerCase().includes(noteSearch.toLowerCase())
   );
 
   const set = (field, value) => {
     setFormData(prev => {
       const updated = { ...prev, [field]: value };
-      
-      // Auto-population Rules (preview only; the server applies the same rules)
+
       if (field === 'type') {
         const [oil, longevity] = TYPE_PROFILES[value] || ['', ''];
         updated.oilConcentration = oil;
@@ -373,7 +379,6 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         updated.characteristic = SCENT_CHARACTERISTICS[value] || '';
       }
 
-      // Switching family keeps the product type sensible (a candle isn't an Extrait).
       if (field === 'family') {
         if (value === 'PERFUME') {
           if (!PERFUME_TYPES.includes(updated.type)) updated.type = 'Extrait de Parfum';
@@ -424,891 +429,724 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
       }
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to preserve product artistry');
+      setError(err.message || 'Failed to save product');
     } finally {
       setLoading(false);
     }
   };
 
   const isEdit = !!product;
+  const isPerfume = formData.family === 'PERFUME';
+  const familyLabel = PRODUCT_FAMILIES.find(f => f.value === formData.family)?.label || formData.family;
+
+  const footer = (
+    <>
+      <button type="button" className="btn" onClick={onClose} disabled={loading}>
+        Cancel
+      </button>
+      <button
+        type="submit"
+        form="product-modal-form"
+        className="btn btn--primary"
+        disabled={loading}
+        style={{ marginLeft: 'auto' }}
+      >
+        {loading ? (<><Loader2 size={14} className="pm-spin" /> Saving…</>) : (isEdit ? 'Save changes' : 'Create product')}
+      </button>
+    </>
+  );
 
   return (
-    <Drawer isOpen={isOpen} onClose={onClose} raw>
-      <div className="elite-modal">
+    <Drawer
+      isOpen={isOpen}
+      onClose={onClose}
+      eyebrow={isEdit ? 'Advanced editor' : 'New product'}
+      title={isEdit ? (formData.name || product?.name || 'Edit product') : 'Create product'}
+      width={720}
+      footer={footer}
+    >
+      <WorkspaceTabs
+        tabs={TABS}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Product editor sections"
+        panelIdPrefix="pm-panel"
+      />
 
-        {/* ── Visual Sidebar ── */}
-        <aside className="elite-sidebar">
-          <div className="elite-sidebar-top">
-            <div className="elite-emblem">
-              {images.length > 0 ? (
-                <img src={images[0].url} alt="Cover" className="elite-emblem-img" />
-              ) : (
-                <Camera size={32} strokeWidth={1} />
-              )}
-            </div>
-            <div className="elite-status-badge">
-              <span className={`status-dot ${formData.status === 'ACTIVE' ? 'active' : ''}`} />
-              {formData.status === 'ACTIVE' ? 'Live on Boutique' : formData.status === 'DRAFT' ? 'Draft' : 'Archived'}
-            </div>
+      <form id="product-modal-form" onSubmit={handleSubmit} noValidate className="pm-form">
+        {error && (
+          <div className="pm-error" role="alert">
+            <AlertCircle size={16} /> <span>{error}</span>
           </div>
+        )}
 
-          <nav className="elite-nav">
-            <button 
-              className={`elite-nav-item ${activeTab === 'details' ? 'active' : ''}`}
-              onClick={() => setActiveTab('details')}
-            >
-              <Info size={16} /> General Details
-            </button>
-            <button 
-              className={`elite-nav-item ${activeTab === 'classification' ? 'active' : ''}`}
-              onClick={() => setActiveTab('classification')}
-            >
-              <Sparkles size={16} /> Classification
-            </button>
-            <button 
-              className={`elite-nav-item ${activeTab === 'images' ? 'active' : ''}`}
-              onClick={() => setActiveTab('images')}
-            >
-              <ImagePlus size={16} /> Asset Gallery
-            </button>
-            <button 
-              className={`elite-nav-item ${activeTab === 'inventory' ? 'active' : ''}`}
-              onClick={() => setActiveTab('inventory')}
-            >
-              <Package size={16} /> Variations & Stock
-            </button>
-            <button
-              className={`elite-nav-item ${activeTab === 'merchandising' ? 'active' : ''}`}
-              onClick={() => setActiveTab('merchandising')}
-            >
-              <Star size={16} /> Merchandising
-            </button>
-          </nav>
-
-          <div className="elite-sidebar-footer">
-            <p className="elite-id-label">PRODUCT SYSTEM ID</p>
-            <code className="elite-id-value">{isEdit ? product.id.slice(0, 8).toUpperCase() : 'NEW-ENTRY'}</code>
-          </div>
-        </aside>
-
-        {/* ── Main Workspce ── */}
-        <div className="elite-workspace">
-          
-          <header className="elite-header">
-            <div className="elite-header-title">
-              <span className="elite-eyebrow">Redesigning Artisanal Scent Portfolio</span>
-              <h2>{isEdit ? formData.name : 'Curate New Fragrance'}</h2>
-            </div>
-            <button onClick={onClose} className="elite-close-btn">
-              <X size={20} />
-            </button>
-          </header>
-
-          <form onSubmit={handleSubmit} className="elite-main-form" id="product-art-form">
-            {error && (
-              <div className="elite-error">
-                <AlertCircle size={18} />
-                <span>{error}</span>
+        {/* ── DETAILS ───────────────────────────────────────── */}
+        {activeTab === 'details' && (
+          <div className="ws-stack pm-stack">
+            <WorkspaceCard id="pm-identity" icon={Info} title="Identity &amp; status" subtitle="Core product identification" nested as="section">
+              <FormField label="Fragrance name" required id="pm-name">
+                <input
+                  id="pm-name"
+                  type="text"
+                  value={formData.name}
+                  onChange={e => set('name', e.target.value.slice(0, 150))}
+                  placeholder="e.g. Midnight Silk Oud"
+                  required
+                  maxLength={150}
+                />
+              </FormField>
+              <div className="ws-row">
+                <FormField label="House / brand" id="pm-brand">
+                  <input
+                    id="pm-brand"
+                    type="text"
+                    value={formData.brand}
+                    onChange={e => set('brand', e.target.value.slice(0, 100))}
+                    placeholder="TOCA"
+                    maxLength={100}
+                  />
+                </FormField>
+                <FormField label="Status" id="pm-status">
+                  <select id="pm-status" value={formData.status} onChange={e => set('status', e.target.value)}>
+                    <option value="ACTIVE">Active — public display</option>
+                    <option value="DRAFT">Draft — not yet published</option>
+                    <option value="ARCHIVED">Archived — hidden</option>
+                  </select>
+                </FormField>
               </div>
-            )}
+              <div className="ws-row">
+                <FormField label="Product family" id="pm-family">
+                  <select id="pm-family" value={formData.family} onChange={e => set('family', e.target.value)}>
+                    {PRODUCT_FAMILIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
+                  </select>
+                </FormField>
+                <FormField label="Card badge" id="pm-badge">
+                  <select id="pm-badge" value={formData.cardBadge} onChange={e => set('cardBadge', e.target.value)}>
+                    <option value="">No badge</option>
+                    <option value="Bestseller">Bestseller</option>
+                    <option value="New">New</option>
+                    <option value="Popular">Popular</option>
+                  </select>
+                </FormField>
+              </div>
+              <FormField label="Description" id="pm-desc" hint="Shown on the storefront below the product title.">
+                <textarea
+                  id="pm-desc"
+                  rows={3}
+                  value={formData.description}
+                  onChange={e => set('description', e.target.value)}
+                  placeholder="Describe the sensory notes and inspiration behind this creation…"
+                />
+              </FormField>
+            </WorkspaceCard>
 
-            <div className="elite-scroll-area">
-              
-              {activeTab === 'details' && (
-                <div className="elite-fade-in section-details">
-                  <div className="elite-grid">
-                    <div className="elite-section-divider span-full" style={{ marginTop: 0 }}>
-                      <Info size={14} /> <span>Identity & Status</span>
-                    </div>
+            <WorkspaceCard id="pm-supply" icon={Truck} title="Supply" subtitle={isEdit ? `Primary &amp; ${altSuppliers.length} alternative` : 'Primary supplier'} nested as="section">
+              <FormField label="Primary supplier" id="pm-supplier">
+                <select id="pm-supplier" value={formData.supplierId} onChange={e => set('supplierId', e.target.value)}>
+                  <option value="">Select supplier…</option>
+                  {suppliers.map(sup => <option key={sup.id} value={sup.id}>{sup.name}</option>)}
+                </select>
+              </FormField>
 
-                    <div className="span-full">
-                      <FormField label="Fragrance Name" required>
-                        <input
-                          type="text"
-                          value={formData.name}
-                          onChange={e => set('name', e.target.value.slice(0, 150))}
-                          placeholder="e.g. Midnight Silk Oud"
-                          required
-                          maxLength={150}
-                        />
-                      </FormField>
-                    </div>
-
-                    <FormField label="House / Brand">
-                      <input
-                        type="text"
-                        value={formData.brand}
-                        onChange={e => set('brand', e.target.value.slice(0, 100))}
-                        placeholder="TOCA"
-                        maxLength={100}
-                      />
-                    </FormField>
-
-                    <FormField label="Card Badge">
-                      <select value={formData.cardBadge} onChange={e => set('cardBadge', e.target.value)}>
-                        <option value="">No Badge</option>
-                        <option value="Bestseller">Bestseller</option>
-                        <option value="New">New</option>
-                        <option value="Popular">Popular</option>
-                      </select>
-                    </FormField>
-
-                    <FormField label="Artisan Supplier">
-                      <select
-                        value={formData.supplierId}
-                        onChange={e => set('supplierId', e.target.value)}
-                      >
-                        <option value="">Select Boutique Supplier...</option>
-                        {suppliers.map(sup => (
-                          <option key={sup.id} value={sup.id}>{sup.name}</option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <FormField label="Visibility Status">
-                      <select value={formData.status} onChange={e => set('status', e.target.value)}>
-                        <option value="ACTIVE">Active — Public Display</option>
-                        <option value="DRAFT">Draft — Not Yet Published</option>
-                        <option value="ARCHIVED">Archived — Hidden</option>
-                      </select>
-                    </FormField>
-
-                    <FormField label="Product Family">
-                      <select value={formData.family} onChange={e => set('family', e.target.value)}>
-                        {PRODUCT_FAMILIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                      </select>
-                    </FormField>
-
-                    <div className="span-full">
-                      <FormField label="Description (Optional)">
-                        <textarea
-                          rows={3}
-                          value={formData.description}
-                          onChange={e => set('description', e.target.value)}
-                          placeholder="Describe the sensory notes and inspiration behind this creation..."
-                        />
-                      </FormField>
-                    </div>
-
-                    {isEdit && (
-                      <div className="field-group span-full">
-                        <div className="elite-section-divider" style={{ margin: '8px 0 4px' }}>
-                          <Truck size={14} /> <span>Alternative Suppliers</span>
-                        </div>
-                        <div className="alt-supplier-list">
-                          {altSuppliers.map(s => (
-                            <div key={s.id} className="alt-supplier-row">
-                              <span className="alt-supplier-name">{s.supplier?.name}</span>
-                              {s.supplierSku && <span className="alt-supplier-meta">SKU: {s.supplierSku}</span>}
-                              {s.leadTimeDays != null && <span className="alt-supplier-meta">{s.leadTimeDays}d lead</span>}
-                              {s.minOrderQty != null && <span className="alt-supplier-meta">MOQ {s.minOrderQty}</span>}
-                              <button type="button" className="alt-supplier-remove" onClick={() => removeAltSupplier(s.id)}><Trash2 size={12} /></button>
-                            </div>
-                          ))}
-                          {altSuppliers.length === 0 && <p className="alt-supplier-empty">No alternative suppliers linked yet.</p>}
-                        </div>
-                        <div className="alt-supplier-add">
-                          <select aria-label="Add alternative supplier" value={newAltSupplier.supplierId} onChange={e => setNewAltSupplier(s => ({ ...s, supplierId: e.target.value }))}>
-                            <option value="">Add supplier...</option>
-                            {suppliers.filter(sup => sup.id !== formData.supplierId).map(sup => (
-                              <option key={sup.id} value={sup.id}>{sup.name}</option>
-                            ))}
-                          </select>
-                          <input aria-label="Supplier SKU" type="text" placeholder="Supplier SKU" value={newAltSupplier.supplierSku} onChange={e => setNewAltSupplier(s => ({ ...s, supplierSku: e.target.value }))} />
-                          <input aria-label="Lead time in days" type="number" placeholder="Lead days" value={newAltSupplier.leadTimeDays} onChange={e => setNewAltSupplier(s => ({ ...s, leadTimeDays: e.target.value }))} />
-                          <input aria-label="Minimum order quantity" type="number" placeholder="MOQ" value={newAltSupplier.minOrderQty} onChange={e => setNewAltSupplier(s => ({ ...s, minOrderQty: e.target.value }))} />
-                          <button type="button" className="elite-btn-modern-variant" onClick={addAltSupplier} aria-label="Add supplier"><Plus size={14} /></button>
-                        </div>
+              {isEdit && (
+                <>
+                  <div className="pm-subheading">Alternative suppliers</div>
+                  <div className="pm-alt-list">
+                    {altSuppliers.map(s => (
+                      <div key={s.id} className="pm-alt-row">
+                        <span className="pm-alt-name">{s.supplier?.name}</span>
+                        <span className="pm-alt-meta">
+                          {s.supplierSku && <span>SKU: {s.supplierSku}</span>}
+                          {s.leadTimeDays != null && <span>{s.leadTimeDays}d lead</span>}
+                          {s.minOrderQty != null && <span>MOQ {s.minOrderQty}</span>}
+                        </span>
+                        <button type="button" className="pm-icon-btn" onClick={() => removeAltSupplier(s.id)} aria-label={`Remove ${s.supplier?.name}`}>
+                          <Trash2 size={13} />
+                        </button>
                       </div>
-                    )}
-
+                    ))}
+                    {altSuppliers.length === 0 && <p className="pm-empty">No alternative suppliers linked yet.</p>}
                   </div>
-                </div>
-              )}
-
-              {activeTab === 'classification' && (
-                <div className="elite-fade-in section-classification">
-                  {formData.family === 'PERFUME' ? (
-                  <div className="elite-grid">
-                    <div className="elite-section-divider span-full" style={{ marginTop: 0 }}>
-                      <Sparkles size={14} /> <span>Artisan Classification</span>
-                    </div>
-
-                    <FormField label="Product Type">
-                      <select value={formData.type} onChange={e => set('type', e.target.value)}>
-                        {PERFUME_TYPES.map(t => (
-                          <option key={t} value={t}>{t}</option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <FormField label="Oil Concentration" hint="Automatically set from Product Type">
-                      <input type="text" value={formData.oilConcentration} readOnly className="read-only" />
-                    </FormField>
-
-                    <FormField label="Longevity Profile" hint="Automatically set from Product Type">
-                      <input type="text" value={formData.longevity} readOnly className="read-only" />
-                    </FormField>
-
-                    <div className="elite-section-divider span-full">
-                      <Layout size={14} /> <span>Sensory & Aromatic Architecture</span>
-                    </div>
-
-                    <FormField label="Category Hub" required>
-                      <select
-                        value={formData.categoryId}
-                        onChange={e => set('categoryId', e.target.value)}
-                        required
-                      >
-                        <option value="">Select Category...</option>
-                        {categories.map(cat => (
-                          <option key={cat.id} value={cat.id}>{cat.name}</option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <FormField label="Scent Family">
-                      <select value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
-                        <option value="">None</option>
-                        {SCENT_FAMILIES.map(f => (
-                          <option key={f} value={f}>{f}</option>
-                        ))}
-                      </select>
-                    </FormField>
-
-                    <div className="span-full">
-                      <FormField label="Classification Characteristic" hint="Automatically set from Scent Family">
-                        <input type="text" value={formData.characteristic} readOnly className="read-only" />
-                      </FormField>
-                    </div>
-
-                    <div className="span-full aromatic-notes-section">
-                      <div className="note-group search-header">
-                        <label>Scent Architecture (Top, Heart & Base)</label>
-                        <div className="note-search-wrapper">
-                          <input 
-                            type="text" 
-                            placeholder="Quick search for a scent note..." 
-                            value={noteSearch}
-                            onChange={(e) => setNoteSearch(e.target.value)}
-                            className="note-search-input"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="scent-architecture-container">
-                        <div className="architecture-column">
-                          <label className="column-head">Top Notes</label>
-                          <div className="architecture-grid">
-                            {filteredNotes.map(note => (
-                              <label key={note} className={`note-chip ${formData.topNotes?.includes(note) ? 'selected' : ''}`}>
-                                <input type="checkbox" checked={formData.topNotes?.includes(note)} onChange={() => toggleNote('topNotes', note)} />
-                                <span>{note}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="architecture-column">
-                          <label className="column-head">Heart Notes</label>
-                          <div className="architecture-grid">
-                            {filteredNotes.map(note => (
-                              <label key={note} className={`note-chip ${formData.heartNotes?.includes(note) ? 'selected' : ''}`}>
-                                <input type="checkbox" checked={formData.heartNotes?.includes(note)} onChange={() => toggleNote('heartNotes', note)} />
-                                <span>{note}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="architecture-column">
-                          <label className="column-head">Base Notes</label>
-                          <div className="architecture-grid">
-                            {filteredNotes.map(note => (
-                              <label key={note} className={`note-chip ${formData.baseNotes?.includes(note) ? 'selected' : ''}`}>
-                                <input type="checkbox" checked={formData.baseNotes?.includes(note)} onChange={() => toggleNote('baseNotes', note)} />
-                                <span>{note}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                  </div>
-                  ) : (
-                    <div className="elite-grid">
-                      <div className="elite-section-divider span-full" style={{ marginTop: 0 }}>
-                        <Boxes size={14} /> <span>{PRODUCT_FAMILIES.find(f => f.value === formData.family)?.label} Attributes</span>
-                      </div>
-
-                      <FormField label="Category Hub" required>
-                        <select value={formData.categoryId} onChange={e => set('categoryId', e.target.value)} required>
-                          <option value="">Select Category...</option>
-                          {categories.map(cat => (
-                            <option key={cat.id} value={cat.id}>{cat.name}</option>
-                          ))}
-                        </select>
-                      </FormField>
-
-                      <FormField label="Scent Family" hint="Links this product to perfumes and bath salts of the same family in “Complete the Scent Experience”.">
-                        <select value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
-                          <option value="">None</option>
-                          {SCENT_FAMILIES.map(f => (
-                            <option key={f} value={f}>{f}</option>
-                          ))}
-                        </select>
-                      </FormField>
-
-                      {attributeDefs.filter(d => !d.appliesToVariant).map(def => (
-                        <FormField label={`${def.label}${def.unit ? ` (${def.unit})` : ''}`} key={def.id}>
-                          {def.dataType === 'ENUM' ? (
-                            <select value={attributeValues[def.id] || ''} onChange={e => setAttributeValue(def.id, e.target.value)}>
-                              <option value="">Select...</option>
-                              {(def.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                            </select>
-                          ) : def.dataType === 'BOOLEAN' ? (
-                            <select value={attributeValues[def.id] || 'false'} onChange={e => setAttributeValue(def.id, e.target.value)}>
-                              <option value="false">No</option>
-                              <option value="true">Yes</option>
-                            </select>
-                          ) : (
-                            <input
-                              type={def.dataType === 'NUMBER' ? 'number' : 'text'}
-                              value={attributeValues[def.id] || ''}
-                              onChange={e => setAttributeValue(def.id, e.target.value)}
-                            />
-                          )}
-                        </FormField>
+                  <div className="pm-alt-add">
+                    <select aria-label="Add alternative supplier" value={newAltSupplier.supplierId} onChange={e => setNewAltSupplier(s => ({ ...s, supplierId: e.target.value }))} className="form-input">
+                      <option value="">Add supplier…</option>
+                      {suppliers.filter(sup => sup.id !== formData.supplierId).map(sup => (
+                        <option key={sup.id} value={sup.id}>{sup.name}</option>
                       ))}
-
-                      {attributeDefs.filter(d => !d.appliesToVariant).length === 0 && (
-                        <div className="field-group span-full">
-                          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-                            No attributes defined for this family yet. Add some under Admin → Attributes.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeTab === 'merchandising' && (
-                <div className="elite-fade-in section-merchandising">
-                  <div className="elite-grid">
-                    <div className="elite-section-divider span-full" style={{ marginTop: 0 }}>
-                      <Star size={14} /> <span>The TOCA Favourites</span>
-                    </div>
-                    <div className="span-full">
-                      <label className="merch-toggle">
-                        <input
-                          type="checkbox"
-                          checked={formData.isFeatured}
-                          onChange={e => set('isFeatured', e.target.checked)}
-                        />
-                        <span>Feature this product on the homepage and at the top of the shop</span>
-                      </label>
-                    </div>
-                    <FormField label="Featured position" hint="Lower numbers appear first among featured products.">
-                      <input
-                        type="number"
-                        min="0"
-                        value={formData.featuredOrder}
-                        disabled={!formData.isFeatured}
-                        onChange={e => set('featuredOrder', e.target.value)}
-                      />
-                    </FormField>
-
-                    <div className="elite-section-divider span-full">
-                      <Sparkles size={14} /> <span>Complete the Scent Experience</span>
-                    </div>
-                    {isEdit ? (
-                      <div className="span-full">
-                        <p className="merch-hint">
-                          Choose products to recommend with this one — they appear on both products' pages.
-                          After your picks, products in other categories with the same scent family are suggested automatically.
-                        </p>
-                        <input
-                          type="search"
-                          className="merch-search"
-                          placeholder="Filter by name, category or scent family…"
-                          value={pairingSearch}
-                          onChange={e => setPairingSearch(e.target.value)}
-                        />
-                        <div className="merch-pairing-list">
-                          {catalogue
-                            .filter(p => p.id !== product.id)
-                            .filter(p => {
-                              const q = pairingSearch.trim().toLowerCase();
-                              if (!q) return true;
-                              return [p.name, p.category?.name, p.scentFamily].some(v => (v || '').toLowerCase().includes(q));
-                            })
-                            .sort((a, b) => Number(pairingIds.includes(b.id)) - Number(pairingIds.includes(a.id))
-                              || (a.category?.name || '').localeCompare(b.category?.name || '')
-                              || a.name.localeCompare(b.name))
-                            .map(p => (
-                              <label key={p.id} className={`merch-pairing ${pairingIds.includes(p.id) ? 'selected' : ''}`}>
-                                <input type="checkbox" checked={pairingIds.includes(p.id)} onChange={() => togglePairing(p.id)} />
-                                <span className="merch-pairing__name">{p.name}</span>
-                                <span className="merch-pairing__meta">
-                                  {p.category?.name || 'Uncategorised'}
-                                  {p.scentFamily ? ` · ${p.scentFamily}` : ''}
-                                  {p.status !== 'ACTIVE' ? ` · ${p.status.toLowerCase()}` : ''}
-                                </span>
-                              </label>
-                            ))}
-                        </div>
-                        <p className="merch-hint">{pairingIds.length} selected (up to 12; the first 4 show on the site)</p>
-                      </div>
-                    ) : (
-                      <p className="merch-hint span-full">Save the product first, then return here to choose pairings.</p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'images' && (
-                <div className="elite-fade-in section-images">
-                  <div className="elite-asset-header">
-                    <h3>Visual Assets</h3>
-                    <p>The first image serves as the primary boutique thumbnail. Drag to rearrange the aesthetic sequence.</p>
-                  </div>
-
-                  <div 
-                    className={`elite-uploader ${dragOver ? 'drag-over' : ''}`}
-                    onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                    onDragLeave={() => setDragOver(false)}
-                    onDrop={handleDrop}
-                  >
-                    <input 
-                      ref={fileInputRef}
-                      type="file" multiple accept="image/*"
-                      onChange={handleImageUpload}
-                      style={{ display: 'none' }}
-                    />
-                    
-                    <ReactSortable 
-                      list={images} 
-                      setList={setImages} 
-                      className="elite-image-grid"
-                      animation={250}
-                      handle=".drag-trigger"
-                    >
-                      {images.map((img, i) => (
-                        <div key={img.id} className="elite-asset-item">
-                          <div className="elite-asset-card">
-                            {i === 0 && <span className="primary-tag">PRIMARY</span>}
-                            <img src={img.url} alt={img.altText || 'Product'} />
-                            <div className="asset-overlay">
-                              <div className="drag-trigger"><GripVertical size={14} /></div>
-                              <button type="button" onClick={() => removeImage(img.id)} className="asset-del">
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          </div>
-                          {img.mediaId ? (
-                            <input
-                              type="text"
-                              className="asset-alt-input"
-                              placeholder="Alt text (for accessibility & SEO)"
-                              value={img.altText || ''}
-                              onChange={e => updateAltText(img, e.target.value)}
-                              onBlur={() => saveAltText(img)}
-                            />
-                          ) : (
-                            <span className="asset-alt-pending">Save to add alt text</span>
-                          )}
-                        </div>
-                      ))}
-                      <button type="button" className="elite-add-asset" onClick={() => fileInputRef.current?.click()}>
-                        <Plus size={24} />
-                        <span>Add Asset</span>
-                      </button>
-                    </ReactSortable>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'inventory' && (
-                <div className="elite-fade-in section-inventory">
-                  <div className="elite-asset-header">
-                    <h3>Variation Matrix</h3>
-                    <button type="button" className="elite-btn-modern-variant" onClick={addVariant}>
-                      <Plus size={14} /> New Variation
+                    </select>
+                    <input aria-label="Supplier SKU" type="text" placeholder="Supplier SKU" value={newAltSupplier.supplierSku} onChange={e => setNewAltSupplier(s => ({ ...s, supplierSku: e.target.value }))} className="form-input" />
+                    <input aria-label="Lead time (days)" type="number" placeholder="Lead days" value={newAltSupplier.leadTimeDays} onChange={e => setNewAltSupplier(s => ({ ...s, leadTimeDays: e.target.value }))} className="form-input" />
+                    <input aria-label="MOQ" type="number" placeholder="MOQ" value={newAltSupplier.minOrderQty} onChange={e => setNewAltSupplier(s => ({ ...s, minOrderQty: e.target.value }))} className="form-input" />
+                    <button type="button" className="btn btn--sm" onClick={addAltSupplier} aria-label="Add supplier">
+                      <Plus size={14} /> Add
                     </button>
                   </div>
+                </>
+              )}
+            </WorkspaceCard>
+          </div>
+        )}
 
-                  <div className="elite-variant-list">
-                    {variants.map((v, i) => (
-                      <div key={i} className="elite-variant-item">
-                        <div className="variant-header">
-                          <span className="variant-label">VARIATION #{i + 1}</span>
-                          <button type="button" className="variant-del" onClick={() => removeVariant(i)} disabled={variants.length === 1}>
-                            <Trash2 size={14} />
-                          </button>
+        {/* ── CLASSIFICATION ───────────────────────────────── */}
+        {activeTab === 'classification' && (
+          <div className="ws-stack pm-stack">
+            {isPerfume ? (
+              <>
+                <WorkspaceCard id="pm-type" icon={Sparkles} title="Artisan classification" subtitle="Type, concentration, longevity" nested as="section">
+                  <FormField label="Product type" id="pm-ptype">
+                    <select id="pm-ptype" value={formData.type} onChange={e => set('type', e.target.value)}>
+                      {PERFUME_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </FormField>
+                  <div className="ws-row">
+                    <FormField label="Oil concentration" hint="Auto-set from product type" id="pm-oil">
+                      <input id="pm-oil" type="text" value={formData.oilConcentration} readOnly className="pm-readonly" />
+                    </FormField>
+                    <FormField label="Longevity profile" hint="Auto-set from product type" id="pm-long">
+                      <input id="pm-long" type="text" value={formData.longevity} readOnly className="pm-readonly" />
+                    </FormField>
+                  </div>
+                </WorkspaceCard>
+
+                <WorkspaceCard id="pm-sensory" icon={Layers} title="Sensory architecture" subtitle="Category, scent family, character" nested as="section">
+                  <div className="ws-row">
+                    <FormField label="Category" required id="pm-cat">
+                      <select id="pm-cat" value={formData.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+                        <option value="">Select category…</option>
+                        {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                      </select>
+                    </FormField>
+                    <FormField label="Scent family" id="pm-sf">
+                      <select id="pm-sf" value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
+                        <option value="">None</option>
+                        {SCENT_FAMILIES.map(f => <option key={f} value={f}>{f}</option>)}
+                      </select>
+                    </FormField>
+                  </div>
+                  <FormField label="Classification character" hint="Auto-set from scent family" id="pm-char">
+                    <input id="pm-char" type="text" value={formData.characteristic} readOnly className="pm-readonly" />
+                  </FormField>
+                </WorkspaceCard>
+
+                <WorkspaceCard id="pm-notes" icon={Sparkles} title="Scent architecture" subtitle="Top, heart, and base notes" nested as="section">
+                  <div className="pm-note-search">
+                    <input
+                      type="search"
+                      placeholder="Search a scent note…"
+                      value={noteSearch}
+                      onChange={e => setNoteSearch(e.target.value)}
+                      className="form-input"
+                    />
+                  </div>
+                  <div className="pm-notes-grid">
+                    {[
+                      { key: 'topNotes', label: 'Top notes' },
+                      { key: 'heartNotes', label: 'Heart notes' },
+                      { key: 'baseNotes', label: 'Base notes' },
+                    ].map(({ key, label }) => (
+                      <div key={key} className="pm-note-col">
+                        <div className="pm-note-col__head">
+                          <span>{label}</span>
+                          <span className="pm-note-count">{(formData[key] || []).length}</span>
                         </div>
-                        <div className="variant-grid">
-                          <FormField label="Designation / Size">
-                            <select value={v.size} onChange={e => {
-                              const val = e.target.value;
-                              updateVariant(i, 'size', val);
-                              if (val === 'Full Size') updateVariant(i, 'volume', '100');
-                              else if (val === 'Travel Size') updateVariant(i, 'volume', '50');
-                            }}>
-                              <option value="Full Size">Full Size</option>
-                              <option value="Travel Size">Travel Size</option>
-                              <option value="Other">Other</option>
-                            </select>
-                          </FormField>
-                          <FormField label="UOM (ml/mg/ea)">
-                            <input type="text" value={v.uom} onChange={e => updateVariant(i, 'uom', e.target.value)} placeholder="ml" maxLength={20} />
-                          </FormField>
-                          <FormField label="Volume (Numerical)">
-                            <input type="number" value={v.volume} onChange={e => updateVariant(i, 'volume', e.target.value)} readOnly={v.size !== 'Other'} className={v.size !== 'Other' ? 'read-only' : ''} />
-                          </FormField>
-                          <FormField label="Retail Price (R)">
-                            <input type="number" step="0.01" value={v.price} onChange={e => updateVariant(i, 'price', e.target.value)} placeholder="1250" />
-                          </FormField>
-                          <FormField label="Cost Price (R)">
-                            <input type="number" step="0.01" value={v.costPrice} onChange={e => updateVariant(i, 'costPrice', e.target.value)} placeholder="450" />
-                          </FormField>
-                          <FormField label="Packaging Cost (R)">
-                            <input type="number" step="0.01" value={v.packagingCost} onChange={e => updateVariant(i, 'packagingCost', e.target.value)} placeholder="15" />
-                          </FormField>
-                          <FormField label="Labelling Cost (R)">
-                            <input type="number" step="0.01" value={v.labellingCost} onChange={e => updateVariant(i, 'labellingCost', e.target.value)} placeholder="5" />
-                          </FormField>
-                          <FormField label="Current Stock">
-                            <input type="number" value={v.quantity} onChange={e => updateVariant(i, 'quantity', e.target.value)} placeholder="10" />
-                          </FormField>
-                          <FormField label="SKU Registry">
-                            <input type="text" value={v.sku} onChange={e => updateVariant(i, 'sku', e.target.value)} placeholder="PRD-50-UD" />
-                          </FormField>
-                          <FormField label="Low Stock Alert">
-                            <input type="number" value={v.lowStockThreshold} onChange={e => updateVariant(i, 'lowStockThreshold', e.target.value)} placeholder="5" />
-                          </FormField>
-                          <FormField label="Weight (g)">
-                            <input type="number" value={v.weightGrams} onChange={e => updateVariant(i, 'weightGrams', e.target.value)} placeholder="150" />
-                          </FormField>
+                        <div className="pm-note-chips">
+                          {filteredNotes.map(note => {
+                            const checked = formData[key]?.includes(note);
+                            return (
+                              <label key={note} className={`pm-chip ${checked ? 'pm-chip--on' : ''}`}>
+                                <input type="checkbox" checked={!!checked} onChange={() => toggleNote(key, note)} />
+                                <span>{note}</span>
+                              </label>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}
                   </div>
+                </WorkspaceCard>
+              </>
+            ) : (
+              <WorkspaceCard id="pm-attrs" icon={Boxes} title={`${familyLabel} attributes`} subtitle="Family-driven properties" nested as="section">
+                <div className="ws-row">
+                  <FormField label="Category" required id="pm-ncat">
+                    <select id="pm-ncat" value={formData.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+                      <option value="">Select category…</option>
+                      {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                    </select>
+                  </FormField>
+                  <FormField label="Scent family" id="pm-nsf" hint="Groups this product with related scents in &quot;Complete the Scent Experience&quot;.">
+                    <select id="pm-nsf" value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
+                      <option value="">None</option>
+                      {SCENT_FAMILIES.map(f => <option key={f} value={f}>{f}</option>)}
+                    </select>
+                  </FormField>
                 </div>
-              )}
 
-            </div>
+                {attributeDefs.filter(d => !d.appliesToVariant).map(def => {
+                  const fid = `pm-attr-${def.id}`;
+                  return (
+                    <FormField label={`${def.label}${def.unit ? ` (${def.unit})` : ''}`} key={def.id} id={fid}>
+                      {def.dataType === 'ENUM' ? (
+                        <select id={fid} value={attributeValues[def.id] || ''} onChange={e => setAttributeValue(def.id, e.target.value)}>
+                          <option value="">Select…</option>
+                          {(def.options || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        </select>
+                      ) : def.dataType === 'BOOLEAN' ? (
+                        <select id={fid} value={attributeValues[def.id] || 'false'} onChange={e => setAttributeValue(def.id, e.target.value)}>
+                          <option value="false">No</option>
+                          <option value="true">Yes</option>
+                        </select>
+                      ) : (
+                        <input
+                          id={fid}
+                          type={def.dataType === 'NUMBER' ? 'number' : 'text'}
+                          value={attributeValues[def.id] || ''}
+                          onChange={e => setAttributeValue(def.id, e.target.value)}
+                        />
+                      )}
+                    </FormField>
+                  );
+                })}
 
-            <footer className="elite-actions">
-              <button type="button" className="elite-btn-cancel" onClick={onClose}>Discard Drafting</button>
-              <button type="submit" className="elite-btn-save" disabled={loading}>
-                {loading ? (
-                  <><Loader2 className="spin" size={18} /> Processing Creation...</>
-                ) : (
-                  <><Sparkles size={18} /> {isEdit ? 'Finalize Master Entry' : 'Seal & Publish Entry'}</>
+                {attributeDefs.filter(d => !d.appliesToVariant).length === 0 && (
+                  <p className="pm-empty">No attributes defined for this family yet. Add some under Admin → Attributes.</p>
                 )}
-              </button>
-            </footer>
-          </form>
+              </WorkspaceCard>
+            )}
+          </div>
+        )}
 
-        </div>
+        {/* ── GALLERY ──────────────────────────────────────── */}
+        {activeTab === 'images' && (
+          <div className="ws-stack pm-stack">
+            <WorkspaceCard id="pm-gallery" icon={ImagePlus} title="Visual assets" subtitle="Drag to reorder — first image is the primary thumbnail" nested as="section">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*"
+                onChange={handleImageUpload}
+                style={{ display: 'none' }}
+              />
+              <div
+                className={`pm-uploader ${dragOver ? 'pm-uploader--drag' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
+              >
+                <UploadCloud size={28} />
+                <div>
+                  <strong>Drop images here, or click to browse</strong>
+                  <p>PNG, JPG, WebP. The first image is used as the primary thumbnail.</p>
+                </div>
+              </div>
 
-        <style>{`
-          .elite-modal {
-            display: flex; width: 1100px; max-width: 92vw; height: 100%;
-            background: var(--bg-section);
-            border-left: 1px solid var(--border-default);
-            overflow: hidden;
-            box-shadow: var(--sh-xl, -8px 0 30px rgba(0,0,0,.3));
-            animation: eliteDrawerSlideIn 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-          }
-          @media (prefers-reduced-motion: reduce) {
-            .elite-modal { animation-duration: 0.01s; }
-          }
+              {images.length > 0 && (
+                <ReactSortable
+                  list={images}
+                  setList={setImages}
+                  className="pm-img-grid"
+                  animation={250}
+                  handle=".pm-img-drag"
+                >
+                  {images.map((img, i) => (
+                    <div key={img.id} className="pm-img">
+                      <div className="pm-img__frame">
+                        {i === 0 && <span className="pm-img__primary">PRIMARY</span>}
+                        <img src={img.url} alt={img.altText || `Product image ${i + 1}`} />
+                        <button type="button" className="pm-img__drag" aria-label="Drag to reorder" title="Drag to reorder">
+                          <GripVertical size={14} />
+                        </button>
+                        <button type="button" className="pm-img__del" onClick={() => removeImage(img.id)} aria-label="Remove image">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                      {img.mediaId ? (
+                        <input
+                          type="text"
+                          className="pm-img__alt form-input"
+                          placeholder="Alt text (accessibility & SEO)"
+                          value={img.altText || ''}
+                          onChange={e => updateAltText(img, e.target.value)}
+                          onBlur={() => saveAltText(img)}
+                        />
+                      ) : (
+                        <span className="pm-img__alt-pending">Save the product to add alt text</span>
+                      )}
+                    </div>
+                  ))}
+                </ReactSortable>
+              )}
+            </WorkspaceCard>
+          </div>
+        )}
 
-          /* ── Sidebar ── */
-          .elite-sidebar {
-            width: 260px; background: var(--bg-page);
-            border-right: 1px solid var(--border-default);
-            display: flex; flex-direction: column;
-            flex-shrink: 0;
-          }
-          .elite-sidebar-top { padding: var(--sp-6) var(--sp-5); text-align: center; }
-          .elite-emblem {
-            width: 80px; height: 80px; margin: 0 auto var(--sp-4);
-            border-radius: var(--r); border: 1px solid var(--border-default);
-            display: flex; align-items: center; justify-content: center;
-            color: var(--y-base); background: var(--bg-elevated);
-            overflow: hidden;
-          }
-          .elite-emblem-img { width: 100%; height: 100%; object-fit: cover; }
-          .elite-status-badge {
-            display: inline-flex; align-items: center; gap: var(--sp-2);
-            padding: 6px var(--sp-3); border-radius: var(--r-pill);
-            background: var(--bg-surface); border: 1px solid var(--border-low);
-            font-size: .65rem; color: var(--text-muted); letter-spacing: .05em;
-          }
-          .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border-default); }
-          .status-dot.active { background: var(--y-base); box-shadow: 0 0 8px var(--y-glow); }
+        {/* ── VARIANTS ─────────────────────────────────────── */}
+        {activeTab === 'inventory' && (
+          <div className="ws-stack pm-stack">
+            <WorkspaceCard
+              id="pm-vars"
+              icon={Package}
+              title="Variants"
+              subtitle={`${variants.length} ${variants.length === 1 ? 'variant' : 'variants'}`}
+              nested
+              as="section"
+              footer={
+                <button type="button" className="btn btn--sm" onClick={addVariant}>
+                  <Plus size={14} /> New variant
+                </button>
+              }
+            >
+              <div className="pm-variants">
+                {variants.map((v, i) => (
+                  <div key={v.id || i} className="pm-variant">
+                    <div className="pm-variant__head">
+                      <span className="pm-variant__num">Variant {i + 1}</span>
+                      <button type="button" className="pm-icon-btn" onClick={() => removeVariant(i)} disabled={variants.length === 1} aria-label={`Remove variant ${i + 1}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Designation / size" id={`pm-v-size-${i}`}>
+                        <select
+                          id={`pm-v-size-${i}`}
+                          value={v.size}
+                          onChange={e => {
+                            const val = e.target.value;
+                            updateVariant(i, 'size', val);
+                            if (val === 'Full Size') updateVariant(i, 'volume', '100');
+                            else if (val === 'Travel Size') updateVariant(i, 'volume', '50');
+                          }}
+                        >
+                          <option value="Full Size">Full Size</option>
+                          <option value="Travel Size">Travel Size</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </FormField>
+                      <FormField label="SKU registry" id={`pm-v-sku-${i}`}>
+                        <input id={`pm-v-sku-${i}`} type="text" value={v.sku} onChange={e => updateVariant(i, 'sku', e.target.value)} placeholder="PRD-50-UD" />
+                      </FormField>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Volume" id={`pm-v-vol-${i}`}>
+                        <input id={`pm-v-vol-${i}`} type="number" value={v.volume} onChange={e => updateVariant(i, 'volume', e.target.value)} readOnly={v.size !== 'Other'} className={v.size !== 'Other' ? 'pm-readonly' : ''} />
+                      </FormField>
+                      <FormField label="UOM" id={`pm-v-uom-${i}`} hint="ml, g, ea…">
+                        <input id={`pm-v-uom-${i}`} type="text" value={v.uom} onChange={e => updateVariant(i, 'uom', e.target.value)} placeholder="ml" maxLength={20} />
+                      </FormField>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Retail price (R)" id={`pm-v-price-${i}`}>
+                        <input id={`pm-v-price-${i}`} type="number" step="0.01" value={v.price} onChange={e => updateVariant(i, 'price', e.target.value)} placeholder="1250" />
+                      </FormField>
+                      <FormField label="Cost price (R)" id={`pm-v-cost-${i}`}>
+                        <input id={`pm-v-cost-${i}`} type="number" step="0.01" value={v.costPrice} onChange={e => updateVariant(i, 'costPrice', e.target.value)} placeholder="450" />
+                      </FormField>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Packaging cost (R)" id={`pm-v-pack-${i}`}>
+                        <input id={`pm-v-pack-${i}`} type="number" step="0.01" value={v.packagingCost} onChange={e => updateVariant(i, 'packagingCost', e.target.value)} placeholder="15" />
+                      </FormField>
+                      <FormField label="Labelling cost (R)" id={`pm-v-lab-${i}`}>
+                        <input id={`pm-v-lab-${i}`} type="number" step="0.01" value={v.labellingCost} onChange={e => updateVariant(i, 'labellingCost', e.target.value)} placeholder="5" />
+                      </FormField>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Stock on hand" id={`pm-v-qty-${i}`}>
+                        <input id={`pm-v-qty-${i}`} type="number" value={v.quantity} onChange={e => updateVariant(i, 'quantity', e.target.value)} placeholder="10" />
+                      </FormField>
+                      <FormField label="Low-stock alert" id={`pm-v-low-${i}`}>
+                        <input id={`pm-v-low-${i}`} type="number" value={v.lowStockThreshold} onChange={e => updateVariant(i, 'lowStockThreshold', e.target.value)} placeholder="5" />
+                      </FormField>
+                    </div>
+                    <div className="ws-row">
+                      <FormField label="Weight (g)" id={`pm-v-wt-${i}`}>
+                        <input id={`pm-v-wt-${i}`} type="number" value={v.weightGrams} onChange={e => updateVariant(i, 'weightGrams', e.target.value)} placeholder="150" />
+                      </FormField>
+                      <FormField label="Barcode" id={`pm-v-bar-${i}`}>
+                        <input id={`pm-v-bar-${i}`} type="text" value={v.barcode} onChange={e => updateVariant(i, 'barcode', e.target.value)} />
+                      </FormField>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </WorkspaceCard>
+          </div>
+        )}
 
-          .elite-nav { flex: 1; padding: var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
-          .elite-nav-item {
-            display: flex; align-items: center; gap: var(--sp-3);
-            min-height: var(--tap); padding: 0 var(--sp-4); border-radius: var(--r); border-left: 2px solid transparent;
-            background: transparent; color: var(--text-muted);
-            font-size: .72rem; letter-spacing: .1em; text-transform: uppercase;
-            cursor: pointer; transition: all var(--t-fast, .18s) var(--ease, ease); text-align: left;
-          }
-          .elite-nav-item:hover { color: var(--text-primary); background: var(--bg-elevated); }
-          .elite-nav-item.active { color: var(--y-base); background: linear-gradient(90deg, rgba(var(--y-rgb), .15), transparent 70%); border-left-color: var(--y-base); }
+        {/* ── MERCHANDISING ────────────────────────────────── */}
+        {activeTab === 'merchandising' && (
+          <div className="ws-stack pm-stack">
+            <WorkspaceCard id="pm-feat" icon={Star} title="Featured placement" subtitle="Promote on homepage and shop" nested as="section">
+              <label className="pm-check">
+                <input
+                  type="checkbox"
+                  checked={formData.isFeatured}
+                  onChange={e => set('isFeatured', e.target.checked)}
+                />
+                <span>Feature this product on the homepage and at the top of the shop</span>
+              </label>
+              <FormField label="Featured position" hint="Lower numbers appear first among featured products." id="pm-feat-order">
+                <input
+                  id="pm-feat-order"
+                  type="number"
+                  min="0"
+                  value={formData.featuredOrder}
+                  disabled={!formData.isFeatured}
+                  onChange={e => set('featuredOrder', e.target.value)}
+                />
+              </FormField>
+            </WorkspaceCard>
 
-          .elite-sidebar-footer { padding: var(--sp-5); border-top: 1px solid var(--border-low); }
-          .elite-id-label { font-size: .5rem; letter-spacing: .2em; color: var(--y-base); opacity: 0.7; margin-bottom: 4px; }
-          .elite-id-value { font-family: var(--f-mono); font-size: .7rem; color: var(--text-muted); }
+            <WorkspaceCard id="pm-pair" icon={Sparkles} title="Complete the scent experience" subtitle={isEdit ? `${pairingIds.length} selected` : 'Available after save'} nested as="section">
+              {isEdit ? (
+                <>
+                  <p className="pm-hint">
+                    Choose products to recommend with this one — they appear on both products' pages. After your picks, products in other categories with the same scent family are suggested automatically.
+                  </p>
+                  <input
+                    type="search"
+                    className="form-input pm-pair-search"
+                    placeholder="Filter by name, category or scent family…"
+                    value={pairingSearch}
+                    onChange={e => setPairingSearch(e.target.value)}
+                  />
+                  <div className="pm-pair-list">
+                    {catalogue
+                      .filter(p => p.id !== product.id)
+                      .filter(p => {
+                        const q = pairingSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return [p.name, p.category?.name, p.scentFamily].some(v => (v || '').toLowerCase().includes(q));
+                      })
+                      .sort((a, b) => Number(pairingIds.includes(b.id)) - Number(pairingIds.includes(a.id))
+                        || (a.category?.name || '').localeCompare(b.category?.name || '')
+                        || a.name.localeCompare(b.name))
+                      .map(p => (
+                        <label key={p.id} className={`pm-pair-item ${pairingIds.includes(p.id) ? 'pm-pair-item--on' : ''}`}>
+                          <input type="checkbox" checked={pairingIds.includes(p.id)} onChange={() => togglePairing(p.id)} />
+                          <span className="pm-pair-item__name">{p.name}</span>
+                          <span className="pm-pair-item__meta">
+                            {p.category?.name || 'Uncategorised'}
+                            {p.scentFamily ? ` · ${p.scentFamily}` : ''}
+                            {p.status !== 'ACTIVE' ? ` · ${p.status.toLowerCase()}` : ''}
+                          </span>
+                        </label>
+                      ))}
+                  </div>
+                  <p className="pm-hint">{pairingIds.length} selected (up to 12; the first 4 show on the site)</p>
+                </>
+              ) : (
+                <p className="pm-hint">Save the product first, then return here to choose pairings.</p>
+              )}
+            </WorkspaceCard>
+          </div>
+        )}
+      </form>
 
-          /* ── Workspace ── */
-          .elite-workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
-          .elite-header {
-            padding: var(--sp-5) var(--sp-6);
-            border-bottom: 1px solid var(--border-default);
-            display: flex; align-items: flex-start; justify-content: space-between;
-          }
-          .elite-eyebrow { font-size: .58rem; letter-spacing: .25em; text-transform: uppercase; color: var(--y-base); opacity: 0.75; display: block; margin-bottom: 4px; }
-          .elite-header-title h2 { font-size: 1.4rem; font-weight: 400; letter-spacing: .08em; color: var(--text-primary); margin: 0; text-transform: uppercase; }
-          .elite-close-btn {
-            width: var(--tap); height: var(--tap); border-radius: var(--r); background: none;
-            border: 1px solid var(--border-default); color: var(--text-secondary);
-            display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all var(--t-fast, .18s) var(--ease, ease);
-          }
-          .elite-close-btn:hover { border-color: var(--y-base); color: var(--y-base); }
+      <style dangerouslySetInnerHTML={{ __html: `
+        .pm-form { padding-top: var(--sp-4, 16px); }
+        .pm-stack { gap: 18px; }
 
-          .form-input.read-only { background: var(--bg-section); cursor: not-allowed; color: var(--text-muted); }
+        .pm-error {
+          display: flex; align-items: center; gap: 8px;
+          padding: var(--sp-3) var(--sp-4);
+          margin-bottom: var(--sp-4);
+          background: rgba(201, 60, 44, 0.12);
+          border: 1px solid rgba(201, 60, 44, 0.45);
+          border-radius: var(--r, 8px);
+          color: var(--text-primary); font-size: 0.85rem;
+        }
 
-          .alt-supplier-list { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-3); }
-          .alt-supplier-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--bg-surface); border: 1px solid var(--border-low); border-radius: var(--r); font-size: .78rem; color: var(--text-secondary); }
-          .alt-supplier-name { color: var(--text-primary); flex-shrink: 0; }
-          .alt-supplier-meta { color: var(--text-muted); font-size: .72rem; }
-          .alt-supplier-remove { margin-left: auto; background: none; border: none; color: var(--text-muted); cursor: pointer; }
-          .alt-supplier-remove:hover { color: var(--error); }
-          .alt-supplier-empty { font-size: .78rem; color: var(--text-muted); font-style: italic; }
-          .alt-supplier-add { display: grid; grid-template-columns: 2fr 1fr 90px 90px 40px; gap: var(--sp-2); }
-          .alt-supplier-add select, .alt-supplier-add input {
-            background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r);
-            padding: var(--sp-2) var(--sp-3); color: var(--text-primary); font-size: .78rem;
-          }
+        .pm-readonly { background: var(--bg-page, #1a1917) !important; color: var(--text-muted) !important; cursor: not-allowed !important; }
 
-          .aromatic-notes-section { margin-top: var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-7, 48px); }
-          .note-group { display: flex; flex-direction: column; gap: var(--sp-3); }
+        .pm-subheading {
+          font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase;
+          color: var(--y-base); font-weight: 700;
+          padding-top: var(--sp-3); margin-top: var(--sp-3);
+          border-top: 1px dashed var(--border-low, rgba(255,255,255,0.08));
+        }
+        .pm-empty { font-size: 0.78rem; color: var(--text-muted); font-style: italic; margin: var(--sp-3) 0; }
+        .pm-hint { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; margin: 0 0 var(--sp-3); }
 
-          .elite-error {
-            display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) var(--sp-6) 0;
-            padding: var(--sp-3) var(--sp-4); border-radius: var(--r); font-size: .82rem;
-            background: rgba(var(--bad-rgb), .09); color: var(--error);
-            border: 1px solid rgba(var(--bad-rgb), .4);
-          }
+        .pm-icon-btn {
+          width: 32px; height: 32px; display: grid; place-items: center;
+          background: none; border: 1px solid var(--border-default); border-radius: var(--r, 8px);
+          color: var(--text-muted); cursor: pointer; transition: all 0.15s ease; flex-shrink: 0;
+        }
+        .pm-icon-btn:hover:not(:disabled) { border-color: #c0392b; color: #c0392b; }
+        .pm-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-          .elite-main-form { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-          .elite-scroll-area { flex: 1; overflow-y: auto; padding: var(--sp-6); scrollbar-width: thin; scrollbar-color: rgba(var(--y-rgb),0.2) transparent; }
-          .elite-scroll-area::-webkit-scrollbar { width: 5px; }
-          .elite-scroll-area::-webkit-scrollbar-thumb { background: rgba(var(--y-rgb),0.2); }
+        .pm-check {
+          display: flex; align-items: center; gap: var(--sp-3);
+          cursor: pointer; padding: var(--sp-2) 0;
+          min-height: var(--tap, 44px); user-select: none;
+        }
+        .pm-check input { width: 18px; height: 18px; accent-color: var(--y-base); cursor: pointer; }
 
-          .elite-fade-in { animation: eliteFadeSlide 0.4s ease-out; }
+        /* ── Alt suppliers ── */
+        .pm-alt-list { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+        .pm-alt-row {
+          display: flex; align-items: center; gap: var(--sp-3);
+          padding: var(--sp-2) var(--sp-3);
+          background: var(--bg-page, rgba(0,0,0,0.12)); border: 1px solid var(--border-low, rgba(255,255,255,0.06));
+          border-radius: var(--r, 8px); font-size: 0.78rem;
+        }
+        .pm-alt-name { color: var(--text-primary); font-weight: 600; flex-shrink: 0; }
+        .pm-alt-meta { color: var(--text-muted); font-size: 0.72rem; display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+        .pm-alt-add {
+          display: grid; grid-template-columns: 1fr; gap: var(--sp-2);
+          margin-top: var(--sp-2);
+        }
+        @media (min-width: 640px) {
+          .pm-alt-add { grid-template-columns: 2fr 1fr 1fr 1fr auto; }
+        }
 
-          .elite-section-divider {
-            display: flex; align-items: center; gap: var(--sp-3);
-            margin: var(--sp-6) 0 var(--sp-4); padding: 0 4px;
-          }
-          .merch-toggle { display: flex; align-items: center; gap: 10px; font-size: .9rem; cursor: pointer; }
-          .merch-toggle input { width: 16px; height: 16px; accent-color: var(--y-base); }
-          .merch-hint { font-size: .8rem; color: var(--color-text-muted); margin: 0 0 10px; line-height: 1.5; }
-          .merch-search { width: 100%; margin-bottom: 10px; }
-          .merch-pairing-list {
-            max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border);
-            border-radius: 6px; padding: 4px;
-          }
-          .merch-pairing {
-            display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 10px;
-            padding: 8px 10px; border-radius: 4px; cursor: pointer; font-size: .85rem;
-          }
-          .merch-pairing:hover { background: rgba(var(--y-rgb), 0.06); }
-          .merch-pairing.selected { background: rgba(var(--y-rgb), 0.12); }
-          .merch-pairing input { accent-color: var(--y-base); }
-          .merch-pairing__meta { font-size: .72rem; color: var(--color-text-muted); white-space: nowrap; }
-          .elite-section-divider span {
-            font-size: .68rem; font-weight: 400; color: var(--y-base);
-            text-transform: uppercase; letter-spacing: .18em;
-          }
-          .elite-section-divider::after {
-            content: ''; flex: 1; height: 1px;
-            background: linear-gradient(to right, rgba(var(--y-rgb), 0.25), transparent);
-          }
+        /* ── Scent notes ── */
+        .pm-note-search { margin-bottom: var(--sp-3); }
+        .pm-notes-grid { display: flex; flex-direction: column; gap: var(--sp-4); }
+        @media (min-width: 768px) {
+          .pm-notes-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp-4); }
+        }
+        .pm-note-col__head {
+          display: flex; align-items: center; justify-content: space-between;
+          font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase;
+          color: var(--y-base); font-weight: 700;
+          padding-bottom: var(--sp-2); margin-bottom: var(--sp-2);
+          border-bottom: 1px solid var(--border-low, rgba(255,255,255,0.06));
+        }
+        .pm-note-count {
+          background: var(--bg-page, rgba(0,0,0,0.15)); color: var(--text-muted);
+          padding: 2px 8px; border-radius: 999px; font-size: 0.65rem;
+        }
+        .pm-note-chips {
+          display: flex; flex-wrap: wrap; gap: 4px;
+          max-height: 240px; overflow-y: auto;
+          padding: 2px;
+        }
+        .pm-chip {
+          display: inline-flex; align-items: center; gap: 4px;
+          padding: 4px 10px; border-radius: 999px;
+          background: var(--bg-page, rgba(0,0,0,0.15));
+          border: 1px solid var(--border-low, rgba(255,255,255,0.08));
+          color: var(--text-secondary); font-size: 0.72rem; cursor: pointer;
+          transition: all 0.12s ease; user-select: none;
+        }
+        .pm-chip input { display: none; }
+        .pm-chip:hover { border-color: var(--y-base); color: var(--text-primary); }
+        .pm-chip--on {
+          background: rgba(var(--y-rgb), 0.14);
+          border-color: var(--y-base);
+          color: var(--y-base);
+          font-weight: 600;
+        }
 
-          /* ── Grid & Inputs ── */
-          .elite-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); }
-          .elite-grid .form-field { margin-bottom: 0; }
-          .field-group { display: flex; flex-direction: column; gap: var(--sp-2); }
-          .field-group.span-full { grid-column: 1 / -1; }
+        /* ── Image uploader & grid ── */
+        .pm-uploader {
+          display: flex; align-items: center; gap: var(--sp-4);
+          padding: var(--sp-5); margin-bottom: var(--sp-4);
+          background: var(--bg-page, rgba(0,0,0,0.12));
+          border: 1.5px dashed var(--border-default);
+          border-radius: var(--r, 8px);
+          color: var(--text-secondary); cursor: pointer;
+          transition: all 0.15s ease;
+        }
+        .pm-uploader:hover, .pm-uploader--drag { border-color: var(--y-base); background: rgba(var(--y-rgb), 0.06); }
+        .pm-uploader > svg { color: var(--y-base); flex-shrink: 0; }
+        .pm-uploader strong { display: block; font-size: 0.88rem; color: var(--text-primary); font-weight: 600; margin-bottom: 4px; }
+        .pm-uploader p { margin: 0; font-size: 0.76rem; color: var(--text-muted); }
 
-          /* ── Images ── */
-          .elite-asset-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-6); }
-          .elite-asset-header h3 { font-size: .65rem; letter-spacing: .25em; text-transform: uppercase; color: var(--y-base); margin: 0; }
-          .elite-asset-header p { font-size: .72rem; color: var(--text-muted); margin: 4px 0 0; }
+        .pm-img-grid {
+          display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+          gap: var(--sp-3);
+        }
+        .pm-img { display: flex; flex-direction: column; gap: 6px; }
+        .pm-img__frame {
+          position: relative; aspect-ratio: 1 / 1;
+          border-radius: var(--r, 8px); overflow: hidden;
+          border: 1px solid var(--border-default);
+          background: var(--bg-page, rgba(0,0,0,0.15));
+        }
+        .pm-img__frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pm-img__primary {
+          position: absolute; top: 6px; left: 6px; z-index: 2;
+          padding: 2px 6px; background: var(--y-base); color: var(--text-inverse, #1a1917);
+          font-size: 0.55rem; font-weight: 700; letter-spacing: 0.1em; border-radius: 4px;
+        }
+        .pm-img__drag, .pm-img__del {
+          position: absolute; width: 28px; height: 28px;
+          display: grid; place-items: center;
+          background: rgba(0, 0, 0, 0.6);
+          border: 1px solid rgba(255, 255, 255, 0.15);
+          color: #fff; border-radius: var(--r, 8px);
+          cursor: pointer; opacity: 0; transition: opacity 0.15s ease;
+        }
+        .pm-img__drag { top: 6px; right: 6px; cursor: grab; }
+        .pm-img__del { bottom: 6px; right: 6px; }
+        .pm-img__del:hover { background: #c0392b; border-color: #c0392b; }
+        .pm-img__frame:hover .pm-img__drag,
+        .pm-img__frame:hover .pm-img__del,
+        .pm-img__frame:focus-within .pm-img__drag,
+        .pm-img__frame:focus-within .pm-img__del { opacity: 1; }
+        @media (hover: none) {
+          .pm-img__drag, .pm-img__del { opacity: 1; }
+        }
+        .pm-img__alt { font-size: 0.72rem; padding: 6px 8px; }
+        .pm-img__alt-pending { font-size: 0.68rem; color: var(--text-muted); font-style: italic; text-align: center; padding: 4px 0; }
 
-          .elite-uploader { padding: 4px; }
-          .elite-image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-4); align-items: start; }
-          .elite-asset-item { display: flex; flex-direction: column; gap: 6px; }
-          .asset-alt-input {
-            width: 100%; font-size: .65rem; padding: 5px var(--sp-2); background: var(--bg-surface);
-            border: 1px solid var(--border-default); border-radius: var(--r); color: var(--text-primary); outline: none;
-          }
-          .asset-alt-input:focus { border-color: var(--y-base); }
-          .asset-alt-pending { font-size: .6rem; color: var(--text-muted); font-style: italic; text-align: center; }
-          .elite-add-asset { align-self: start; }
-          .elite-asset-card {
-            position: relative; aspect-ratio: 1; border-radius: var(--r); border: 1px solid var(--border-default);
-            background: var(--bg-page); overflow: hidden;
-          }
-          .elite-asset-card img { width: 100%; height: 100%; object-fit: cover; }
-          .primary-tag {
-            position: absolute; top: 0; left: 0; right: 0; background: var(--y-base); color: var(--text-inverse);
-            font-size: .5rem; font-weight: 500; text-align: center; padding: 4px; letter-spacing: .1em; z-index: 2;
-          }
-          .asset-overlay {
-            position: absolute; inset: 0; background: rgba(0,0,0,0.6);
-            display: flex; align-items: center; justify-content: center; gap: var(--sp-3);
-            opacity: 0; transition: opacity 0.25s;
-          }
-          .elite-asset-card:hover .asset-overlay { opacity: 1; }
-          .drag-trigger { color: #fff; cursor: grab; padding: var(--sp-2); }
-          .asset-del { background: rgba(var(--bad-rgb),.8); border: none; color: #fff; padding: var(--sp-2); border-radius: var(--r); cursor: pointer; }
+        /* ── Variants ── */
+        .pm-variants { display: flex; flex-direction: column; gap: var(--sp-4); }
+        .pm-variant {
+          padding: var(--sp-4);
+          border: 1px solid var(--border-low, rgba(255,255,255,0.06));
+          border-radius: var(--r, 8px);
+          background: var(--bg-page, rgba(0,0,0,0.12));
+        }
+        .pm-variant__head {
+          display: flex; align-items: center; justify-content: space-between;
+          margin-bottom: var(--sp-3);
+        }
+        .pm-variant__num {
+          font-size: 0.65rem; letter-spacing: 0.18em; text-transform: uppercase;
+          color: var(--y-base); font-weight: 700;
+        }
 
-          .elite-add-asset {
-            aspect-ratio: 1; border: 1.5px dashed rgba(var(--y-rgb),0.3); background: transparent;
-            border-radius: var(--r); display: flex; flex-direction: column; align-items: center; justify-content: center;
-            gap: var(--sp-3); color: rgba(var(--y-rgb),0.6); cursor: pointer; transition: all 0.3s;
-          }
-          .elite-add-asset:hover { border-color: var(--y-base); background: rgba(var(--y-rgb),0.05); color: var(--y-base); }
-          .elite-add-asset span { font-size: .6rem; letter-spacing: .2em; text-transform: uppercase; }
+        /* ── Pairings ── */
+        .pm-pair-search { margin-bottom: var(--sp-3); }
+        .pm-pair-list {
+          display: flex; flex-direction: column; gap: 4px;
+          max-height: 420px; overflow-y: auto;
+          padding: 2px; margin-bottom: var(--sp-3);
+        }
+        .pm-pair-item {
+          display: grid; grid-template-columns: auto 1fr auto;
+          align-items: center; gap: var(--sp-3);
+          padding: var(--sp-3);
+          border: 1px solid var(--border-low, rgba(255,255,255,0.06));
+          border-radius: var(--r, 8px);
+          background: var(--bg-page, rgba(0,0,0,0.12));
+          cursor: pointer; transition: all 0.12s ease;
+        }
+        .pm-pair-item:hover { border-color: var(--border-default); }
+        .pm-pair-item input { width: 16px; height: 16px; accent-color: var(--y-base); cursor: pointer; }
+        .pm-pair-item__name { font-size: 0.84rem; color: var(--text-primary); font-weight: 500; }
+        .pm-pair-item__meta { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+        .pm-pair-item--on {
+          background: rgba(var(--y-rgb), 0.08);
+          border-color: var(--y-base);
+        }
+        @media (max-width: 640px) {
+          .pm-pair-item { grid-template-columns: auto 1fr; }
+          .pm-pair-item__meta { grid-column: 2 / 3; }
+        }
 
-          /* ── Inventory ── */
-          .elite-variant-list { display: flex; flex-direction: column; gap: var(--sp-7, 48px); }
-          .elite-variant-item { border: 1px solid var(--border-default); padding: var(--sp-5); border-radius: var(--r); background: var(--bg-surface); }
-          .variant-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-4); }
-          .variant-label { font-size: .58rem; letter-spacing: .22em; color: var(--y-base); font-weight: 400; opacity: 0.8; }
-          .variant-del { background: transparent; border: none; color: var(--text-muted); cursor: pointer; transition: color 0.2s; }
-          .variant-del:hover { color: var(--error); }
-          .variant-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-4); }
-          .variant-grid .field { display: flex; flex-direction: column; gap: var(--sp-2); }
-          .variant-grid label { font-size: .58rem; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted); }
-          .variant-grid input, .variant-grid select {
-            background: var(--bg-elevated); border: 1px solid var(--border-default);
-            padding: 0 var(--sp-3); height: var(--tap); border-radius: var(--r); color: var(--text-primary); font-size: .8rem; outline: none; transition: border-color var(--t-fast, .18s) var(--ease, ease);
-          }
-          .variant-grid input:focus, .variant-grid select:focus { border-color: var(--y-base); }
-          .input-with-icon { position: relative; }
-          .input-with-icon input { width: 100%; }
-
-          /* ── Footer ── */
-          .elite-actions {
-            padding: var(--sp-5) var(--sp-6); background: var(--bg-page); border-top: 1px solid var(--border-low);
-            display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-4);
-          }
-          .elite-btn-cancel { background: transparent; border: none; color: var(--text-muted); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; transition: color var(--t-fast, .18s) var(--ease, ease); }
-          .elite-btn-cancel:hover { color: var(--text-primary); }
-          .elite-btn-save {
-            background: var(--y-base); color: var(--text-inverse); border: none; padding: 0 var(--sp-6); min-height: var(--tap); border-radius: var(--r);
-            font-size: .78rem; font-weight: 500; letter-spacing: .1em; text-transform: uppercase;
-            cursor: pointer; transition: all var(--t-fast, .18s) var(--ease, ease); display: flex; align-items: center; gap: var(--sp-3);
-            box-shadow: var(--sh-md);
-          }
-          .elite-btn-save:hover:not(:disabled) { background: var(--y-hover); transform: translateY(-2px); box-shadow: 0 6px 22px rgba(var(--y-rgb),.3); }
-          .elite-btn-save:disabled { opacity: 0.4; cursor: not-allowed; }
-
-          .elite-nav-item:focus-visible,
-          .elite-close-btn:focus-visible,
-          .elite-btn-cancel:focus-visible,
-          .elite-btn-save:focus-visible,
-          .elite-btn-modern-variant:focus-visible,
-          .variant-del:focus-visible,
-          .asset-del:focus-visible,
-          .elite-add-asset:focus-visible,
-          .note-chip:focus-within {
-            outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus));
-          }
-          .spin { animation: eliteSpin 1s linear infinite; }
-
-          /* New Search & Note Styling */
-          .note-search-wrapper { margin-top: var(--sp-2); }
-          .note-search-input {
-            width: 100%; background: var(--bg-elevated); border: 1px solid var(--border-default);
-            padding: 0 var(--sp-4); height: var(--tap); border-radius: var(--r); color: var(--text-primary); font-size: .8rem; outline: none; transition: all var(--t-fast, .18s) var(--ease, ease);
-          }
-          .note-search-input:focus { border-color: var(--y-base); }
-
-          .scent-architecture-container {
-            display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4);
-            margin-top: var(--sp-6); min-height: 400px;
-          }
-          .architecture-column {
-            display: flex; flex-direction: column; gap: var(--sp-3);
-            background: var(--bg-surface); border: 1px solid var(--border-default);
-            padding: var(--sp-4); border-radius: var(--r);
-          }
-          .column-head { font-size: .62rem; letter-spacing: .2em; text-transform: uppercase; color: var(--y-base); font-weight: 400; border-bottom: 1px solid var(--border-low); padding-bottom: var(--sp-2); margin-bottom: 4px; }
-          .architecture-grid {
-            flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
-            scrollbar-width: thin; scrollbar-color: var(--y-base) transparent;
-            max-height: 350px;
-          }
-          .note-chip {
-            display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-3);
-            font-size: .7rem; color: var(--text-muted); cursor: pointer; border-radius: var(--r); transition: 0.2s;
-            border: 1px solid transparent;
-          }
-          .note-chip:hover { background: var(--bg-elevated); color: var(--text-primary); }
-          .note-chip.selected { background: var(--y-base); color: var(--text-inverse); border-color: var(--y-base); }
-          .note-chip input { display: none; }
-
-          .elite-btn-modern-variant {
-            background: var(--y-base); color: var(--text-inverse); border: none; padding: 0 var(--sp-4); min-height: 36px; border-radius: var(--r);
-            font-size: .68rem; font-weight: 500; letter-spacing: .08em; text-transform: uppercase;
-            cursor: pointer; transition: all var(--t-fast, .18s) var(--ease, ease); display: flex; align-items: center; gap: var(--sp-2);
-          }
-          .elite-btn-modern-variant:hover { background: var(--y-hover); transform: translateY(-1px); }
-
-          @keyframes eliteFadeIn { from { opacity: 0; } to { opacity: 1; } }
-          @keyframes eliteDrawerSlideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
-          @keyframes eliteFadeSlide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-          @keyframes eliteSpin { to { transform: rotate(360deg); } }
-
-          @media (max-width: 1024px) {
-            .elite-modal { flex-direction: column; overflow-y: auto; width: 100vw; max-width: 100vw; }
-            .elite-sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border-default); }
-            .elite-nav { flex-direction: row; overflow-x: auto; padding: var(--sp-2); }
-            .elite-sidebar-top, .elite-sidebar-footer { display: none; }
-            .variant-grid { grid-template-columns: 1fr 1fr; }
-            .scent-architecture-container { grid-template-columns: 1fr; }
-          }
-
-          @media (max-width: 640px) {
-            .elite-header { padding: var(--sp-4) var(--sp-5); }
-            .elite-eyebrow { display: none; }
-            .elite-header-title h2 { font-size: 1.1rem; }
-            .elite-close-btn { width: var(--tap); height: var(--tap); }
-            .elite-scroll-area { padding: var(--sp-4); }
-            .elite-grid { grid-template-columns: 1fr; gap: var(--sp-4); }
-            .alt-supplier-add { grid-template-columns: 1fr; }
-            .alt-supplier-row { flex-wrap: wrap; row-gap: 6px; }
-            .variant-grid { grid-template-columns: 1fr; gap: var(--sp-4); }
-            .elite-variant-item { padding: var(--sp-4); }
-            .elite-actions { padding: var(--sp-4) var(--sp-5); flex-direction: column-reverse; gap: var(--sp-3); }
-            .elite-btn-cancel { width: 100%; padding: var(--sp-3); text-align: center; }
-            .elite-btn-save { width: 100%; justify-content: center; padding: var(--sp-4) var(--sp-5); }
-            .elite-nav-item { padding: 0 var(--sp-3); font-size: .68rem; white-space: nowrap; }
-          }
-        `}</style>
-      </div>
+        .pm-spin { animation: pm-spin 1s linear infinite; }
+        @keyframes pm-spin { to { transform: rotate(360deg); } }
+      `}} />
     </Drawer>
   );
 };
