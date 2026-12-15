@@ -116,10 +116,16 @@ export function Categories() {
 
   const dirtyMap = useMemo(() => flattenForDirty(forms), [forms]);
   const baselineMap = useMemo(() => flattenForDirty(baselines), [baselines]);
-  const { dirtyKeys } = useDirtyKeys(dirtyMap, baselineMap);
+  const { dirtyKeys, anyDirty: anyFieldDirty } = useDirtyKeys(dirtyMap, baselineMap);
 
-  const isDirty = (id) => dirtyKeys.some(k => k.startsWith(`${id}.`));
-  const anyDirty = dirtyKeys.length > 0 || showNew;
+  // dirtyKeys is a Set — convert to iterable to use .some(), or check membership directly.
+  const isDirty = (id) => {
+    for (const k of dirtyKeys) {
+      if (k.startsWith(`${id}.`)) return true;
+    }
+    return false;
+  };
+  const anyDirty = anyFieldDirty || showNew;
 
   useBeforeUnloadDirty(anyDirty);
 

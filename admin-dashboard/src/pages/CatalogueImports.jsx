@@ -398,14 +398,24 @@ export function CatalogueImports() {
               }
             >
               <div className="ws-row">
-                <FormField label="Source">{imp.source?.name || '—'}</FormField>
-                <FormField label="Status">
+                <div className="ci-meta-field">
+                  <span className="ci-meta-label">Source</span>
+                  <span className="ci-meta-value">{imp.source?.name || '—'}</span>
+                </div>
+                <div className="ci-meta-field">
+                  <span className="ci-meta-label">Status</span>
                   <StatusBadge tone={IMPORT_STATUS_TONE[imp.status] || 'neutral'} label={imp.status} />
-                </FormField>
+                </div>
               </div>
               <div className="ws-row">
-                <FormField label="Extracted Products">{imp._count?.extractedProducts ?? 0}</FormField>
-                <FormField label="Uploaded">{new Date(imp.createdAt).toLocaleString()}</FormField>
+                <div className="ci-meta-field">
+                  <span className="ci-meta-label">Extracted products</span>
+                  <span className="ci-meta-value">{imp._count?.extractedProducts ?? 0}</span>
+                </div>
+                <div className="ci-meta-field">
+                  <span className="ci-meta-label">Uploaded</span>
+                  <span className="ci-meta-value">{new Date(imp.createdAt).toLocaleString()}</span>
+                </div>
               </div>
             </WorkspaceCard>
           ))}
@@ -699,6 +709,14 @@ export function CatalogueImports() {
         .ws-hero__actions {
           display: flex; gap: var(--sp-3, 12px); flex-wrap: wrap;
           padding: 0 var(--sp-5, 20px) var(--sp-4, 16px);
+        }
+        .ci-meta-field { display: flex; flex-direction: column; gap: 4px; }
+        .ci-meta-label {
+          font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
+          color: var(--text-muted);
+        }
+        .ci-meta-value {
+          font-size: 0.86rem; color: var(--text-primary); font-weight: 500;
         }
         .ci-source-grid { display: flex; flex-wrap: wrap; gap: 10px; }
         .ci-source-chip {
