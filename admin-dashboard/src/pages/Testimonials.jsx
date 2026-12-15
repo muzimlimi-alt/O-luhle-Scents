@@ -1,19 +1,33 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { ReactSortable } from 'react-sortablejs';
-import { Plus, Check, X, RotateCcw, Pencil, Trash2, Quote, GripVertical, ArrowUpDown, ImagePlus } from 'lucide-react';
-import { PageHeader } from '../components/PageHeader';
-import { DataTable } from '../components/DataTable';
+import {
+  Plus, Check, X, RotateCcw, Trash2, Quote, GripVertical, ArrowUpDown,
+  ImagePlus, Clock, CheckCircle2, XCircle, RefreshCw,
+} from 'lucide-react';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { FilterBar } from '../components/FilterBar';
 import { Drawer } from '../components/Drawer';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
 import { FormField } from '../components/FormField';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
 import { testimonialsApi } from '../services/api';
 
 const STATUS_TONE = { pending: 'warning', approved: 'success', rejected: 'error' };
 const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '');
 const EMPTY_FORM = { name: '', designation: '', quote: '', photo: null, clearImage: false };
+
+const TABS = [
+  { id: 'all', label: 'All testimonials', icon: Quote },
+  { id: 'pending', label: 'Pending', icon: Clock },
+  { id: 'approved', label: 'Approved', icon: CheckCircle2 },
+  { id: 'rejected', label: 'Rejected', icon: XCircle },
+];
 
 function monogram(name) {
   return (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -23,25 +37,28 @@ export default function Testimonials() {
   const { showMessage } = useMessaging();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [collapsed, setCollapsed] = useState({});
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [editing, setEditing] = useState(null); // null = "add" mode
+  const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [photoPreview, setPhotoPreview] = useState(null);
   const fileInputRef = useRef(null);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [reorderOpen, setReorderOpen] = useState(false);
   const [reorderList, setReorderList] = useState([]);
   const [reorderSaving, setReorderSaving] = useState(false);
 
-  // Pending count always reflects the true total, independent of the active
-  // filter — the badge shouldn't disappear just because an admin filtered
-  // the table down to "Approved".
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'all');
+  const statusFilter = activeTab === 'all' ? '' : activeTab;
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -87,6 +104,11 @@ export default function Testimonials() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
+  function closeDrawer() {
+    if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview);
+    setDrawerOpen(false);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.quote.trim()) {
@@ -109,7 +131,7 @@ export default function Testimonials() {
         await testimonialsApi.create(body);
         showMessage('success', 'Testimonial Added', 'It is now live on the storefront.');
       }
-      setDrawerOpen(false);
+      closeDrawer();
       load();
     } catch (err) {
       showMessage('error', 'Save Failed', err.message || 'Unable to save this testimonial.');
@@ -119,6 +141,7 @@ export default function Testimonials() {
   }
 
   async function handleModerate(item, status) {
+    setBusyId(item.id);
     try {
       await testimonialsApi.update(item.id, { status });
       const VERB = { approved: 'approved', rejected: 'rejected', pending: 'returned to pending' };
@@ -126,10 +149,14 @@ export default function Testimonials() {
       load();
     } catch (err) {
       showMessage('error', 'Update Failed', err.message || 'Unable to update this testimonial.');
+    } finally {
+      setBusyId(null);
     }
   }
 
   async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
       await testimonialsApi.remove(deleteTarget.id);
       showMessage('success', 'Testimonial Deleted', 'The entry has been permanently removed.');
@@ -137,6 +164,8 @@ export default function Testimonials() {
       load();
     } catch (err) {
       showMessage('error', 'Deletion Failed', err.message || 'Unable to delete this testimonial.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -161,99 +190,167 @@ export default function Testimonials() {
     }
   }
 
-  const columns = [
-    {
-      key: 'name', label: 'Testimonial', render: (_, row) => (
-        <div className="testimonial-cell">
-          <div className="testimonial-cell__avatar">
-            {row.imagePath ? <img src={`${API_ORIGIN}/${row.imagePath}`} alt={row.name} /> : monogram(row.name)}
-          </div>
-          <div>
-            <strong>{row.name}</strong>
-            {row.designation && <div className="text-muted">{row.designation}</div>}
-          </div>
-        </div>
-      )
-    },
-    { key: 'quote', label: 'Quote', render: (v) => <span title={v} className="testimonial-quote-cell">{v.length > 90 ? `${v.slice(0, 90)}…` : v}</span> },
-    { key: 'status', label: 'Status', render: (v) => <StatusBadge tone={STATUS_TONE[v]} label={v[0].toUpperCase() + v.slice(1)} /> },
-    { key: 'submittedBy', label: 'Source', render: (v) => v ? v[0].toUpperCase() + v.slice(1) : 'Admin' },
-    { key: 'createdAt', label: 'Submitted', render: (v) => new Date(v).toLocaleDateString() },
-  ];
+  const filtered = useMemo(() => {
+    if (!search.trim()) return items;
+    const q = search.toLowerCase();
+    return items.filter(t =>
+      (t.name || '').toLowerCase().includes(q) ||
+      (t.designation || '').toLowerCase().includes(q) ||
+      (t.quote || '').toLowerCase().includes(q)
+    );
+  }, [items, search]);
 
-  const renderActions = (row) => (
-    <div className="action-cell-inner">
-      {row.status === 'pending' ? (
-        <>
-          <button className="icon-btn" title="Approve" onClick={() => handleModerate(row, 'approved')}><Check size={16} /></button>
-          <button className="icon-btn danger" title="Reject" onClick={() => handleModerate(row, 'rejected')}><X size={16} /></button>
-        </>
-      ) : (
-        <button className="icon-btn" title="Back to pending" onClick={() => handleModerate(row, 'pending')}><RotateCcw size={16} /></button>
-      )}
-      <button className="icon-btn" title="Edit" onClick={() => openEdit(row)}><Pencil size={16} /></button>
-      <button className="icon-btn danger" title="Delete" onClick={() => setDeleteTarget(row)}><Trash2 size={16} /></button>
-    </div>
-  );
+  const toggle = (id) => setCollapsed(prev => ({ ...prev, [id]: prev[id] === false ? true : false }));
 
   const approvedCount = items.filter(i => i.status === 'approved').length;
 
+  const tabsWithDirty = TABS.map(t => ({
+    ...t,
+    dirty: t.id === 'pending' && pendingCount > 0,
+  }));
+
+  const fmtDate = (d) => new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' });
+
   return (
-    <div className="testimonials-page animate-fade-in">
-      <PageHeader
-        icon={<Quote size={22} />}
-        title="Testimonials"
-        subtitle="Visitors can submit a testimonial from the storefront — review and approve before it appears publicly."
-        actions={
-          <>
-            <button className="btn btn--outline" onClick={openReorder} disabled={approvedCount < 2}>
-              <ArrowUpDown size={16} /> Reorder Display
-            </button>
-            <button className="btn btn--primary" onClick={openAdd}>
-              <Plus size={16} /> Add Testimonial
-            </button>
-          </>
+    <div className="ws-page">
+      {/* ── Hero ── */}
+      <div className="ws-hero">
+        <div className="ws-hero__ornament">
+          <span className="ws-hero__line" />
+          <Quote size={20} className="ws-hero__icon" />
+          <span className="ws-hero__line" />
+        </div>
+        <span className="ws-hero__eyebrow">Social proof</span>
+        <h1 className="ws-hero__title">Testimonials</h1>
+        <p className="ws-hero__subtitle">
+          {items.length} testimonial{items.length === 1 ? '' : 's'}
+          {pendingCount ? ` · ${pendingCount} pending review` : ''}
+        </p>
+        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
+          Visitors can submit from the storefront — review and approve before it appears publicly
+        </p>
+        <div className="ws-hero__divider" />
+      </div>
+
+      {/* ── Primary actions ── */}
+      <div className="ws-list-actions ws-list-actions--split">
+        <button type="button" className="btn btn--sm" onClick={openReorder} disabled={approvedCount < 2}>
+          <ArrowUpDown size={14} /> Reorder display
+        </button>
+        <button type="button" className="btn btn--primary btn--sm" onClick={openAdd}>
+          <Plus size={14} /> Add testimonial
+        </button>
+      </div>
+
+      {/* ── Tabs ── */}
+      <WorkspaceTabs
+        tabs={tabsWithDirty}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={scrollRef}
+        ariaLabel="Testimonials tabs"
+      />
+
+      {/* ── Filter bar ── */}
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by name, designation or quote…"
+        rightSlot={
+          <button type="button" className="btn btn--sm" onClick={load} title="Refresh">
+            <RefreshCw size={14} />
+          </button>
         }
       />
 
-      <div className="testimonials-filter-row">
-        <div className="select-glass-wrapper">
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </select>
-        </div>
-        {pendingCount > 0 && <StatusBadge tone="warning" label={`${pendingCount} Pending Review`} />}
-      </div>
-
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={items}
-          actions={renderActions}
-          loading={loading}
-          emptyState={<EmptyState icon={<Quote size={32} />} title="No testimonials yet" description="Approved and pending submissions will appear here." />}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{row.name}</div>
-                  {row.designation && <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.designation}</div>}
+      {/* ── Card stack ── */}
+      <div className="ws-stack">
+        {loading && items.length === 0 ? (
+          <LoadingState label="Loading testimonials…" />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Quote size={40} />}
+            title={search ? 'No testimonials match your search' : 'No testimonials yet'}
+            description={search ? 'Try a different search term.' : 'Approved and pending submissions will appear here.'}
+          />
+        ) : (
+          filtered.map(t => {
+            const id = t.id;
+            const isBusy = busyId === id;
+            return (
+              <WorkspaceCard
+                key={id}
+                id={`ts-${id}`}
+                icon={Quote}
+                title={t.name}
+                subtitle={[
+                  t.designation,
+                  t.submittedBy ? t.submittedBy[0].toUpperCase() + t.submittedBy.slice(1) : 'Admin',
+                  fmtDate(t.createdAt),
+                ].filter(Boolean).join(' · ')}
+                collapsed={collapsed[id] !== false}
+                onToggle={() => toggle(id)}
+                headerRight={<StatusBadge tone={STATUS_TONE[t.status]} label={t.status[0].toUpperCase() + t.status.slice(1)} />}
+                footer={
+                  <>
+                    <button type="button" className="btn btn--sm btn--danger" onClick={() => setDeleteTarget(t)} disabled={isBusy}>
+                      <Trash2 size={14} /> Delete
+                    </button>
+                    <button type="button" className="btn btn--sm" onClick={() => openEdit(t)}>Edit</button>
+                    {t.status === 'pending' ? (
+                      <>
+                        <button type="button" className="btn btn--sm" onClick={() => handleModerate(t, 'rejected')} disabled={isBusy}>
+                          <X size={14} /> Reject
+                        </button>
+                        <button type="button" className="btn btn--primary ws-save-btn" onClick={() => handleModerate(t, 'approved')} disabled={isBusy}>
+                          <Check size={14} /> {isBusy ? 'Working…' : 'Approve'}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="btn btn--sm" onClick={() => handleModerate(t, 'pending')} disabled={isBusy}>
+                        <RotateCcw size={14} /> Return to pending
+                      </button>
+                    )}
+                  </>
+                }
+              >
+                <div className="ts-detail">
+                  <div className="ts-detail__avatar" aria-hidden="true">
+                    {t.imagePath ? <img src={`${API_ORIGIN}/${t.imagePath}`} alt="" /> : <span>{monogram(t.name)}</span>}
+                  </div>
+                  <div className="ts-detail__body">
+                    <blockquote className="ts-quote">“{t.quote}”</blockquote>
+                    <div className="ts-detail__meta">
+                      <div className="ts-detail__field">
+                        <span className="ts-detail__label">NAME</span>
+                        <span className="ts-detail__value">{t.name}</span>
+                      </div>
+                      {t.designation && (
+                        <div className="ts-detail__field">
+                          <span className="ts-detail__label">DESIGNATION</span>
+                          <span className="ts-detail__value">{t.designation}</span>
+                        </div>
+                      )}
+                      <div className="ts-detail__field">
+                        <span className="ts-detail__label">SOURCE</span>
+                        <span className="ts-detail__value">{t.submittedBy ? t.submittedBy[0].toUpperCase() + t.submittedBy.slice(1) : 'Admin'}</span>
+                      </div>
+                      <div className="ts-detail__field">
+                        <span className="ts-detail__label">SUBMITTED</span>
+                        <span className="ts-detail__value">{fmtDate(t.createdAt)}</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <StatusBadge tone={STATUS_TONE[row.status]} label={row.status[0].toUpperCase() + row.status.slice(1)} />
-              </div>
-              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{row.quote}</div>
-              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-            </div>
-          )}
-        />
+              </WorkspaceCard>
+            );
+          })
+        )}
       </div>
 
-      {/* ADD/EDIT DRAWER */}
-      <Drawer isOpen={drawerOpen} onClose={() => { if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview); setDrawerOpen(false); }} title={editing ? 'Edit Testimonial' : 'Add Testimonial'} width={480}>
-        <form onSubmit={handleSubmit} className="testimonial-form">
+      {/* ── Add/Edit drawer (preserved) ── */}
+      <Drawer isOpen={drawerOpen} onClose={closeDrawer} title={editing ? 'Edit Testimonial' : 'Add Testimonial'} width={480}>
+        <form onSubmit={handleSubmit} className="ts-form">
           <FormField label="Name" required>
             <input type="text" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value.slice(0, 120) }))} placeholder="Client name" maxLength={120} required />
           </FormField>
@@ -264,19 +361,19 @@ export default function Testimonials() {
             <textarea rows={4} value={form.quote} onChange={e => setForm(f => ({ ...f, quote: e.target.value }))} placeholder="What did they say about TOCA?" required />
           </FormField>
 
-          <div className="testimonial-photo-field">
-            <span className="form-field__label">Photo <span className="hint-text">(optional)</span></span>
-            <div className="testimonial-photo-row">
-              <div className="testimonial-photo-preview">
+          <div className="ts-photo-field">
+            <span className="ts-photo-field__label">Photo <span className="ts-photo-field__hint">(optional)</span></span>
+            <div className="ts-photo-row">
+              <div className="ts-photo-preview">
                 {photoPreview ? <img src={photoPreview} alt="Preview" /> : <span>{monogram(form.name)}</span>}
               </div>
-              <div className="testimonial-photo-actions">
-                <label className="btn btn--outline btn--sm testimonial-photo-upload">
+              <div className="ts-photo-actions">
+                <label className="btn btn--sm ts-photo-upload">
                   <ImagePlus size={14} /> {photoPreview ? 'Replace' : 'Upload'}
                   <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} style={{ display: 'none' }} />
                 </label>
                 {photoPreview && (
-                  <button type="button" className="btn btn--outline btn--sm btn--danger-outline" onClick={handleClearPhoto}>
+                  <button type="button" className="btn btn--sm btn--danger" onClick={handleClearPhoto}>
                     Remove
                   </button>
                 )}
@@ -284,119 +381,248 @@ export default function Testimonials() {
             </div>
           </div>
 
-          <div className="drawer-actions">
-            <button type="button" className="btn btn--outline" onClick={() => { if (photoPreview?.startsWith('blob:')) URL.revokeObjectURL(photoPreview); setDrawerOpen(false); }}>Cancel</button>
-            <button type="submit" className="btn btn--primary" disabled={saving}>
+          <div className="ts-drawer-actions">
+            <button type="button" className="btn btn--sm" onClick={closeDrawer}>Cancel</button>
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving}>
               {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Testimonial'}
             </button>
           </div>
         </form>
       </Drawer>
 
-      {/* REORDER MODAL */}
+      {/* ── Reorder modal (preserved) ── */}
       <Modal isOpen={reorderOpen} onClose={() => setReorderOpen(false)} title="Reorder Storefront Display" maxWidth={480}>
-        <p className="reorder-hint">Drag to set the order approved testimonials appear in on the storefront spotlight.</p>
-        <ReactSortable list={reorderList} setList={setReorderList} className="reorder-list" animation={200} handle=".reorder-drag">
+        <p className="ts-reorder-hint">Drag to set the order approved testimonials appear in on the storefront spotlight.</p>
+        <ReactSortable list={reorderList} setList={setReorderList} className="ts-reorder-list" animation={200} handle=".ts-reorder-drag">
           {reorderList.map((item) => (
-            <div key={item.id} className="reorder-item">
-              <span className="reorder-drag"><GripVertical size={16} /></span>
-              <div className="testimonial-cell__avatar reorder-item__avatar">
+            <div key={item.id} className="ts-reorder-item">
+              <span className="ts-reorder-drag"><GripVertical size={16} /></span>
+              <div className="ts-reorder-avatar">
                 {item.imagePath ? <img src={`${API_ORIGIN}/${item.imagePath}`} alt={item.name} /> : monogram(item.name)}
               </div>
-              <div className="reorder-item__text">
+              <div className="ts-reorder-text">
                 <strong>{item.name}</strong>
                 <span title={item.quote}>{item.quote.length > 60 ? `${item.quote.slice(0, 60)}…` : item.quote}</span>
               </div>
             </div>
           ))}
         </ReactSortable>
-        <div className="drawer-actions">
-          <button type="button" className="btn btn--outline" onClick={() => setReorderOpen(false)}>Cancel</button>
-          <button type="button" className="btn btn--primary" onClick={saveReorder} disabled={reorderSaving}>
+        <div className="ts-drawer-actions">
+          <button type="button" className="btn btn--sm" onClick={() => setReorderOpen(false)}>Cancel</button>
+          <button type="button" className="btn btn--primary ws-save-btn" onClick={saveReorder} disabled={reorderSaving}>
             {reorderSaving ? 'Saving…' : 'Save Order'}
           </button>
         </div>
       </Modal>
 
-      {/* DELETE CONFIRMATION */}
-      <Modal isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Delete Testimonial" maxWidth={420}>
-        <div style={{ textAlign: 'center' }}>
-          <Trash2 size={40} color="var(--color-error-text)" style={{ margin: '0 auto 20px auto' }} />
-          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', marginBottom: '30px' }}>
-            Permanently remove {deleteTarget?.name}'s testimonial? This cannot be undone.
-          </p>
-          <div className="drawer-actions" style={{ justifyContent: 'center' }}>
-            <button className="btn btn--outline" onClick={() => setDeleteTarget(null)}>Cancel</button>
-            <button className="btn btn--danger" onClick={handleDelete}>Yes, Delete It</button>
-          </div>
-        </div>
-      </Modal>
+      <ConfirmDelete
+        isOpen={!!deleteTarget}
+        title="Delete testimonial?"
+        body={<p>Permanently remove <strong>{deleteTarget?.name}</strong>'s testimonial? This cannot be undone.</p>}
+        confirmLabel="Delete"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        busy={deleting}
+      />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .testimonials-page { padding: var(--sp-7); max-width: 1400px; margin: 0 auto; min-height: 100vh; }
-
-        .testimonials-filter-row { display: flex; gap: var(--sp-3); align-items: center; margin-bottom: var(--sp-5); flex-wrap: wrap; }
-        .select-glass-wrapper { background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r); padding: var(--sp-2) var(--sp-4); display: flex; align-items: center; height: var(--tap); }
-        .select-glass-wrapper select { background: none; border: none; color: var(--text-primary); outline: none; cursor: pointer; font-size: 0.85rem; font-family: var(--f-body); font-weight: 300; }
-
-        .action-cell-inner { display: flex; gap: 6px; }
-        .icon-btn { background: none; border: 1px solid var(--border-default); color: var(--text-muted); padding: 6px; border-radius: var(--r); cursor: pointer; display: inline-flex; transition: all var(--t-fast, .18s) var(--ease, ease); }
-        .icon-btn:hover { border-color: var(--y-base); color: var(--y-base); }
-        .icon-btn.danger:hover { border-color: var(--error); color: var(--error); }
-
-        .testimonial-cell { display: flex; align-items: center; gap: var(--sp-3); }
-        .testimonial-cell__avatar {
-          width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
-          background: var(--bg-section); border: 1px solid var(--border-default);
-          display: flex; align-items: center; justify-content: center;
-          font-family: var(--f-display); font-size: 0.9rem; color: var(--y-base);
+        .ws-list-actions--split {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          margin-bottom: var(--sp-3, 12px);
         }
-        .testimonial-cell__avatar img { width: 100%; height: 100%; object-fit: cover; }
-        .testimonial-quote-cell { color: var(--text-muted); font-size: 0.85rem; }
-        .text-muted { color: var(--text-muted); font-size: 0.78rem; }
-
-        .testimonial-form { display: flex; flex-direction: column; gap: var(--sp-5); }
-        .testimonial-form textarea { resize: vertical; min-height: 90px; }
-        .drawer-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--sp-2); }
-        .btn--danger-outline { color: var(--error); border-color: var(--error); }
-
-        .testimonial-photo-field { display: flex; flex-direction: column; gap: var(--sp-2); }
-        .form-field__label { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); }
-        .hint-text { font-weight: 300; color: var(--text-muted); }
-        .testimonial-photo-row { display: flex; align-items: center; gap: var(--sp-4); }
-        .testimonial-photo-preview {
-          width: 64px; height: 64px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
-          background: var(--bg-section); border: 1px solid var(--border-default);
-          display: flex; align-items: center; justify-content: center;
-          font-family: var(--f-display); font-size: 1.3rem; color: var(--y-base);
-        }
-        .testimonial-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
-        .testimonial-photo-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-        .testimonial-photo-upload { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-
-        .reorder-hint { font-size: 0.82rem; color: var(--text-muted); margin: 0 0 var(--sp-4); }
-        .reorder-list { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 50vh; overflow-y: auto; margin-bottom: var(--sp-5); }
-        .reorder-item {
-          display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-3);
-          background: var(--bg-section); border: 1px solid var(--border-default); border-radius: var(--r);
-        }
-        .reorder-drag { color: var(--text-muted); cursor: grab; display: inline-flex; flex-shrink: 0; }
-        .reorder-item__avatar { width: 32px; height: 32px; font-size: 0.8rem; }
-        .reorder-item__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-        .reorder-item__text strong { font-size: 0.85rem; font-weight: 400; }
-        .reorder-item__text span { font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-        @media (max-width: 768px) {
-          .testimonials-page { padding: var(--sp-4); }
-          .page-header__actions { width: 100%; }
+        .ws-list-actions--split > * { flex: 1; justify-content: center; }
+        @media (min-width: 640px) {
+          .ws-list-actions--split { flex-direction: row; justify-content: flex-end; }
+          .ws-list-actions--split > * { flex: 0 0 auto; }
         }
 
-        @media (max-width: 480px) {
-          .testimonials-filter-row { flex-direction: column; align-items: stretch; }
-          .select-glass-wrapper { height: auto; }
-          .testimonial-photo-row { flex-wrap: wrap; }
+        .ts-detail {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-4, 16px);
         }
-      `}} />
+        @media (min-width: 640px) {
+          .ts-detail { flex-direction: row; align-items: flex-start; }
+        }
+        .ts-detail__avatar {
+          width: 56px; height: 56px;
+          flex: none;
+          border-radius: 50%;
+          overflow: hidden;
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-family: var(--f-display, inherit);
+          font-size: 1.1rem;
+          color: var(--y-base);
+        }
+        .ts-detail__avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .ts-detail__body { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
+        .ts-quote {
+          margin: 0;
+          padding: 14px 16px;
+          border-left: 3px solid var(--y-base);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          color: var(--text-primary);
+          font-style: italic;
+          font-size: 0.95rem;
+          line-height: 1.6;
+          border-radius: 0 var(--r, 10px) var(--r, 10px) 0;
+        }
+        .ts-detail__meta {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: var(--sp-3, 12px);
+        }
+        @media (min-width: 640px) {
+          .ts-detail__meta { grid-template-columns: repeat(2, 1fr); }
+        }
+        .ts-detail__field {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 10px 12px;
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          border-radius: var(--r, 10px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+        }
+        .ts-detail__label {
+          font-size: 0.68rem;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          color: var(--text-muted);
+          font-weight: 600;
+        }
+        .ts-detail__value {
+          font-size: 0.86rem;
+          color: var(--text-primary);
+          font-weight: 500;
+        }
+
+        .ts-form {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-5, 20px);
+        }
+        .ts-form textarea {
+          resize: vertical;
+          min-height: 90px;
+        }
+
+        .ts-photo-field {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+        }
+        .ts-photo-field__label {
+          font-size: 0.8rem;
+          color: var(--text-secondary);
+        }
+        .ts-photo-field__hint {
+          color: var(--text-muted);
+        }
+        .ts-photo-row {
+          display: flex;
+          align-items: center;
+          gap: var(--sp-4, 16px);
+          flex-wrap: wrap;
+        }
+        .ts-photo-preview {
+          width: 64px; height: 64px;
+          border-radius: 50%;
+          overflow: hidden;
+          flex: none;
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-family: var(--f-display, inherit);
+          font-size: 1.3rem;
+          color: var(--y-base);
+        }
+        .ts-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+        .ts-photo-actions { display: flex; gap: var(--sp-2, 8px); flex-wrap: wrap; }
+        .ts-photo-upload {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+        }
+        .ts-drawer-actions {
+          display: flex;
+          gap: var(--sp-3, 12px);
+          justify-content: flex-end;
+          flex-wrap: wrap;
+          margin-top: var(--sp-2, 8px);
+        }
+
+        .ts-reorder-hint {
+          font-size: 0.82rem;
+          color: var(--text-muted);
+          margin: 0 0 var(--sp-4, 16px);
+        }
+        .ts-reorder-list {
+          display: flex;
+          flex-direction: column;
+          gap: var(--sp-2, 8px);
+          max-height: 50vh;
+          overflow-y: auto;
+          margin-bottom: var(--sp-5, 20px);
+        }
+        .ts-reorder-item {
+          display: flex;
+          align-items: center;
+          gap: var(--sp-3, 12px);
+          padding: 10px var(--sp-3, 12px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          border-radius: var(--r, 10px);
+        }
+        .ts-reorder-drag {
+          color: var(--text-muted);
+          cursor: grab;
+          display: inline-flex;
+          flex: none;
+        }
+        .ts-reorder-avatar {
+          width: 32px; height: 32px;
+          font-size: 0.8rem;
+          border-radius: 50%;
+          overflow: hidden;
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          border: 1px solid var(--border-default, rgba(253,248,241,.12));
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-family: var(--f-display, inherit);
+          color: var(--y-base);
+          flex: none;
+        }
+        .ts-reorder-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .ts-reorder-text {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 0;
+          flex: 1;
+        }
+        .ts-reorder-text strong {
+          font-size: 0.85rem;
+          font-weight: 500;
+        }
+        .ts-reorder-text span {
+          font-size: 0.75rem;
+          color: var(--text-muted);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+      ` }} />
     </div>
   );
 }
