@@ -1,32 +1,43 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminOpsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
-import { PageHeader } from '../components/PageHeader';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
-import { FileText, Download, User, ShoppingBag, Archive } from 'lucide-react';
+import { FileText, Download, Archive, RefreshCw } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+
+const TABS = [{ id: 'all', label: 'All invoices', icon: FileText }];
 
 export function Invoices() {
   const { showMessage } = useMessaging();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
-  useEffect(() => {
-    async function fetchInvoices() {
-      try {
-        const data = await adminOpsApi.invoices.list();
-        setInvoices(data);
-      } catch (err) {
-        console.error('Invoices API failed:', err.message);
-        showMessage('error', 'Load Failed', 'Failed to load invoices. Please refresh.');
-      } finally {
-        setLoading(false);
-      }
+  const fetchInvoices = useCallback(async () => {
+    setLoading(true);
+    try {
+      setInvoices(await adminOpsApi.invoices.list());
+    } catch (err) {
+      console.error('Invoices API failed:', err.message);
+      showMessage('error', 'Load Failed', 'Failed to load invoices. Please refresh.');
+    } finally {
+      setLoading(false);
     }
-    fetchInvoices();
-  }, []);
+  }, [showMessage]);
+
+  useEffect(() => { fetchInvoices(); }, [fetchInvoices]);
 
   const handleSelection = (id) => {
     setSelectedIds(prev => 
@@ -71,89 +82,72 @@ export function Invoices() {
     }
   };
 
-  const columns = [
-    { 
-      key: 'select', 
-      label: '', 
-      render: (_, row) => (
-        <input 
-          type="checkbox" 
-          checked={selectedIds.includes(row.id)} 
-          onChange={() => handleSelection(row.id)}
-          style={{ cursor: 'pointer' }}
-        />
-      )
-    },
-    { key: 'invoiceNumber', label: 'Invoice No.', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, color: 'var(--color-primary)' }}>
-        <FileText size={16} /> {val}
-      </div>
-    )},
-    { key: 'order', label: 'Order ID', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', fontFamily: 'monospace' }}>
-        <ShoppingBag size={14} color="var(--color-text-muted)" /> {val?.id}
-      </div>
-    )},
-    { key: 'orderCustomer', label: 'Customer', render: (_, row) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--color-surface)', border: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <User size={10} color="var(--color-primary)" />
-        </div>
-        {row.order?.customer?.name || 'Guest'}
-      </div>
-    )},
-    { key: 'issuedDate', label: 'Issued Date', render: (val) => new Date(val).toLocaleDateString() },
-  ];
+  const q = search.trim().toLowerCase();
+  const visible = invoices.filter(i => !q || [i.invoiceNumber, i.order?.id, i.order?.customer?.name]
+    .some(v => v?.toLowerCase().includes(q)));
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-ZA') : '—';
 
   return (
-    <div className="invoices-page">
-      <PageHeader
-        icon={<FileText size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={FileText}
+        eyebrow="Finance"
         title="Invoices"
-        subtitle="Generated invoices for every order, ready to download individually or in bulk."
-        actions={selectedIds.length > 0 && (
-          <button className="btn btn--primary btn--sm" onClick={handleBulkDownload}>
-            <Archive size={16} /> Download Selected ({selectedIds.length})
-          </button>
-        )}
+        sub={`${invoices.length} invoice${invoices.length === 1 ? '' : 's'} generated from orders`}
+        note="Download individually, or tick several and download them as one archive."
       />
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={invoices}
-          loading={loading}
-          caption="Invoices"
-          actions={(invoice) => (
-            <button className="icon-btn" onClick={() => handleDownload(invoice.id, invoice.invoiceNumber)} title="Download PDF">
-               <Download size={16} />
-            </button>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'flex-start' }}>
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(row.id)}
-                onChange={() => handleSelection(row.id)}
-                style={{ cursor: 'pointer', marginTop: '3px', flexShrink: 0 }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, color: 'var(--y-base)', fontFamily: 'var(--f-mono)', fontSize: '.86rem' }}>
-                    <FileText size={14} /> {row.invoiceNumber}
-                  </div>
-                  {actions && actions(row)}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '.84rem', color: 'var(--text-secondary)' }}>
-                  <span>{row.order?.customer?.name || 'Guest'}</span>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '.76rem' }}>
-                    {row.issuedDate ? new Date(row.issuedDate).toLocaleDateString() : '—'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-        />
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Invoices" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by invoice, order or customer…"
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchInvoices} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      {selectedIds.length > 0 && (
+        <div className="ws-list-actions">
+          <button type="button" className="btn btn--outline" onClick={() => setSelectedIds([])}>Clear selection</button>
+          <button type="button" className="btn btn--primary" onClick={handleBulkDownload}>
+            <Archive size={16} /> Download Selected ({selectedIds.length})
+          </button>
+        </div>
+      )}
+
+      <div className="ws-stack">
+        {loading && invoices.length === 0 ? (
+          <LoadingState label="Loading invoices…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<FileText size={40} />} title={q ? 'No invoices match your search' : 'No invoices yet'} description={q ? 'Try a different search term.' : 'Invoices appear here as orders are placed.'} />
+        ) : visible.map(inv => (
+          <div className="ws-selectable" key={inv.id}>
+            <label className="ws-selectable__check">
+              <input type="checkbox" aria-label={`Select invoice ${inv.invoiceNumber}`} checked={selectedIds.includes(inv.id)} onChange={() => handleSelection(inv.id)} />
+            </label>
+            <WorkspaceCard
+              id={`inv-${inv.id}`}
+              icon={FileText}
+              title={inv.invoiceNumber}
+              subtitle={`${inv.order?.customer?.name || 'Guest'} · ${fmtDate(inv.issuedDate)}`}
+              collapsed={!open[inv.id]}
+              onToggle={() => toggle(inv.id)}
+              footer={
+                <button type="button" className="btn btn--primary" onClick={() => handleDownload(inv.id, inv.invoiceNumber)}>
+                  <Download size={14} /> Download PDF
+                </button>
+              }
+            >
+              <WorkspaceFields items={[
+                { label: 'Customer', value: inv.order?.customer?.name || 'Guest' },
+                { label: 'Order ID', value: inv.order?.id, mono: true },
+                { label: 'Issued', value: fmtDate(inv.issuedDate) },
+              ]} />
+            </WorkspaceCard>
+          </div>
+        ))}
       </div>
     </div>
   );

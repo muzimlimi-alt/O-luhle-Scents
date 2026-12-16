@@ -1,17 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
 import { paymentsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
-import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
-import { CreditCard, Clock, Landmark, HandCoins, Wallet, Search, Eye, Check, X, ExternalLink } from 'lucide-react';
+import { Wallet, Hourglass, HandCoins, CreditCard, Eye, Check, X, ExternalLink, RefreshCw } from 'lucide-react';
 import { DateTime } from 'luxon';
 
 const EFT_QUEUE_STATUSES = 'PENDING_PROOF,PROOF_UPLOADED';
+
+const TABS = [
+  { id: 'all', label: 'All payments', icon: Wallet },
+  { id: 'verification', label: 'Awaiting verification', icon: Hourglass },
+];
 
 const METHOD_LABELS = {
   PayFast: 'PayFast',
@@ -41,7 +51,11 @@ export default function Payments() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState('');
-  const [showQueueOnly, setShowQueueOnly] = useState(false);
+  const [verifyTarget, setVerifyTarget] = useState(null);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
+  const showQueueOnly = activeTab === 'verification';
   const [proofPayment, setProofPayment] = useState(null);
   const [proofObjectUrl, setProofObjectUrl] = useState(null);
   const [proofLoading, setProofLoading] = useState(false);
@@ -94,17 +108,13 @@ export default function Payments() {
     setProofPayment(null);
   };
 
-  const handleVerify = async (payment, onSuccess) => {
-    const ref = payment.order?.orderNumber || payment.id?.slice(0, 8).toUpperCase();
-    const confirmed = window.confirm(
-      `Verify EFT payment of R${Number(payment.amount).toLocaleString()} for Order #${ref}?\n\nThis marks the order as paid.`
-    );
-    if (!confirmed) return;
+  const handleVerify = async () => {
+    const payment = verifyTarget;
     setSubmitting(true);
     try {
       await paymentsApi.verify(payment.id);
       showMessage('success', 'Payment Verified', `Order ${payment.order?.orderNumber} has been marked as paid.`);
-      onSuccess?.();
+      setVerifyTarget(null);
       fetchPayments();
     } catch (err) {
       showMessage('error', 'Verification Failed', err.message);
@@ -132,141 +142,92 @@ export default function Payments() {
 
   const isPdf = proofPayment?.proofMimeType === 'application/pdf';
 
-  const columns = [
-    { key: 'transactionReference', label: 'Reference', render: (val, row) => (
-      <span style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--color-primary-text)' }}>{val || row.order?.orderNumber || '—'}</span>
-    )},
-    { key: 'order', label: 'Customer', render: (val, row) => (
-      <div>
-        <p style={{ fontWeight: 600, margin: 0 }}>{val?.customer?.name || 'Private Client'}</p>
-        <p style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', margin: 0 }}>Order #{val?.orderNumber || row.orderId?.split('-')[0]?.toUpperCase()}</p>
-      </div>
-    )},
-    { key: 'amount', label: 'Amount', render: (val) => <span style={{ fontWeight: 700 }}>R{Number(val).toLocaleString()}</span> },
-    { key: 'paymentMethod', label: 'Method', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CreditCard size={14} color="var(--color-text-muted)" />{METHOD_LABELS[val] || val}</div>
-    )},
-    { key: 'paidAt', label: 'Paid At', render: (val) => val ? (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-        <Clock size={12} />{DateTime.fromISO(val).toFormat('dd LLL yyyy, HH:mm')}
-      </div>
-    ) : <span style={{ color: 'var(--color-text-muted)' }}>—</span> },
-    { key: 'status', label: 'Status', render: (_, row) => statusBadgeFor(row) },
-  ];
+  const refOf = (p) => p.order?.orderNumber || p.orderId?.split('-')[0]?.toUpperCase();
 
   return (
-    <div className="elite-payments-container animate-fade-in">
-      <PageHeader
-        icon={<Wallet size={22} />}
-        title="Transaction Ledger"
-        subtitle="Every payment across PayFast and Manual EFT, and the EFT verification queue."
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Wallet}
+        eyebrow="Finance"
+        title="Payments"
+        sub="Every payment across PayFast and Manual EFT, and the EFT verification queue."
+        note="Verifying an EFT marks its order as paid."
       />
 
-      <div className="atelier-discovery">
-        <div className="search-glass-wrapper">
-          <Search size={18} className="glass-icon" />
-          <input
-            type="text"
-            aria-label="Search payments by reference, order or customer"
-            className="search-glass-input"
-            placeholder="Search by reference, order, or customer name..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Payments" />
 
-        <div className="filter-glass-matrix">
-           <div className="select-glass-wrapper">
-              <Landmark size={14} className="glass-icon" />
-              <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}>
-                <option value="">All Methods</option>
-                <option value="PayFast">PayFast</option>
-                <option value="manual_eft">Manual EFT</option>
-                <option value="manual_cash">Cash</option>
-                <option value="manual_card">Card</option>
-              </select>
-           </div>
-           <button
-             type="button"
-             className={`btn btn--sm ${showQueueOnly ? 'btn--primary' : 'btn--outline'}`}
-             onClick={() => setShowQueueOnly(v => !v)}
-           >
-             Awaiting Verification
-           </button>
-        </div>
+      <FilterBar
+        search={searchTerm}
+        onSearchChange={setSearchTerm}
+        placeholder="Search by reference, order or customer…"
+        selects={[{
+          value: methodFilter,
+          onChange: setMethodFilter,
+          ariaLabel: 'Payment method filter',
+          options: [{ value: '', label: 'All methods' }, ...Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label }))],
+        }]}
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchPayments} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-stack">
+        {loading ? (
+          <LoadingState label="Loading payments…" />
+        ) : filteredPayments.length === 0 ? (
+          <EmptyState icon={<HandCoins size={40} />} title="No payments found" description={showQueueOnly ? 'No EFT payments are waiting for verification.' : 'Successful transactions will appear here.'} />
+        ) : filteredPayments.map(p => {
+          const isEft = p.paymentMethod === 'manual_eft';
+          const inQueue = isEft && ['PENDING_PROOF', 'PROOF_UPLOADED'].includes(p.eftVerificationStatus);
+          const noProof = p.eftVerificationStatus === 'PENDING_PROOF';
+          return (
+            <WorkspaceCard
+              key={p.id}
+              id={`pay-${p.id}`}
+              icon={CreditCard}
+              title={p.transactionReference || p.order?.orderNumber || '—'}
+              subtitle={`R${Number(p.amount).toLocaleString()} · ${p.order?.customer?.name || 'Private Client'} · ${METHOD_LABELS[p.paymentMethod] || p.paymentMethod}`}
+              collapsed={!open[p.id]}
+              onToggle={() => toggle(p.id)}
+              headerRight={statusBadgeFor(p)}
+              footer={isEft && (p.proofOfPaymentUrl || inQueue) && (
+                <>
+                  {p.proofOfPaymentUrl && (
+                    <button type="button" className="btn btn--outline" onClick={() => handleViewProof(p)}><Eye size={14} /> View proof</button>
+                  )}
+                  {inQueue && (
+                    <>
+                      <button type="button" className="btn btn--danger" disabled={submitting} onClick={() => setRejectPaymentTarget(p)}><X size={14} /> Reject</button>
+                      <button type="button" className="btn btn--primary" disabled={submitting || noProof} title={noProof ? 'No proof uploaded yet' : undefined} onClick={() => setVerifyTarget(p)}>
+                        <Check size={14} /> Verify
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+            >
+              <WorkspaceFields items={[
+                { label: 'Customer', value: p.order?.customer?.name || 'Private Client' },
+                { label: 'Order', value: `#${refOf(p)}`, mono: true },
+                { label: 'Amount', value: `R${Number(p.amount).toLocaleString()}`, mono: true },
+                { label: 'Method', value: METHOD_LABELS[p.paymentMethod] || p.paymentMethod },
+                { label: 'Paid at', value: p.paidAt ? DateTime.fromISO(p.paidAt).toFormat('dd LLL yyyy, HH:mm') : '—' },
+              ]} />
+            </WorkspaceCard>
+          );
+        })}
       </div>
 
-      {loading ? (
-        <LoadingState label="Loading payments..." />
-      ) : (
-        <div className="card">
-          <DataTable
-            columns={columns}
-            data={filteredPayments}
-            emptyState={<EmptyState icon={<HandCoins size={40} />} title="No payments found" description="Successful transactions will appear here." />}
-            caption="Transaction ledger"
-            actions={(payment) => payment.paymentMethod === 'manual_eft' ? (
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {payment.proofOfPaymentUrl && (
-                  <button className="icon-btn" title="View proof of payment" onClick={() => handleViewProof(payment)}>
-                    <Eye size={16} />
-                  </button>
-                )}
-                {['PENDING_PROOF', 'PROOF_UPLOADED'].includes(payment.eftVerificationStatus) && (
-                  <>
-                    <button
-                      className="btn btn--primary btn--sm"
-                      disabled={submitting || payment.eftVerificationStatus === 'PENDING_PROOF'}
-                      title={payment.eftVerificationStatus === 'PENDING_PROOF' ? 'No proof uploaded yet' : 'Approve'}
-                      onClick={() => handleVerify(payment)}
-                    >
-                      <Check size={14} /> Verify
-                    </button>
-                    <button
-                      className="btn btn--outline btn--sm"
-                      disabled={submitting}
-                      onClick={() => setRejectPaymentTarget(payment)}
-                    >
-                      <X size={14} /> Reject
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : null}
-            mobileCardRenderer={(row, _cols, actions) => (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-                  <div>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '.82rem', color: 'var(--y-base)' }}>
-                      {row.transactionReference || row.order?.orderNumber || '—'}
-                    </span>
-                    <p style={{ fontWeight: 600, margin: '4px 0 0' }}>{row.order?.customer?.name || 'Private Client'}</p>
-                    <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: 0 }}>
-                      Order #{row.order?.orderNumber || row.orderId?.split('-')[0]?.toUpperCase()}
-                    </p>
-                  </div>
-                  {statusBadgeFor(row)}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-3)' }}>
-                  <span style={{ fontWeight: 700, fontSize: '1.05rem', fontFamily: 'var(--f-display)' }}>
-                    R{Number(row.amount).toLocaleString()}
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.82rem', color: 'var(--text-muted)' }}>
-                    <CreditCard size={13} />{METHOD_LABELS[row.paymentMethod] || row.paymentMethod}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '.76rem', color: 'var(--text-muted)' }}>
-                    <Clock size={12} />
-                    {row.paidAt ? DateTime.fromISO(row.paidAt).toFormat('dd LLL yyyy, HH:mm') : '—'}
-                  </span>
-                  {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-                </div>
-              </div>
-            )}
-          />
-        </div>
-      )}
+      <ConfirmDelete
+        isOpen={!!verifyTarget}
+        title="Verify EFT payment?"
+        body={verifyTarget && <p>R{Number(verifyTarget.amount).toLocaleString()} for order #{refOf(verifyTarget)}. This marks the order as paid.</p>}
+        confirmLabel="Verify payment"
+        destructive={false}
+        busy={submitting}
+        onCancel={() => setVerifyTarget(null)}
+        onConfirm={handleVerify}
+      />
 
       <Modal isOpen={!!proofPayment} onClose={closeProofViewer} title="Proof of Payment" maxWidth={640}>
         {proofLoading ? (
@@ -283,7 +244,7 @@ export default function Payments() {
           )
         ) : null}
         {!proofLoading && proofPayment?.eftVerificationStatus === 'PROOF_UPLOADED' && (
-          <div className="proof-actions">
+          <div className="ws-form-actions">
             <button
               className="btn btn--outline btn--sm"
               disabled={submitting}
@@ -294,7 +255,7 @@ export default function Payments() {
             <button
               className="btn btn--primary btn--sm"
               disabled={submitting}
-              onClick={() => handleVerify(proofPayment, closeProofViewer)}
+              onClick={() => { const p = proofPayment; closeProofViewer(); setVerifyTarget(p); }}
             >
               <Check size={14} /> Verify Payment
             </button>
@@ -310,7 +271,7 @@ export default function Payments() {
           <FormField label="Reason" required>
             <textarea rows={3} value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="e.g. Amount doesn't match the order total" required />
           </FormField>
-          <div className="attr-actions">
+          <div className="ws-form-actions">
             <button type="button" className="btn" onClick={() => setRejectPaymentTarget(null)}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={submitting}>
               {submitting ? 'Rejecting...' : 'Reject Payment'}
@@ -320,44 +281,9 @@ export default function Payments() {
       </Modal>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .elite-payments-container { padding: var(--sp-7); max-width: 1400px; margin: 0 auto; min-height: 100vh; }
-
-        .atelier-discovery {
-          display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-6); gap: var(--sp-6);
-        }
-
-        .search-glass-wrapper {
-          position: relative; background: var(--bg-elevated); border: 1.5px solid var(--border-default); border-radius: var(--r);
-          padding: var(--sp-3) var(--sp-4); display: flex; align-items: center; flex: 1;
-        }
-        .search-glass-input {
-          background: none; border: none; color: var(--text-primary); width: 100%; outline: none; margin-left: var(--sp-3); font-size: 0.9rem; font-family: var(--f-body); font-weight: 300;
-        }
-
-        .filter-glass-matrix { display: flex; gap: var(--sp-4); align-items: center; }
-        .select-glass-wrapper {
-          background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r);
-          padding: var(--sp-2) var(--sp-4); display: flex; align-items: center; gap: 10px;
-        }
-        .select-glass-wrapper select {
-          background: none; border: none; color: var(--text-primary); outline: none; cursor: pointer; font-size: 0.85rem; font-family: var(--f-body); font-weight: 300;
-        }
-
         .proof-image { width: 100%; border-radius: var(--r); border: 1px solid var(--border-default); }
         .proof-pdf-link { text-align: center; padding: var(--sp-6) 0; }
-        .proof-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--border-default); }
         .reject-context { font-size: 0.82rem; color: var(--text-muted); margin: 0 0 var(--sp-4); }
-        .attr-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
-
-        @media (max-width: 768px) {
-          .atelier-discovery { flex-direction: column; align-items: stretch; }
-          .elite-payments-container { padding: var(--sp-5); }
-          .filter-glass-matrix { flex-wrap: wrap; }
-        }
-
-        @media (max-width: 480px) {
-          .elite-payments-container { padding: var(--sp-4); }
-        }
       `}} />
     </div>
   );

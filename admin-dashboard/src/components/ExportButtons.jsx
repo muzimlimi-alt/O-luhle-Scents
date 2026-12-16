@@ -26,15 +26,15 @@ export function ExportButtons({ path, params, filename }) {
 
   return (
     <div className="export-buttons">
-      <button type="button" className="btn-sm" disabled={!!busy} onClick={() => handleExport('csv')}>
+      <button type="button" className="btn btn--outline" disabled={!!busy} onClick={() => handleExport('csv')}>
         <Download size={13} /> {busy === 'csv' ? 'Exporting…' : 'CSV'}
       </button>
-      <button type="button" className="btn-sm" disabled={!!busy} onClick={() => handleExport('xlsx')}>
+      <button type="button" className="btn btn--outline" disabled={!!busy} onClick={() => handleExport('xlsx')}>
         <Download size={13} /> {busy === 'xlsx' ? 'Exporting…' : 'Excel'}
       </button>
       <style dangerouslySetInnerHTML={{ __html: `
         .export-buttons { display: flex; gap: 8px; }
-        .export-buttons .btn-sm { display: inline-flex; align-items: center; gap: 5px; }
+        .export-buttons .btn { min-height: 44px; }
       `}} />
     </div>
   );

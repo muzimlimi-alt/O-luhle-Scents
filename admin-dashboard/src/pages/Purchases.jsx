@@ -1,12 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { adminOpsApi, productsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
 import { Drawer } from '../components/Drawer';
-import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
-import { ShoppingCart, Eye, Truck, Barcode, Plus, Trash2, PackageCheck, Sparkles, Wallet } from 'lucide-react';
+import { ShoppingCart, Plus, Trash2, PackageCheck, Sparkles, Wallet, RefreshCw, Clock, Banknote } from 'lucide-react';
 
 const STATUS_TONE = { PENDING: 'warning', RECEIVED: 'success', CANCELLED: 'error' };
 const PAYMENT_STATUS_TONE = { unpaid: 'neutral', partially_paid: 'warning', paid: 'success' };
@@ -18,6 +25,15 @@ const remainingBalance = (purchase) => {
   const paid = (purchase.payments || []).reduce((sum, p) => sum + Number(p.amount), 0);
   return Math.max(Number(purchase.totalCost || 0) - paid, 0);
 };
+
+const TABS = [
+  { id: 'all', label: 'All purchases', icon: ShoppingCart },
+  { id: 'pending', label: 'Awaiting delivery', icon: Clock },
+  { id: 'unpaid', label: 'Awaiting payment', icon: Banknote },
+  { id: 'reorders', label: 'Suggested reorders', icon: Sparkles },
+];
+const poRef = (p) => p.id.split('-')[0].toUpperCase();
+const needsPayment = (p) => p.status === 'RECEIVED' && p.paymentStatus !== 'paid';
 
 export function Purchases() {
   const { showMessage } = useMessaging();
@@ -33,6 +49,11 @@ export function Purchases() {
   const [payingPurchase, setPayingPurchase] = useState(null);
   const [payForm, setPayForm] = useState(EMPTY_PAY_FORM);
   const [paySubmitting, setPaySubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [receiveTarget, setReceiveTarget] = useState(null);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   const fetchPurchases = useCallback(async () => {
     setLoading(true);
@@ -134,11 +155,11 @@ export function Purchases() {
   };
 
   const handleReceive = async (purchase) => {
-    if (!window.confirm(`Mark Purchase Order #${purchase.id.split('-')[0].toUpperCase()} as received? This will add its items to stock.`)) return;
     setReceivingId(purchase.id);
     try {
       await adminOpsApi.purchases.receive(purchase.id);
       showMessage('success', 'Stock Received', `Purchase Order #${purchase.id.split('-')[0].toUpperCase()} has been received — inventory updated.`);
+      setReceiveTarget(null);
       fetchPurchases();
     } catch (err) {
       showMessage('error', 'Receive Failed', err.message);
@@ -176,115 +197,114 @@ export function Purchases() {
     }
   };
 
-  const columns = [
-    { key: 'id', label: 'Purchase ID', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontFamily: 'monospace' }}>
-        <Barcode size={16} color="var(--color-primary)" /> #{val.split('-')[0].toUpperCase()}
-      </div>
-    )},
-    { key: 'supplier', label: 'Supplier', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <Truck size={14} color="var(--color-text-muted)" /> {val?.name || '—'}
-      </div>
-    )},
-    { key: 'items', label: 'Items', render: (val) => `${val?.length || 0} line item(s)` },
-    { key: 'totalCost', label: 'Total Cost', render: (val) => `R${Number(val || 0).toLocaleString()}` },
-    { key: 'taxAmount', label: 'VAT', render: (val) => val > 0 ? `R${Number(val).toLocaleString()}` : '—' },
-    { key: 'status', label: 'Status', render: (val) => (
-      <StatusBadge tone={STATUS_TONE[val] || 'neutral'} label={val} />
-    )},
-    { key: 'paymentStatus', label: 'AP Status', render: (val, row) => (
-      <StatusBadge tone={PAYMENT_STATUS_TONE[val] || 'neutral'} label={row.status === 'RECEIVED' ? (val || 'unpaid').replace('_', ' ') : '—'} />
-    )},
-    { key: 'createdAt', label: 'Date', render: (val) => new Date(val).toLocaleDateString() },
-  ];
+  const q = search.trim().toLowerCase();
+  const visible = purchases.filter(p =>
+    (activeTab !== 'pending' || p.status === 'PENDING') &&
+    (activeTab !== 'unpaid' || needsPayment(p)) &&
+    (!q || p.id.toLowerCase().includes(q) || p.supplier?.name?.toLowerCase().includes(q))
+  );
+  const tabs = TABS.map(t => t.id === 'reorders' && lowStockBySupplier.length
+    ? { ...t, label: `${t.label} (${lowStockBySupplier.length})` } : t);
 
   return (
-    <div className="purchases-page">
-      <PageHeader
-        icon={<ShoppingCart size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={ShoppingCart}
+        eyebrow="Finance"
         title="Stock Purchases"
-        subtitle="Purchase orders and goods-received tracking."
-        actions={(
-          <button className="btn btn--primary" onClick={openModal}>
-            <Plus size={16} /> New Purchase Order
-          </button>
-        )}
+        sub="Purchase orders, goods received and supplier payments."
+        note="Receiving an order adds its items to stock."
       />
 
-      {lowStockBySupplier.length > 0 && (
-        <div className="card suggested-reorders">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <Sparkles size={18} color="var(--color-primary)" /> Suggested Reorders
-          </h3>
-          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '16px' }}>
-            Low-stock items grouped by preferred supplier — draft a purchase order pre-filled to top back up to double the reorder level.
-          </p>
-          <div className="suggestion-list">
-            {lowStockBySupplier.map(group => (
-              <div key={group.supplierId} className="suggestion-row">
-                <span className="suggestion-supplier"><Truck size={14} /> {group.supplierName}</span>
-                <span className="suggestion-count">{group.items.length} item(s) low on stock</span>
-                <button className="btn btn--sm btn--primary" onClick={() => draftFromSuggestion(group)}>
-                  Draft PO
-                </button>
-              </div>
+      <div className="ws-list-actions">
+        <button type="button" className="btn btn--primary" onClick={openModal}><Plus size={16} /> New Purchase Order</button>
+      </div>
+
+      <WorkspaceTabs tabs={tabs} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Purchases" />
+
+      {activeTab === 'reorders' ? (
+        <div className="ws-stack">
+          {lowStockBySupplier.length === 0 ? (
+            <EmptyState icon={<Sparkles size={40} />} title="Nothing to reorder" description="Low-stock items with a preferred supplier will be grouped here." />
+          ) : lowStockBySupplier.map(group => (
+            <WorkspaceCard
+              key={group.supplierId}
+              id={`reorder-${group.supplierId}`}
+              icon={Sparkles}
+              title={group.supplierName}
+              subtitle={`${group.items.length} item${group.items.length === 1 ? '' : 's'} low on stock`}
+              collapsed={!open[group.supplierId]}
+              onToggle={() => toggle(group.supplierId)}
+              footer={<button type="button" className="btn btn--primary" onClick={() => draftFromSuggestion(group)}>Draft purchase order</button>}
+            >
+              <p className="ws-card-lede">Suggested quantities top each item back up to double its reorder level.</p>
+              <WorkspaceFields items={group.items.map(i => ({ label: i.label, value: `Order ${i.quantity}` }))} />
+            </WorkspaceCard>
+          ))}
+        </div>
+      ) : (
+        <>
+          <FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            placeholder="Search by purchase ID or supplier…"
+            rightSlot={
+              <button type="button" className="btn btn--outline" onClick={fetchPurchases} aria-label="Refresh"><RefreshCw size={14} /></button>
+            }
+          />
+          <div className="ws-stack">
+            {loading && purchases.length === 0 ? (
+              <LoadingState label="Loading purchases…" />
+            ) : visible.length === 0 ? (
+              <EmptyState icon={<ShoppingCart size={40} />} title={purchases.length ? 'No purchases in this view' : 'No purchase orders yet'} description={purchases.length ? 'Try another tab or search term.' : 'Raise a purchase order to start tracking supplier stock.'} />
+            ) : visible.map(p => (
+              <WorkspaceCard
+                key={p.id}
+                id={`po-${p.id}`}
+                icon={ShoppingCart}
+                title={`#${poRef(p)}`}
+                subtitle={`${p.supplier?.name || 'No supplier'} · R${Number(p.totalCost || 0).toLocaleString()} · ${new Date(p.createdAt).toLocaleDateString('en-ZA')}`}
+                collapsed={!open[p.id]}
+                onToggle={() => toggle(p.id)}
+                headerRight={<StatusBadge tone={STATUS_TONE[p.status] || 'neutral'} label={p.status} />}
+                footer={p.status === 'PENDING' ? (
+                  <button type="button" className="btn btn--primary" disabled={receivingId === p.id} onClick={() => setReceiveTarget(p)}>
+                    <PackageCheck size={14} /> Receive goods
+                  </button>
+                ) : needsPayment(p) ? (
+                  <button type="button" className="btn btn--primary" onClick={() => openPayDrawer(p)}>
+                    <Wallet size={14} /> Pay supplier
+                  </button>
+                ) : null}
+              >
+                <WorkspaceFields items={[
+                  { label: 'Supplier', value: p.supplier?.name || '—' },
+                  { label: 'Line items', value: p.items?.length || 0 },
+                  { label: 'Total cost', value: `R${Number(p.totalCost || 0).toLocaleString()}`, mono: true },
+                  { label: 'VAT', value: p.taxAmount > 0 ? `R${Number(p.taxAmount).toLocaleString()}` : '—', mono: true },
+                  { label: 'Supplier payment', value: p.status === 'RECEIVED' ? <StatusBadge tone={PAYMENT_STATUS_TONE[p.paymentStatus] || 'neutral'} label={(p.paymentStatus || 'unpaid').replace('_', ' ')} /> : '—' },
+                  { label: 'Raised', value: new Date(p.createdAt).toLocaleDateString('en-ZA') },
+                ]} />
+              </WorkspaceCard>
             ))}
           </div>
-        </div>
+        </>
       )}
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={purchases}
-          loading={loading}
-          actions={(row) => (
-            <>
-              <button className="icon-btn" title="View Detail"><Eye size={16} /></button>
-              {row.status === 'PENDING' && (
-                <button
-                  className="icon-btn"
-                  title="Receive Goods"
-                  disabled={receivingId === row.id}
-                  onClick={() => handleReceive(row)}
-                >
-                  <PackageCheck size={16} />
-                </button>
-              )}
-              {row.status === 'RECEIVED' && row.paymentStatus !== 'paid' && (
-                <button className="icon-btn" title="Pay Supplier" onClick={() => openPayDrawer(row)}>
-                  <Wallet size={16} />
-                </button>
-              )}
-            </>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-2)' }}>
-                <div>
-                  <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', color: 'var(--y-base)', fontWeight: 600 }}>#{row.id?.split('-')[0].toUpperCase()}</div>
-                  <div style={{ fontSize: '.84rem', fontWeight: 500 }}>{row.supplier?.name || '—'}</div>
-                </div>
-                <StatusBadge tone={STATUS_TONE[row.status] || 'neutral'} label={row.status} />
-              </div>
-              <div style={{ display: 'flex', gap: 'var(--sp-4)', fontSize: '.82rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-2)', flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(row.totalCost || 0).toLocaleString()}</span>
-                <span>{row.items?.length || 0} items</span>
-                <StatusBadge tone={PAYMENT_STATUS_TONE[row.paymentStatus] || 'neutral'} label={(row.paymentStatus || 'unpaid').replace('_', ' ')} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{new Date(row.createdAt).toLocaleDateString()}</span>
-                {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-              </div>
-            </div>
-          )}
-        />
-      </div>
+      <ConfirmDelete
+        isOpen={!!receiveTarget}
+        title={receiveTarget ? `Receive purchase order #${poRef(receiveTarget)}?` : 'Receive purchase order?'}
+        body={<p>This marks the order as received and adds its items to stock.</p>}
+        confirmLabel="Receive goods"
+        destructive={false}
+        busy={!!receivingId}
+        onCancel={() => setReceiveTarget(null)}
+        onConfirm={() => handleReceive(receiveTarget)}
+      />
 
       <Drawer isOpen={showModal} onClose={() => setShowModal(false)} title="New Purchase Order" width={560}>
         <form onSubmit={handleSubmit} className="po-form">
-          <div className="po-row">
+          <div className="ws-row">
             <FormField label="Supplier">
               <select value={form.supplierId} onChange={e => setForm(f => ({ ...f, supplierId: e.target.value }))}>
                 <option value="">Select supplier...</option>
@@ -298,7 +318,7 @@ export function Purchases() {
 
           <div className="po-items-header">
             <label>Line Items</label>
-            <button type="button" className="icon-btn" onClick={addItemRow}><Plus size={16} /></button>
+            <button type="button" className="icon-btn" onClick={addItemRow} aria-label="Add line item"><Plus size={16} /></button>
           </div>
 
           {form.items.map((item, i) => (
@@ -309,13 +329,13 @@ export function Purchases() {
               </select>
               <input type="number" min="1" placeholder="Qty" value={item.quantity} onChange={e => updateItem(i, 'quantity', e.target.value)} />
               <input type="number" step="0.01" min="0" placeholder="Cost (R)" value={item.costPrice} onChange={e => updateItem(i, 'costPrice', e.target.value)} />
-              <button type="button" className="icon-btn danger" onClick={() => removeItemRow(i)} disabled={form.items.length === 1}>
+              <button type="button" className="icon-btn danger" onClick={() => removeItemRow(i)} aria-label="Remove line item" disabled={form.items.length === 1}>
                 <Trash2 size={14} />
               </button>
             </div>
           ))}
 
-          <div className="po-actions">
+          <div className="ws-form-actions">
             <button type="button" className="btn" onClick={() => setShowModal(false)}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={submitting}>
               {submitting ? 'Creating...' : 'Create Purchase Order'}
@@ -349,7 +369,7 @@ export function Purchases() {
             <FormField label="Notes (optional)">
               <textarea rows={3} value={payForm.notes} onChange={e => setPayForm(f => ({ ...f, notes: e.target.value }))} />
             </FormField>
-            <div className="attr-actions">
+            <div className="ws-form-actions">
               <button type="button" className="btn" onClick={() => setPayingPurchase(null)}>Cancel</button>
               <button type="submit" className="btn btn--primary" disabled={paySubmitting}>
                 {paySubmitting ? 'Recording...' : 'Record Payment'}
@@ -361,18 +381,7 @@ export function Purchases() {
 
       <style dangerouslySetInnerHTML={{ __html: `
         .pay-summary { font-size: 0.82rem; color: var(--text-muted); margin-bottom: var(--sp-5); line-height: 1.6; }
-        .attr-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
-        .suggested-reorders { margin-bottom: var(--sp-5); }
-        .suggestion-list { display: flex; flex-direction: column; gap: var(--sp-2); }
-        .suggestion-row {
-          display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
-          padding: var(--sp-3) var(--sp-4); background: var(--bg-section); border: 1px solid var(--border-default); border-radius: var(--r);
-        }
-        .suggestion-supplier { display: flex; align-items: center; gap: var(--sp-2); font-weight: 400; font-size: 0.85rem; }
-        .suggestion-count { color: var(--text-muted); font-size: 0.8rem; flex: 1; text-align: right; margin-right: var(--sp-2); }
-
         .po-form { display: flex; flex-direction: column; }
-        .po-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
         .po-item-row select, .po-item-row input {
           background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r);
           padding: 10px var(--sp-3); color: var(--text-primary); font-size: 0.85rem; font-family: var(--f-body); font-weight: 300;
@@ -383,14 +392,10 @@ export function Purchases() {
 
         .po-item-row { display: grid; grid-template-columns: 2fr 80px 100px 36px; gap: var(--sp-2); align-items: center; }
 
-        .po-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-3); }
         .icon-btn.danger { color: var(--error); }
 
         @media (max-width: 600px) {
-          .po-row { grid-template-columns: 1fr; }
-          .po-item-row { grid-template-columns: 1fr; gap: 6px; padding: var(--sp-3); border: 1px solid var(--border-default); border-radius: var(--r); }
-          .suggestion-row { flex-direction: column; align-items: stretch; text-align: left; }
-          .suggestion-count { text-align: left; margin-right: 0; }
+            .po-item-row { grid-template-columns: 1fr; gap: 6px; padding: var(--sp-3); border: 1px solid var(--border-default); border-radius: var(--r); }
         }
       `}} />
     </div>

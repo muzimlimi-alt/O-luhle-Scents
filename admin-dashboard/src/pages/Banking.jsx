@@ -1,19 +1,26 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { bankingApi, financeApi } from '../services/api';
-import { PageHeader } from '../components/PageHeader';
-import { DataTable } from '../components/DataTable';
 import { Drawer } from '../components/Drawer';
 import { FormField } from '../components/FormField';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
-import { Landmark, Plus, ArrowLeftRight, Scale, Pencil, Star } from 'lucide-react';
+import { Landmark, Plus, ArrowLeftRight, Scale, Pencil, Star, Power, RefreshCw } from 'lucide-react';
 
 const EMPTY_ACCOUNT_FORM = {
   name: '', bankName: '', accountHolder: '', accountNumber: '', branchCode: '', accountType: '', swift: '', chartAccountCode: '', isDefault: false
 };
 const EMPTY_TXN_FORM = { date: '', description: '', amount: '', reference: '' };
+
+const TABS = [{ id: 'accounts', label: 'Bank accounts', icon: Landmark }];
 
 export function Banking() {
   const navigate = useNavigate();
@@ -31,6 +38,10 @@ export function Banking() {
   const [txnAccount, setTxnAccount] = useState(null);
   const [txnForm, setTxnForm] = useState(EMPTY_TXN_FORM);
   const [txnSubmitting, setTxnSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
@@ -145,83 +156,80 @@ export function Banking() {
 
   const assetAccounts = chartOptions.filter(a => a.type === 'ASSET');
 
-  const columns = [
-    { key: 'name', label: 'Account', render: (val, row) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
-        <Landmark size={14} color="var(--color-primary)" /> {val}
-        {row.isDefault && <StatusBadge tone="info" label="Default" />}
-      </div>
-    )},
-    { key: 'bankName', label: 'Bank', render: (val) => val || '—' },
-    { key: 'accountNumber', label: 'Account #', render: (val) => val || '—' },
-    { key: 'chartAccountCode', label: 'GL Account' },
-    { key: 'isActive', label: 'Status', render: (val, row) => (
-      <button
-        className="icon-btn banking-status-toggle"
-        title={val ? 'Click to deactivate' : 'Click to activate'}
-        disabled={busyAccountId === row.id}
-        onClick={() => handleToggleActive(row)}
-      >
-        <StatusBadge tone={val ? 'success' : 'neutral'} label={val ? 'Active' : 'Inactive'} />
-      </button>
-    )},
-  ];
+  const q = search.trim().toLowerCase();
+  const visible = accounts.filter(a => !q || [a.name, a.bankName, a.accountNumber, a.chartAccountCode].some(v => v?.toLowerCase().includes(q)));
 
   return (
-    <div className="banking-page">
-      <PageHeader
-        icon={<Landmark size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Landmark}
+        eyebrow="Finance"
         title="Banking"
-        subtitle="Bank accounts and the statement lines reconciled against the General Ledger."
-        actions={(
-          <button className="btn btn--primary" onClick={openAccountDrawer}>
-            <Plus size={16} /> Add Bank Account
-          </button>
-        )}
+        sub="Bank accounts and the statement lines reconciled against the General Ledger."
+        note="The default account is the one shown to customers paying by EFT."
       />
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={accounts}
-          loading={loading}
-          emptyState={<EmptyState icon={<Landmark size={40} />} title="No bank accounts yet" description="Add one to start recording statement lines and reconciling against the ledger." />}
-          actions={(row) => (
-            <>
-              <button className="icon-btn" title="Edit" onClick={() => openEditDrawer(row)}>
-                <Pencil size={14} />
-              </button>
-              {!row.isDefault && (
-                <button className="icon-btn" title="Set as Default" disabled={busyAccountId === row.id} onClick={() => handleSetDefault(row)}>
-                  <Star size={14} />
+      <div className="ws-list-actions">
+        <button type="button" className="btn btn--primary" onClick={openAccountDrawer}><Plus size={16} /> Add Bank Account</button>
+      </div>
+
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Banking" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by account, bank or GL code…"
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchAccounts} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-stack">
+        {loading && accounts.length === 0 ? (
+          <LoadingState label="Loading bank accounts…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<Landmark size={40} />} title={q ? 'No accounts match your search' : 'No bank accounts yet'} description={q ? 'Try a different search term.' : 'Add one to start recording statement lines and reconciling against the ledger.'} />
+        ) : visible.map(a => (
+          <WorkspaceCard
+            key={a.id}
+            id={`bank-${a.id}`}
+            icon={Landmark}
+            title={a.name}
+            subtitle={[a.bankName, a.accountNumber, `GL ${a.chartAccountCode}`].filter(Boolean).join(' · ')}
+            collapsed={!open[a.id]}
+            onToggle={() => toggle(a.id)}
+            headerRight={
+              <>
+                {a.isDefault && <StatusBadge tone="info" label="Default" />}
+                <StatusBadge tone={a.isActive ? 'success' : 'neutral'} label={a.isActive ? 'Active' : 'Inactive'} />
+              </>
+            }
+            footer={
+              <>
+                <button type="button" className="btn btn--outline" disabled={busyAccountId === a.id} onClick={() => handleToggleActive(a)}>
+                  <Power size={14} /> {a.isActive ? 'Deactivate' : 'Activate'}
                 </button>
-              )}
-              <button className="icon-btn" title="Add Transaction" onClick={() => openTxnDrawer(row)}>
-                <ArrowLeftRight size={14} />
-              </button>
-              <button className="icon-btn" title="Reconcile" onClick={() => navigate(`/finance/reconciliation/${row.id}`)}>
-                <Scale size={14} />
-              </button>
-            </>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontWeight: 600 }}>{row.name}</span>
-                  {row.isDefault && <StatusBadge tone="info" label="Default" />}
-                </div>
-                <StatusBadge tone={row.isActive ? 'success' : 'neutral'} label={row.isActive ? 'Active' : 'Inactive'} />
-              </div>
-              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-1)', marginBottom: 'var(--sp-2)' }}>
-                {row.bankName && <span>{row.bankName}</span>}
-                {row.accountNumber && <span>Acc: {row.accountNumber}</span>}
-                {row.chartAccountCode && <span style={{ color: 'var(--text-muted)', fontSize: '.72rem' }}>GL {row.chartAccountCode}</span>}
-              </div>
-              {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-            </div>
-          )}
-        />
+                {!a.isDefault && (
+                  <button type="button" className="btn btn--outline" disabled={busyAccountId === a.id} onClick={() => handleSetDefault(a)}>
+                    <Star size={14} /> Set as default
+                  </button>
+                )}
+                <button type="button" className="btn btn--outline" onClick={() => openEditDrawer(a)}><Pencil size={14} /> Edit</button>
+                <button type="button" className="btn btn--outline" onClick={() => openTxnDrawer(a)}><ArrowLeftRight size={14} /> Add transaction</button>
+                <button type="button" className="btn btn--primary" onClick={() => navigate(`/finance/reconciliation/${a.id}`)}><Scale size={14} /> Reconcile</button>
+              </>
+            }
+          >
+            <WorkspaceFields items={[
+              { label: 'Bank', value: a.bankName || '—' },
+              { label: 'Account holder', value: a.accountHolder || '—' },
+              { label: 'Account number', value: a.accountNumber || '—', mono: true },
+              { label: 'Branch code', value: a.branchCode || '—', mono: true },
+              { label: 'Account type', value: a.accountType || '—' },
+              { label: 'GL account', value: a.chartAccountCode, mono: true },
+            ]} />
+          </WorkspaceCard>
+        ))}
       </div>
 
       <Drawer isOpen={showAccountDrawer} onClose={() => setShowAccountDrawer(false)} title={editingId ? 'Edit Bank Account' : 'Add Bank Account'} width={480}>
@@ -259,7 +267,7 @@ export function Banking() {
               Use as the default bank account
             </label>
           )}
-          <div className="banking-actions">
+          <div className="ws-form-actions">
             <button type="button" className="btn" onClick={() => setShowAccountDrawer(false)}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={accountSubmitting}>
               {accountSubmitting ? 'Saving...' : editingId ? 'Save Changes' : 'Add Bank Account'}
@@ -283,7 +291,7 @@ export function Banking() {
             <FormField label="Reference (optional)">
               <input type="text" value={txnForm.reference} onChange={e => setTxnForm(f => ({ ...f, reference: e.target.value }))} />
             </FormField>
-            <div className="banking-actions">
+            <div className="ws-form-actions">
               <button type="button" className="btn" onClick={() => setTxnAccount(null)}>Cancel</button>
               <button type="submit" className="btn btn--primary" disabled={txnSubmitting}>
                 {txnSubmitting ? 'Adding...' : 'Add Transaction'}
@@ -295,14 +303,6 @@ export function Banking() {
 
       <style dangerouslySetInnerHTML={{ __html: `
         .banking-default-check { display: flex; align-items: center; gap: var(--sp-2); font-size: 0.82rem; color: var(--text-muted); margin-bottom: var(--sp-5); }
-        .banking-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
-        .banking-status-toggle { background: none; border: none; padding: 0; cursor: pointer; }
-        .banking-status-toggle:disabled { cursor: default; opacity: 0.6; }
-
-        @media (max-width: 480px) {
-          .banking-actions { flex-wrap: wrap; }
-          .banking-actions .btn, .banking-actions .btn--primary { flex: 1 1 auto; }
-        }
       `}} />
     </div>
   );

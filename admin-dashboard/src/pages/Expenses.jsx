@@ -1,14 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
 import { expensesApi, financeApi } from '../services/api';
-import { PageHeader } from '../components/PageHeader';
-import { DataTable } from '../components/DataTable';
 import { Drawer } from '../components/Drawer';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { LoadingState } from '../components/LoadingState';
 import { useMessaging } from '../context/MessagingContext';
-import { Receipt, Plus } from 'lucide-react';
+import { Receipt, Plus, RefreshCw } from 'lucide-react';
 
 const EMPTY_FORM = { accountCode: '', amount: '', description: '', date: '', paymentMethod: '' };
+
+const TABS = [{ id: 'all', label: 'All expenses', icon: Receipt }];
+const METHODS = { eft: 'EFT', cash: 'Cash', card: 'Card', other: 'Other' };
+const money = (v) => `R${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
 
 export function Expenses() {
   const { showMessage } = useMessaging();
@@ -18,6 +27,11 @@ export function Expenses() {
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [method, setMethod] = useState('');
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   const fetchExpenses = useCallback(async () => {
     setLoading(true);
@@ -64,52 +78,70 @@ export function Expenses() {
     }
   };
 
-  const columns = [
-    { key: 'date', label: 'Date', render: (v) => new Date(v).toLocaleDateString() },
-    { key: 'accountCode', label: 'Account', render: (v) => {
-      const account = chartOptions.find(a => a.code === v);
-      return account ? `${v} — ${account.name}` : v;
-    }},
-    { key: 'description', label: 'Description' },
-    { key: 'amount', label: 'Amount', render: (v) => `R${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2 })}` },
-    { key: 'paymentMethod', label: 'Method', render: (v) => v || '—' },
-  ];
+  const accountLabel = (code) => {
+    const account = chartOptions.find(a => a.code === code);
+    return account ? `${code} — ${account.name}` : code;
+  };
+  const q = search.trim().toLowerCase();
+  const visible = expenses.filter(x =>
+    (!method || x.paymentMethod === method) &&
+    (!q || x.description?.toLowerCase().includes(q) || accountLabel(x.accountCode)?.toLowerCase().includes(q))
+  );
 
   return (
-    <div className="expenses-page">
-      <PageHeader
-        icon={<Receipt size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Receipt}
+        eyebrow="Finance"
         title="Expenses"
-        subtitle="Business expenses posted to the General Ledger — Debit the expense account, Credit Bank."
-        actions={(
-          <button className="btn btn--primary" onClick={openModal}>
-            <Plus size={16} /> Add Expense
-          </button>
-        )}
+        sub="Business expenses posted to the General Ledger."
+        note="Each entry debits the expense account and credits Bank."
       />
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={expenses}
-          loading={loading}
-          emptyState={<EmptyState icon={<Receipt size={40} />} title="No expenses recorded yet" description="Record courier, marketing, packaging, or other business spend here." />}
-          mobileCardRenderer={(row) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '.87rem' }}>{row.description}</div>
-                  <div style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{row.accountCode}</div>
-                </div>
-                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(row.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-              </div>
-              <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', gap: 'var(--sp-4)' }}>
-                <span>{new Date(row.date).toLocaleDateString()}</span>
-                {row.paymentMethod && <span>{row.paymentMethod}</span>}
-              </div>
-            </div>
-          )}
-        />
+      <div className="ws-list-actions">
+        <button type="button" className="btn btn--primary" onClick={openModal}><Plus size={16} /> Add Expense</button>
+      </div>
+
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Expenses" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by description or account…"
+        selects={[{
+          value: method,
+          onChange: setMethod,
+          ariaLabel: 'Payment method filter',
+          options: [{ value: '', label: 'All methods' }, ...Object.entries(METHODS).map(([value, label]) => ({ value, label }))],
+        }]}
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchExpenses} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-stack">
+        {loading && expenses.length === 0 ? (
+          <LoadingState label="Loading expenses…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<Receipt size={40} />} title={expenses.length ? 'No expenses match your filters' : 'No expenses recorded yet'} description={expenses.length ? 'Try a different search or payment method.' : 'Record courier, marketing, packaging, or other business spend here.'} />
+        ) : visible.map(x => (
+          <WorkspaceCard
+            key={x.id}
+            id={`exp-${x.id}`}
+            icon={Receipt}
+            title={x.description}
+            subtitle={`${money(x.amount)} · ${new Date(x.date).toLocaleDateString('en-ZA')}`}
+            collapsed={!open[x.id]}
+            onToggle={() => toggle(x.id)}
+          >
+            <WorkspaceFields items={[
+              { label: 'Account', value: accountLabel(x.accountCode) },
+              { label: 'Amount', value: money(x.amount), mono: true },
+              { label: 'Date', value: new Date(x.date).toLocaleDateString('en-ZA') },
+              { label: 'Payment method', value: METHODS[x.paymentMethod] || x.paymentMethod || '—' },
+            ]} />
+          </WorkspaceCard>
+        ))}
       </div>
 
       <Drawer isOpen={showModal} onClose={() => setShowModal(false)} title="Add Expense" width={440}>
@@ -138,7 +170,7 @@ export function Expenses() {
               <option value="other">Other</option>
             </select>
           </FormField>
-          <div className="expenses-actions">
+          <div className="ws-form-actions">
             <button type="button" className="btn" onClick={() => setShowModal(false)}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={submitting}>
               {submitting ? 'Saving...' : 'Add Expense'}
@@ -147,14 +179,6 @@ export function Expenses() {
         </form>
       </Drawer>
 
-      <style dangerouslySetInnerHTML={{ __html: `
-        .expenses-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
-
-        @media (max-width: 480px) {
-          .expenses-actions { flex-direction: column-reverse; gap: var(--sp-2); }
-          .expenses-actions .btn { width: 100%; justify-content: center; }
-        }
-      `}} />
     </div>
   );
 }

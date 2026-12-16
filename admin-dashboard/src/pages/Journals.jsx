@@ -1,14 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
 import { financeApi } from '../services/api';
-import { PageHeader } from '../components/PageHeader';
 import { DataTable } from '../components/DataTable';
-import { Drawer } from '../components/Drawer';
 import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
 import { ExportButtons } from '../components/ExportButtons';
-import { ReceiptText, Eye } from 'lucide-react';
+import { ReceiptText, RefreshCw, ShoppingBag, Truck, PenLine } from 'lucide-react';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { LoadingState } from '../components/LoadingState';
+import { FormField } from '../components/FormField';
 import { useMessaging } from '../context/MessagingContext';
 
+const TABS = [
+  { id: 'all', label: 'All journals', icon: ReceiptText },
+  { id: 'sales', label: 'Sales', icon: ShoppingBag, types: ['ORDER_SALE', 'ORDER_PAYMENT', 'REFUND'] },
+  { id: 'purchasing', label: 'Purchasing', icon: Truck, types: ['PURCHASE_RECEIVE', 'SUPPLIER_PAYMENT'] },
+  { id: 'manual', label: 'Manual', icon: PenLine, types: ['MANUAL'] },
+];
 const SOURCE_TYPES = ['ORDER_SALE', 'ORDER_PAYMENT', 'REFUND', 'PURCHASE_RECEIVE', 'SUPPLIER_PAYMENT', 'MANUAL'];
 const SOURCE_TONE = {
   ORDER_SALE: 'info',
@@ -28,7 +39,10 @@ export function Journals() {
   const [to, setTo] = useState('');
   const [journals, setJournals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   const fetchJournals = useCallback(async () => {
     setLoading(true);
@@ -50,86 +64,82 @@ export function Journals() {
 
   useEffect(() => { fetchJournals(); }, [fetchJournals]);
 
-  const columns = [
-    { key: 'journalNumber', label: 'Journal #' },
-    { key: 'date', label: 'Date', render: (v) => new Date(v).toLocaleDateString() },
-    { key: 'description', label: 'Description' },
-    { key: 'sourceType', label: 'Source', render: (v) => <StatusBadge tone={SOURCE_TONE[v] || 'neutral'} label={v.replace(/_/g, ' ')} /> },
-    { key: 'lines', label: 'Amount', render: (lines) => fmt(lines.reduce((s, l) => s + Number(l.debit), 0)) },
-  ];
+  const changeTab = (id) => {
+    setActiveTab(id);
+    setSourceType('');
+  };
+
+  const types = TABS.find(t => t.id === activeTab)?.types;
+  const q = search.trim().toLowerCase();
+  const visible = journals.filter(j =>
+    (!types || types.includes(j.sourceType)) &&
+    (!q || j.journalNumber?.toLowerCase().includes(q) || j.description?.toLowerCase().includes(q))
+  );
+  const exportParams = { ...(sourceType ? { sourceType } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
 
   return (
-    <div className="journals-page">
-      <PageHeader
-        icon={<ReceiptText size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={ReceiptText}
+        eyebrow="Finance"
         title="Journals"
-        subtitle="Every posted double-entry — immutable once created; corrections are new reversing journals, never edits."
+        sub="Every posted double-entry, immutable once created."
+        note="Corrections are new reversing journals, never edits."
       />
 
-      <div className="card journals-filters">
-        <select className="admin-input" value={sourceType} onChange={e => setSourceType(e.target.value)}>
-          <option value="">All source types</option>
-          {SOURCE_TYPES.map(t => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
-        </select>
-        <input type="date" className="admin-input" value={from} onChange={e => setFrom(e.target.value)} aria-label="From date" />
-        <input type="date" className="admin-input" value={to} onChange={e => setTo(e.target.value)} aria-label="To date" />
-        <ExportButtons
-          path="/admin/finance/journals"
-          params={{ ...(sourceType ? { sourceType } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }}
-          filename="journals"
-        />
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={changeTab} scrollRef={scrollRef} ariaLabel="Journal sources" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by journal number or description…"
+        selects={[{
+          value: sourceType,
+          onChange: setSourceType,
+          ariaLabel: 'Source type filter',
+          options: [{ value: '', label: 'All source types' }, ...(types || SOURCE_TYPES).map(t => ({ value: t, label: t.replace(/_/g, ' ') }))],
+        }]}
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchJournals} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-toolbar">
+        <FormField label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></FormField>
+        <FormField label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} /></FormField>
+        {activeTab === 'all' && <ExportButtons path="/admin/finance/journals" params={exportParams} filename="journals" />}
       </div>
 
-      <div className="card">
-        <DataTable
-          columns={columns}
-          data={journals}
-          loading={loading}
-          emptyState={<EmptyState icon={<ReceiptText size={40} />} title="No journals found" description="Nothing has posted for this filter yet." />}
-          actions={(row) => (
-            <button className="icon-btn" title="View lines" onClick={() => setSelected(row)}>
-              <Eye size={14} />
-            </button>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
-                <div>
-                  <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', fontWeight: 600, color: 'var(--y-base)' }}>{row.journalNumber}</div>
-                  <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{row.description}</div>
-                </div>
-                <StatusBadge tone={SOURCE_TONE[row.sourceType] || 'neutral'} label={row.sourceType.replace(/_/g, ' ')} />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', gap: 'var(--sp-3)' }}>
-                  <span>{new Date(row.date).toLocaleDateString()}</span>
-                  <span style={{ fontWeight: 600, color: 'var(--text-secondary)' }}>{fmt(row.lines?.reduce((s, l) => s + Number(l.debit), 0))}</span>
-                </div>
-                {actions && <div>{actions(row)}</div>}
-              </div>
-            </div>
-          )}
-        />
+      <div className="ws-stack">
+        {loading && journals.length === 0 ? (
+          <LoadingState label="Loading journals…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<ReceiptText size={40} />} title="No journals found" description="Nothing has posted for this filter yet." />
+        ) : visible.map(j => (
+          <WorkspaceCard
+            key={j.id}
+            id={`jnl-${j.id}`}
+            icon={ReceiptText}
+            title={j.journalNumber}
+            subtitle={`${fmt(j.lines?.reduce((sum, l) => sum + Number(l.debit), 0))} · ${new Date(j.date).toLocaleDateString('en-ZA')} · ${j.description}`}
+            collapsed={!open[j.id]}
+            onToggle={() => toggle(j.id)}
+            headerRight={<StatusBadge tone={SOURCE_TONE[j.sourceType] || 'neutral'} label={j.sourceType.replace(/_/g, ' ')} />}
+          >
+            <p className="ws-card-lede">{j.description}</p>
+            <DataTable
+              caption={`Lines for ${j.journalNumber}`}
+              columns={[
+                { key: 'account', label: 'Account', render: (a) => `${a.code} ${a.name}` },
+                { key: 'debit', label: 'Debit', render: fmt },
+                { key: 'credit', label: 'Credit', render: fmt },
+                { key: 'memo', label: 'Memo', render: (v) => v || '—' },
+              ]}
+              data={j.lines}
+            />
+          </WorkspaceCard>
+        ))}
       </div>
-
-      <Drawer isOpen={!!selected} onClose={() => setSelected(null)} title={selected ? `${selected.journalNumber} — ${selected.description}` : ''} width={520}>
-        {selected && (
-          <DataTable
-            columns={[
-              { key: 'account', label: 'Account', render: (a) => `${a.code} ${a.name}` },
-              { key: 'debit', label: 'Debit', render: fmt },
-              { key: 'credit', label: 'Credit', render: fmt },
-              { key: 'memo', label: 'Memo', render: (v) => v || '—' },
-            ]}
-            data={selected.lines}
-          />
-        )}
-      </Drawer>
-
-      <style dangerouslySetInnerHTML={{ __html: `
-        .journals-filters { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-6); flex-wrap: wrap; }
-        .journals-filters .admin-input { width: auto; min-width: 160px; }
-      `}} />
     </div>
   );
 }

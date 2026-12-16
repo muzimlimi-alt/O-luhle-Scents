@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react';
 import { quotesApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
-import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { LoadingState } from '../components/LoadingState';
 import { EmptyState } from '../components/EmptyState';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
-import {
-  FileText,
-  CheckCircle,
-  Clock,
-  ArrowRight,
-  Search,
-  Download,
-} from 'lucide-react';
+import { FileText, CheckCircle, ArrowRight, Download, RefreshCw, X, Clock, Archive } from 'lucide-react';
 
 const STATUS_TONE = {
   approved: 'success',
@@ -24,11 +22,25 @@ const STATUS_TONE = {
   draft: 'neutral',
 };
 
+const TABS = [
+  { id: 'all', label: 'All quotes', icon: FileText },
+  { id: 'open', label: 'Open', icon: Clock, statuses: ['draft', 'sent'] },
+  { id: 'approved', label: 'Approved', icon: CheckCircle, statuses: ['approved'] },
+  { id: 'closed', label: 'Closed', icon: Archive, statuses: ['converted', 'rejected', 'expired'] },
+];
+
+const titleCase = (v) => v.charAt(0).toUpperCase() + v.slice(1);
+
 export function Quotes() {
   const { showMessage } = useMessaging();
   const [quotes, setQuotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [convertTarget, setConvertTarget] = useState(null);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   useEffect(() => {
     fetchQuotes();
@@ -60,11 +72,11 @@ export function Quotes() {
   };
 
   const handleConvert = async (id) => {
-     if (!window.confirm('Convert this approved quote into a paid order? This will sync inventory and generate fulfillment signals.')) return;
      setSubmitting(true);
      try {
        await quotesApi.convert(id);
        showMessage('success', 'Quote Converted', 'The quote is now a paid order.');
+       setConvertTarget(null);
        fetchQuotes();
      } catch (err) {
        showMessage('error', 'Conversion Failed', err.message);
@@ -73,122 +85,98 @@ export function Quotes() {
      }
   };
 
-  const columns = [
-    { key: 'quoteNumber', label: 'Quote #', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <FileText size={14} color="var(--color-primary)" />
-        <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{val}</span>
-      </div>
-    )},
-    { key: 'customer', label: 'Customer', render: (val) => (
-      <div>
-        <p style={{ fontWeight: 500, margin: 0 }}>{val?.name || 'Valued Partner'}</p>
-        <p style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', margin: 0 }}>{val?.email}</p>
-      </div>
-    )},
-    { key: 'totalAmount', label: 'Value', render: (val) => <span style={{ fontWeight: 700 }}>R{Number(val).toLocaleString()}</span> },
-    { key: 'expiryDate', label: 'Expires', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', color: new Date(val) < new Date() ? 'var(--color-error-text)' : 'inherit' }}>
-        <Clock size={12} />
-        {new Date(val).toLocaleDateString()}
-      </div>
-    )},
-    { key: 'status', label: 'Status', render: (val) => (
-      <StatusBadge tone={STATUS_TONE[val] || 'neutral'} label={val.charAt(0).toUpperCase() + val.slice(1)} />
-    )},
-  ];
+  const q = search.trim().toLowerCase();
+  const statuses = TABS.find(t => t.id === activeTab)?.statuses;
+  const visible = quotes.filter(quote =>
+    (!statuses || statuses.includes(quote.status)) &&
+    (!q || [quote.quoteNumber, quote.customer?.name, quote.customer?.email].some(v => v?.toLowerCase().includes(q)))
+  );
 
   return (
-    <div className="quotes-page">
-      <PageHeader
-        icon={<FileText size={22} />}
-        title="Professional Quotes"
-        subtitle="Manage B2B fragrance negotiations and professional fulfillment pipelines."
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={FileText}
+        eyebrow="Finance"
+        title="Quotes"
+        sub="Manage B2B fragrance negotiations and professional fulfilment pipelines."
+        note="Approve a draft, then convert it into a paid order."
       />
 
-      <div className="card" style={{ marginBottom: '24px' }}>
-         <div style={{ display: 'flex', gap: '16px', alignItems: 'center', position: 'relative' }}>
-            <Search size={18} style={{ position: 'absolute', left: '12px', color: 'var(--color-text-muted)' }} />
-            <input type="text" placeholder="Filter by quote number or customer..." className="form-input" style={{ paddingLeft: '40px' }} />
-         </div>
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Quotes" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by quote number or customer…"
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchQuotes} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-stack">
+        {loading ? (
+          <LoadingState label="Loading quotes…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<FileText size={40} />} title={quotes.length ? 'No quotes in this view' : 'No professional quotes yet'} description={quotes.length ? 'Try another tab or search term.' : 'B2B fragrance negotiations will appear here.'} />
+        ) : visible.map(quote => {
+          const past = new Date(quote.expiryDate) < new Date();
+          const closed = ['converted', 'rejected'].includes(quote.status);
+          return (
+            <WorkspaceCard
+              key={quote.id}
+              id={`quote-${quote.id}`}
+              icon={FileText}
+              title={quote.quoteNumber}
+              subtitle={`${quote.customer?.name || 'Valued Partner'} · R${Number(quote.totalAmount).toLocaleString()}`}
+              collapsed={!open[quote.id]}
+              onToggle={() => toggle(quote.id)}
+              headerRight={<StatusBadge tone={STATUS_TONE[quote.status] || 'neutral'} label={titleCase(quote.status)} />}
+              footer={(!closed || quote.pdfUrl) && (
+                <>
+                  {!closed && (
+                    <button type="button" className="btn btn--danger" onClick={() => handleStatusUpdate(quote.id, 'rejected')} disabled={submitting}>
+                      <X size={14} /> Reject
+                    </button>
+                  )}
+                  {quote.pdfUrl && (
+                    <a href={`/quotes/${quote.pdfUrl}`} target="_blank" rel="noreferrer" className="btn btn--outline">
+                      <Download size={14} /> Download PDF
+                    </a>
+                  )}
+                  {quote.status === 'draft' && (
+                    <button type="button" className="btn btn--primary" onClick={() => handleStatusUpdate(quote.id, 'approved')} disabled={submitting}>
+                      <CheckCircle size={14} /> Approve
+                    </button>
+                  )}
+                  {quote.status === 'approved' && (
+                    <button type="button" className="btn btn--primary" onClick={() => setConvertTarget(quote)} disabled={submitting}>
+                      <ArrowRight size={14} /> Convert to order
+                    </button>
+                  )}
+                </>
+              )}
+            >
+              <WorkspaceFields items={[
+                { label: 'Customer', value: quote.customer?.name || 'Valued Partner' },
+                { label: 'Email', value: quote.customer?.email || '—' },
+                { label: 'Value', value: `R${Number(quote.totalAmount).toLocaleString()}`, mono: true },
+                { label: 'Expires', value: `${new Date(quote.expiryDate).toLocaleDateString('en-ZA')}${past ? ' (past)' : ''}` },
+              ]} />
+            </WorkspaceCard>
+          );
+        })}
       </div>
 
-      {loading ? (
-        <LoadingState label="Loading quotes..." />
-      ) : (
-        <div className="card">
-          <DataTable
-            columns={columns}
-            data={quotes}
-            emptyState={<EmptyState icon={<FileText size={40} />} title="No professional quotes yet" description="B2B fragrance negotiations will appear here." />}
-            actions={(q) => (
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {q.status === 'draft' && (
-                  <button
-                    className="btn btn--primary btn--sm"
-                    onClick={() => handleStatusUpdate(q.id, 'approved')}
-                    disabled={submitting}
-                  >
-                    <CheckCircle size={12} /> Approve
-                  </button>
-                )}
-                {q.status === 'approved' && (
-                  <button
-                    className="btn btn--primary btn--sm"
-                    onClick={() => handleConvert(q.id)}
-                    disabled={submitting}
-                  >
-                    <ArrowRight size={12} /> Convert
-                  </button>
-                )}
-                {q.pdfUrl && (
-                  <a
-                    href={`/quotes/${q.pdfUrl}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="icon-btn"
-                    title="Download PDF"
-                  >
-                    <Download size={16} />
-                  </a>
-                )}
-                {q.status !== 'converted' && q.status !== 'rejected' && (
-                   <button
-                     className="icon-btn danger"
-                     title="Reject quote"
-                     onClick={() => handleStatusUpdate(q.id, 'rejected')}
-                     disabled={submitting}
-                   >
-                     <CheckCircle size={16} />
-                   </button>
-                )}
-              </div>
-            )}
-            mobileCardRenderer={(q, _cols, actions) => (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-                      <FileText size={13} color="var(--y-base)" />
-                      <span style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.9rem' }}>{q.quoteNumber}</span>
-                    </div>
-                    <div style={{ fontSize: '.84rem', color: 'var(--text-primary)', fontWeight: 500 }}>{q.customer?.name || 'Valued Partner'}</div>
-                    <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{q.customer?.email}</div>
-                  </div>
-                  <StatusBadge tone={STATUS_TONE[q.status] || 'neutral'} label={q.status.charAt(0).toUpperCase() + q.status.slice(1)} />
-                </div>
-                <div style={{ display: 'flex', gap: 'var(--sp-5)', fontSize: '.83rem', color: 'var(--text-secondary)', marginBottom: 'var(--sp-3)' }}>
-                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(q.totalAmount).toLocaleString()}</span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: new Date(q.expiryDate) < new Date() ? 'var(--error)' : 'inherit' }}>
-                    <Clock size={12} /> {new Date(q.expiryDate).toLocaleDateString()}
-                  </span>
-                </div>
-                {actions && <div>{actions(q)}</div>}
-              </div>
-            )}
-          />
-        </div>
-      )}
+      <ConfirmDelete
+        isOpen={!!convertTarget}
+        title={`Convert ${convertTarget?.quoteNumber || 'quote'}?`}
+        body={<p>This turns the approved quote into a paid order, syncs inventory and generates fulfilment signals.</p>}
+        confirmLabel="Convert to order"
+        destructive={false}
+        busy={submitting}
+        onCancel={() => setConvertTarget(null)}
+        onConfirm={() => handleConvert(convertTarget.id)}
+      />
     </div>
   );
 }

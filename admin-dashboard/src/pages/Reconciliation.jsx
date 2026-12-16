@@ -1,15 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { bankingApi, financeApi } from '../services/api';
-import { PageHeader } from '../components/PageHeader';
 import { DataTable } from '../components/DataTable';
 import { Drawer } from '../components/Drawer';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
 import { EmptyState } from '../components/EmptyState';
 import { StatusBadge } from '../components/StatusBadge';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
-import { Scale, ArrowLeft, Link2, Wand2, Upload } from 'lucide-react';
+import { Scale, ArrowLeft, Link2, Wand2, Upload, Landmark, BookOpen } from 'lucide-react';
 
 const fmt = (n) => `R${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -39,6 +42,12 @@ function splitCsvLine(line) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const TABS = [
+  { id: 'both', label: 'Side by side', icon: Scale },
+  { id: 'bank', label: 'Bank transactions', icon: Landmark },
+  { id: 'ledger', label: 'Ledger postings', icon: BookOpen },
+];
+
 export function Reconciliation() {
   const { accountId } = useParams();
   const navigate = useNavigate();
@@ -60,6 +69,9 @@ export function Reconciliation() {
   const [importHeaders, setImportHeaders] = useState([]);
   const [importMapping, setImportMapping] = useState(EMPTY_MAPPING);
   const [importSubmitting, setImportSubmitting] = useState(false);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [collapsed, setCollapsed] = useState({});
+  const toggle = (id) => setCollapsed(prev => ({ ...prev, [id]: !prev[id] }));
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -182,7 +194,7 @@ export function Reconciliation() {
   const txnColumns = [
     { key: 'date', label: 'Date', render: (v) => new Date(v).toLocaleDateString() },
     { key: 'description', label: 'Description' },
-    { key: 'amount', label: 'Amount', render: (v) => <span style={{ color: v >= 0 ? '#2ecc71' : 'var(--color-error-text)' }}>{fmt(v)}</span> },
+    { key: 'amount', label: 'Amount', render: (v) => <span style={{ color: v >= 0 ? 'var(--success-text)' : 'var(--error-text)' }}>{fmt(v)}</span> },
     { key: 'reference', label: 'Reference', render: (v) => v || '—' },
   ];
 
@@ -200,88 +212,110 @@ export function Reconciliation() {
   ];
 
   return (
-    <div className="reconciliation-page">
-      <PageHeader
-        icon={<Scale size={22} />}
-        title={data?.bankAccount ? `Reconcile — ${data.bankAccount.name}` : 'Reconcile'}
-        subtitle="Match statement lines against General Ledger postings. Match what you can; explain the rest with an adjustment."
-        actions={(
-          <>
-            <button className="btn btn--outline" onClick={() => navigate('/finance/banking')}>
-              <ArrowLeft size={16} /> Back to Banking
-            </button>
-            <button className="btn btn--primary" onClick={openImportDrawer}>
-              <Upload size={16} /> Import Statement
-            </button>
-            <input type="date" className="admin-input" value={from} onChange={e => setFrom(e.target.value)} aria-label="From date" />
-            <input type="date" className="admin-input" value={to} onChange={e => setTo(e.target.value)} aria-label="To date" />
-          </>
-        )}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Scale}
+        eyebrow="Finance"
+        title={data?.bankAccount ? `Reconcile ${data.bankAccount.name}` : 'Reconcile'}
+        sub="Match statement lines against General Ledger postings."
+        note="Match what you can, then explain the rest with an adjustment."
       />
+
+      <div className="ws-list-actions">
+        <button type="button" className="btn btn--outline" onClick={() => navigate('/finance/banking')}>
+          <ArrowLeft size={16} /> Back to Banking
+        </button>
+        <button type="button" className="btn btn--primary" onClick={openImportDrawer}>
+          <Upload size={16} /> Import Statement
+        </button>
+      </div>
+
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Reconciliation views" />
+
+      <div className="ws-toolbar">
+        <FormField label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></FormField>
+        <FormField label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} /></FormField>
+      </div>
 
       {loading ? (
         <LoadingState label="Loading reconciliation..." />
       ) : !data ? (
         <EmptyState title="Could not load reconciliation" description="Check the server connection and try again." />
       ) : (
-        <div className="reconciliation-grid">
-          <div className="card">
-            <h3>Unmatched Bank Transactions ({data.unmatchedTransactions.length})</h3>
-            <DataTable
-              columns={txnColumns}
-              data={data.unmatchedTransactions}
-              emptyState={<EmptyState title="All caught up" description="Every statement line has been matched." />}
-              actions={(row) => (
-                <>
-                  <button className="icon-btn" title="Match to a ledger entry" onClick={() => setMatchingTxn(row)}>
-                    <Link2 size={14} />
-                  </button>
-                  <button className="icon-btn" title="Record adjustment (bank-only item)" onClick={() => openAdjust(row)}>
-                    <Wand2 size={14} />
-                  </button>
-                </>
-              )}
-              mobileCardRenderer={(row, _cols, actions) => (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
-                    <div style={{ flex: 1, paddingRight: 'var(--sp-3)' }}>
-                      <div style={{ fontWeight: 500, fontSize: '.87rem' }}>{row.description}</div>
-                      {row.reference && <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.reference}</div>}
+        <div className={activeTab === 'both' ? 'reconciliation-grid' : 'ws-stack'}>
+          {activeTab !== 'ledger' && (
+            <WorkspaceCard
+              id="bank"
+              icon={Landmark}
+              title="Unmatched bank transactions"
+              subtitle={`${data.unmatchedTransactions.length} to match`}
+              collapsed={!!collapsed.bank}
+              onToggle={() => toggle('bank')}
+            >
+              <DataTable
+                columns={txnColumns}
+                data={data.unmatchedTransactions}
+                emptyState={<EmptyState title="All caught up" description="Every statement line has been matched." />}
+                actions={(row) => (
+                  <>
+                    <button className="icon-btn" title="Match to a ledger entry" aria-label="Match to a ledger entry" onClick={() => setMatchingTxn(row)}>
+                      <Link2 size={14} />
+                    </button>
+                    <button className="icon-btn" title="Record adjustment (bank-only item)" aria-label="Record adjustment" onClick={() => openAdjust(row)}>
+                      <Wand2 size={14} />
+                    </button>
+                  </>
+                )}
+                mobileCardRenderer={(row, _cols, actions) => (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                      <div style={{ flex: 1, paddingRight: 'var(--sp-3)' }}>
+                        <div style={{ fontWeight: 500, fontSize: '.87rem' }}>{row.description}</div>
+                        {row.reference && <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{row.reference}</div>}
+                      </div>
+                      <span style={{ fontWeight: 700, color: row.amount >= 0 ? 'var(--success-text)' : 'var(--error-text)', whiteSpace: 'nowrap' }}>{fmt(row.amount)}</span>
                     </div>
-                    <span style={{ fontWeight: 700, color: row.amount >= 0 ? 'var(--success-text)' : 'var(--error-text)', whiteSpace: 'nowrap' }}>{fmt(row.amount)}</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{new Date(row.date).toLocaleDateString()}</span>
+                      {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{new Date(row.date).toLocaleDateString()}</span>
-                    {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>{actions(row)}</div>}
-                  </div>
-                </div>
-              )}
-            />
-          </div>
+                )}
+              />
+            </WorkspaceCard>
+          )}
 
-          <div className="card">
-            <h3>Unmatched Ledger Postings ({data.unmatchedJournalLines.length})</h3>
-            <DataTable
-              columns={lineColumns}
-              data={data.unmatchedJournalLines}
-              emptyState={<EmptyState title="All caught up" description="Every posted line has a matching statement entry." />}
-              mobileCardRenderer={(row) => (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
-                    <div>
-                      <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', color: 'var(--y-base)' }}>{row.journal?.journalNumber}</div>
-                      <div style={{ fontSize: '.84rem' }}>{row.journal?.description}</div>
+          {activeTab !== 'bank' && (
+            <WorkspaceCard
+              id="ledger"
+              icon={BookOpen}
+              title="Unmatched ledger postings"
+              subtitle={`${data.unmatchedJournalLines.length} to match`}
+              collapsed={!!collapsed.ledger}
+              onToggle={() => toggle('ledger')}
+            >
+              <DataTable
+                columns={lineColumns}
+                data={data.unmatchedJournalLines}
+                emptyState={<EmptyState title="All caught up" description="Every posted line has a matching statement entry." />}
+                mobileCardRenderer={(row) => (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--sp-2)' }}>
+                      <div>
+                        <div style={{ fontFamily: 'var(--f-mono)', fontSize: '.8rem', color: 'var(--y-base)' }}>{row.journal?.journalNumber}</div>
+                        <div style={{ fontSize: '.84rem' }}>{row.journal?.description}</div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        {Number(row.debit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--success-text)' }}>Dr {fmt(row.debit)}</div>}
+                        {Number(row.credit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--error-text)' }}>Cr {fmt(row.credit)}</div>}
+                      </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      {Number(row.debit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--success-text)' }}>Dr {fmt(row.debit)}</div>}
-                      {Number(row.credit) > 0 && <div style={{ fontSize: '.82rem', color: 'var(--error-text)' }}>Cr {fmt(row.credit)}</div>}
-                    </div>
+                    <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(row.journal?.date).toLocaleDateString()}</div>
                   </div>
-                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(row.journal?.date).toLocaleDateString()}</div>
-                </div>
-              )}
-            />
-          </div>
+                )}
+              />
+            </WorkspaceCard>
+          )}
         </div>
       )}
 
@@ -341,7 +375,7 @@ export function Reconciliation() {
                   </select>
                 </FormField>
               ) : (
-                <div className="reconciliation-import-row">
+                <div className="ws-row">
                   <FormField label="Debit Column (money out)" required>
                     <select value={importMapping.debitColumn} onChange={e => setImportMapping(m => ({ ...m, debitColumn: e.target.value }))} required>
                       <option value="">Select column...</option>
@@ -365,7 +399,7 @@ export function Reconciliation() {
             </>
           )}
 
-          <div className="banking-actions">
+          <div className="ws-form-actions">
             <button type="button" className="btn" onClick={() => setShowImportDrawer(false)}>Cancel</button>
             <button type="submit" className="btn btn--primary" disabled={importSubmitting || !importFile}>
               {importSubmitting ? 'Importing...' : 'Import'}
@@ -393,7 +427,7 @@ export function Reconciliation() {
             <FormField label="Description">
               <input type="text" value={adjustForm.description} onChange={e => setAdjustForm(f => ({ ...f, description: e.target.value }))} />
             </FormField>
-            <div className="banking-actions">
+            <div className="ws-form-actions">
               <button type="button" className="btn" onClick={() => setAdjustingTxn(null)}>Cancel</button>
               <button type="submit" className="btn btn--primary" disabled={submitting}>
                 {submitting ? 'Posting...' : 'Post & Match'}
@@ -404,18 +438,9 @@ export function Reconciliation() {
       </Drawer>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .reconciliation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--sp-5); align-items: start; }
-        .reconciliation-grid h3 { margin: 0 0 var(--sp-3); font-size: 1rem; font-weight: 400; }
+        .reconciliation-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+        @media (min-width: 1280px) { .reconciliation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         .reconciliation-adjust-summary { font-size: 0.82rem; color: var(--text-muted); margin-bottom: var(--sp-5); line-height: 1.6; }
-        .reconciliation-import-row { display: flex; gap: var(--sp-4); }
-        .reconciliation-import-row .form-field { flex: 1; }
-        .banking-actions { display: flex; justify-content: flex-end; gap: var(--sp-3); margin-top: var(--sp-2); }
-        .page-header__actions .admin-input { width: auto; }
-
-        @media (max-width: 760px) {
-          .reconciliation-grid { grid-template-columns: 1fr; }
-          .reconciliation-import-row { flex-direction: column; gap: var(--sp-2); }
-        }
       `}} />
     </div>
   );
