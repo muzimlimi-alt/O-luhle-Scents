@@ -639,7 +639,7 @@ function PolicyCard({ policy, collapsed, onToggle, onPolicyChanged, onDirtyChang
       headerRight={
         <>
           {dirtyBadge}
-          <StatusBadge status={policy.status} colorMap={STATUS_COLORS} labelMap={STATUS_LABELS} />
+          <StatusBadge tone={STATUS_COLORS[policy.status]} label={STATUS_LABELS[policy.status]} />
         </>
       }
       footer={
@@ -851,7 +851,7 @@ function AllVersionsPanel({ policies, refreshKey }) {
             onToggle={() => setOpenPolicyId(isOpen ? null : p.id)}
             headerRight={
               <>
-                <StatusBadge status={p.status} colorMap={STATUS_COLORS} labelMap={STATUS_LABELS} />
+                <StatusBadge tone={STATUS_COLORS[p.status]} label={STATUS_LABELS[p.status]} />
                 <span className="lp-muted lp-muted--small">v{p.version}</span>
               </>
             }

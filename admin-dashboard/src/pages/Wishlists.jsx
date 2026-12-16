@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Heart, ChevronRight, RefreshCw, User, Package } from 'lucide-react';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { EmptyState } from '../components/EmptyState';
@@ -70,22 +71,15 @@ export function Wishlists() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Heart size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Customer intent</span>
-        <h1 className="ws-hero__title">Wishlists</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={Heart}
+        eyebrow="Customer intent"
+        title="Wishlists"
+        sub={<>
           {total} wishlist{total !== 1 ? 's' : ''} saved by customers
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Review the products your customers are saving for later
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+        </>}
+        note="Review the products your customers are saving for later"
+      />
 
       {/* ── Tabs ── */}
       <WorkspaceTabs

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { categoriesApi } from '../services/api';
 import { WorkspaceCard } from '../components/WorkspaceCard';
 import { WorkspaceDirtyBadge } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { FormField } from '../components/FormField';
@@ -223,22 +224,15 @@ export function Categories() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <FolderTree size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Catalogue</span>
-        <h1 className="ws-hero__title">Categories</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={FolderTree}
+        eyebrow="Catalogue"
+        title="Categories"
+        sub={<>
           {topLevelCount} top-level · {subCount} sub-categor{subCount === 1 ? 'y' : 'ies'} · {categories.length} total
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Organize the catalog into a browsable hierarchy
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+        </>}
+        note="Organize the catalog into a browsable hierarchy"
+      />
 
       {/* ── New Category button ── */}
       {canWrite && (
@@ -333,7 +327,7 @@ export function Categories() {
                 ].filter(Boolean).join(' · ')}
                 collapsed={collapsed[c.id] !== false}
                 onToggle={() => setCollapsed(prev => ({ ...prev, [c.id]: prev[c.id] === false ? true : false }))}
-                headerRight={<WorkspaceDirtyBadge dirty={dirty} />}
+                headerRight={dirty ? <WorkspaceDirtyBadge /> : null}
                 as="form"
                 onSubmit={(e) => { e.preventDefault(); handleSave(c.id); }}
                 footer={

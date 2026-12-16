@@ -5,6 +5,7 @@ import {
   ImagePlus, Clock, CheckCircle2, XCircle, RefreshCw,
 } from 'lucide-react';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { Drawer } from '../components/Drawer';
@@ -214,23 +215,16 @@ export default function Testimonials() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Quote size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Social proof</span>
-        <h1 className="ws-hero__title">Testimonials</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={Quote}
+        eyebrow="Social proof"
+        title="Testimonials"
+        sub={<>
           {items.length} testimonial{items.length === 1 ? '' : 's'}
           {pendingCount ? ` · ${pendingCount} pending review` : ''}
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Visitors can submit from the storefront — review and approve before it appears publicly
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+        </>}
+        note="Visitors can submit from the storefront — review and approve before it appears publicly"
+      />
 
       {/* ── Primary actions ── */}
       <div className="ws-list-actions ws-list-actions--split">

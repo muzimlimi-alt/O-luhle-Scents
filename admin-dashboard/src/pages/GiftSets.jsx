@@ -1,3 +1,4 @@
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { useHashTab } from '../hooks/useHashTab';
 import { EmptyState } from '../components/EmptyState';
@@ -12,19 +13,12 @@ export function GiftSets() {
 
   return (
     <div className="ws-page">
-      <header className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Gift size={28} color="var(--y-base)" aria-hidden="true" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Catalogue</span>
-        <h1 className="ws-hero__title">Gift Sets</h1>
-        <p className="ws-hero__subtitle">
-          Curate gift bundles from your product catalogue
-        </p>
-        <div className="ws-hero__divider" />
-      </header>
+      <WorkspaceHero
+        icon={Gift}
+        eyebrow="Catalogue"
+        title="Gift Sets"
+        sub="Curate gift bundles from your product catalogue"
+      />
 
       <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Gift Sets tabs" />
 

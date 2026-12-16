@@ -8,6 +8,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { useHashTab } from '../hooks/useHashTab';
@@ -149,19 +150,14 @@ export function Inventory() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <header className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Boxes size={28} color="var(--y-base)" aria-hidden="true" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Commerce</span>
-        <h1 className="ws-hero__title">Inventory</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={Boxes}
+        eyebrow="Commerce"
+        title="Inventory"
+        sub={<>
           {items.length} SKUs tracked · {belowReorder.length} below reorder point
-        </p>
-        <div className="ws-hero__divider" />
-      </header>
+        </>}
+      />
 
       {/* ── Action ── */}
       <div className="ws-hero__actions">
@@ -214,7 +210,7 @@ export function Inventory() {
                           <td className="inv-num">{item.quantity}</td>
                           <td className="inv-num">{item.lowStockThreshold}</td>
                           <td className="inv-num">{pred ? (pred.daysRemaining >= 999 ? '—' : pred.daysRemaining) : '—'}</td>
-                          <td>{soldOut ? <StatusBadge tone="danger" label="Sold out" /> : <StatusBadge tone="warning" label="Low" />}</td>
+                          <td>{soldOut ? <StatusBadge tone="error" label="Sold out" /> : <StatusBadge tone="warning" label="Low" />}</td>
                         </tr>
                       );
                     })}
@@ -248,7 +244,7 @@ export function Inventory() {
                     subtitle={`${item.variant?.size} · ${item.variant?.sku} · ${available} available`}
                     collapsed={collapsed[item.id] ?? true}
                     onToggle={() => toggle(item.id)}
-                    headerRight={<StatusBadge tone={isLow ? 'danger' : 'success'} label={isLow ? 'Low' : 'Optimal'} />}
+                    headerRight={<StatusBadge tone={isLow ? 'error' : 'success'} label={isLow ? 'Low' : 'Optimal'} />}
                     footer={
                       <div style={{ display: 'flex', gap: 'var(--sp-3, 12px)', flexWrap: 'wrap' }}>
                         <button className="btn btn--sm btn--primary" onClick={() => openAdjust(item)}>

@@ -1,3 +1,4 @@
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { useHashTab } from '../hooks/useHashTab';
 import { EmptyState } from '../components/EmptyState';
@@ -12,19 +13,12 @@ export function ScentDiscovery() {
 
   return (
     <div className="ws-page">
-      <header className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Compass size={28} color="var(--y-base)" aria-hidden="true" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Catalogue</span>
-        <h1 className="ws-hero__title">Scent Discovery & Pairings</h1>
-        <p className="ws-hero__subtitle">
-          Manage fragrance profiles, scent pairings, and recommendation logic
-        </p>
-        <div className="ws-hero__divider" />
-      </header>
+      <WorkspaceHero
+        icon={Compass}
+        eyebrow="Catalogue"
+        title="Scent Discovery & Pairings"
+        sub="Manage fragrance profiles, scent pairings, and recommendation logic"
+      />
 
       <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Scent Discovery tabs" />
 

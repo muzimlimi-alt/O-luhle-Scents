@@ -4,6 +4,7 @@ import { Drawer } from '../components/Drawer';
 import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { ConfirmDelete } from '../components/ConfirmDelete';
@@ -270,22 +271,15 @@ export function CatalogueImports() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <header className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <FileText size={28} color="var(--y-base)" aria-hidden="true" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Catalogue</span>
-        <h1 className="ws-hero__title">Catalogue Imports</h1>
-        <p className="ws-hero__subtitle">
-          Upload supplier catalogues, extract products, review, approve and import as DRAFT records.
-        </p>
-        <p className="ws-hero__subtitle" style={{ color: 'var(--text-muted)' }}>
+      <WorkspaceHero
+        icon={FileText}
+        eyebrow="Catalogue"
+        title="Catalogue Imports"
+        sub="Upload supplier catalogues, extract products, review, approve and import as DRAFT records."
+        note={<>
           {sources.length} source{sources.length !== 1 ? 's' : ''} · {imports.length} import{imports.length !== 1 ? 's' : ''}
-        </p>
-        <div className="ws-hero__divider" />
-      </header>
+        </>}
+      />
 
       {/* ── Action buttons ── */}
       <div className="ws-hero__actions">

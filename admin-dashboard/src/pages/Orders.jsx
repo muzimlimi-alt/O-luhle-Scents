@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { DateTime } from 'luxon';
 import { ordersApi, adminOpsApi, productsApi } from '../services/api';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { Drawer } from '../components/Drawer';
@@ -44,6 +45,7 @@ const TABS = [
   { id: 'intransit', label: 'In transit', icon: Truck },
   { id: 'delivered', label: 'Delivered', icon: CheckCircle2 },
   { id: 'cancelled', label: 'Cancelled', icon: XCircle },
+  { id: 'returns', label: 'Returns', icon: RotateCcw },
   { id: 'board', label: 'Fulfilment board', icon: LayoutGrid },
 ];
 
@@ -56,6 +58,7 @@ export function Orders() {
   const [fulfillData, setFulfillData] = useState({ trackingNumber: '', courierKey: 'THE_COURIER_GUY', estimatedDelivery: '' });
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('');
   const [returnOrder, setReturnOrder] = useState(null);
   const [returnLines, setReturnLines] = useState({});
@@ -73,17 +76,11 @@ export function Orders() {
 
   const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'all');
 
-  const statusForTab = activeTab === 'unfulfilled' ? undefined
-    : activeTab === 'intransit' ? 'shipped'
-    : activeTab === 'delivered' ? 'delivered'
-    : activeTab === 'cancelled' ? 'cancelled'
-    : undefined;
-
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
       const items = await ordersApi.list({
-        status: statusForTab,
+        status: statusFilter || undefined,
         paymentStatus: paymentFilter || undefined,
       });
       setOrders(items);
@@ -92,7 +89,7 @@ export function Orders() {
     } finally {
       setLoading(false);
     }
-  }, [statusForTab, paymentFilter, showMessage]);
+  }, [statusFilter, paymentFilter, showMessage]);
 
   useEffect(() => {
     fetchOrders();
@@ -274,6 +271,10 @@ export function Orders() {
 
   const visibleOrders = filteredOrders.filter((o) => {
     if (activeTab === 'unfulfilled') return ['pending', 'paid'].includes(o.status);
+    if (activeTab === 'intransit') return o.status === 'shipped';
+    if (activeTab === 'delivered') return o.status === 'delivered';
+    if (activeTab === 'cancelled') return o.status === 'cancelled';
+    if (activeTab === 'returns') return returnOrderIds.has(o.id);
     return true;
   });
 
@@ -308,23 +309,16 @@ export function Orders() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <ShoppingBag size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Commerce</span>
-        <h1 className="ws-hero__title">Orders</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={ShoppingBag}
+        eyebrow="Commerce"
+        title="Orders"
+        sub={<>
           {unfulfilledOrders.length} order{unfulfilledOrders.length === 1 ? '' : 's'} awaiting fulfilment
           {oldestUnfulfilledHours != null && ` · oldest waiting ${oldestUnfulfilledHours}h`}
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Fulfil, track and return orders across the TOCA storefront
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+        </>}
+        note="Fulfil, track and return orders across the TOCA storefront"
+      />
 
       {/* ── KPI strip ── */}
       <div className="or-kpi-strip">
@@ -414,26 +408,6 @@ export function Orders() {
               ))}
             </div>
           </WorkspaceCard>
-
-          {/* Returns summary */}
-          <WorkspaceCard
-            id="or-returns-summary"
-            icon={RotateCcw}
-            title="Returns & refunds"
-            subtitle={openReturns.length > 0 ? `${openReturns.length} open` : 'No open returns'}
-            headerRight={openReturns.length > 0 ? <StatusBadge tone="warning" label={`${openReturns.length} open`} /> : null}
-          >
-            {returnsList.length === 0 ? (
-              <EmptyState title="No returns yet" description="Processed returns will appear here." />
-            ) : (
-              <ul className="or-stat-list">
-                <li>Good condition (restockable) <span className="v">{returnsGoodCount}</span></li>
-                <li>Damaged (write-off) <span className="v">{returnsDamagedCount}</span></li>
-                <li>Awaiting restock <span className="v">{openReturns.length}</span></li>
-                <li>Refund value issued <span className="v">{fmtMoney(refundValueIssued)}</span></li>
-              </ul>
-            )}
-          </WorkspaceCard>
         </div>
       ) : (
         /* ── Orders list ── */
@@ -443,6 +417,20 @@ export function Orders() {
             onSearchChange={setSearchTerm}
             placeholder="Search by order number, ID, customer, or tracking…"
             selects={[
+              {
+                value: statusFilter,
+                onChange: setStatusFilter,
+                ariaLabel: 'Order status filter',
+                options: [
+                  { value: '', label: 'All statuses' },
+                  { value: 'pending', label: 'Pending' },
+                  { value: 'paid', label: 'Paid' },
+                  { value: 'processing', label: 'Processing' },
+                  { value: 'shipped', label: 'Shipped' },
+                  { value: 'delivered', label: 'Delivered' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                ],
+              },
               {
                 value: paymentFilter,
                 onChange: setPaymentFilter,
@@ -462,6 +450,26 @@ export function Orders() {
           />
 
           <div className="ws-stack">
+            {activeTab === 'returns' && (
+              <WorkspaceCard
+                id="or-returns-summary"
+                icon={RotateCcw}
+                title="Returns & refunds"
+                subtitle={openReturns.length > 0 ? `${openReturns.length} open` : 'No open returns'}
+                headerRight={openReturns.length > 0 ? <StatusBadge tone="warning" label={`${openReturns.length} open`} /> : null}
+              >
+                {returnsList.length === 0 ? (
+                  <EmptyState title="No returns yet" description="Processed returns will appear here." />
+                ) : (
+                  <ul className="or-stat-list">
+                    <li>Good condition (restockable) <span className="v">{returnsGoodCount}</span></li>
+                    <li>Damaged (write-off) <span className="v">{returnsDamagedCount}</span></li>
+                    <li>Awaiting restock <span className="v">{openReturns.length}</span></li>
+                    <li>Refund value issued <span className="v">{fmtMoney(refundValueIssued)}</span></li>
+                  </ul>
+                )}
+              </WorkspaceCard>
+            )}
             {loading && orders.length === 0 ? (
               <LoadingState label="Loading orders…" />
             ) : visibleOrders.length === 0 ? (

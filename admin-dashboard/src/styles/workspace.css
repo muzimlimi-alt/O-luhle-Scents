@@ -380,6 +380,98 @@
 }
 
 
+/* ── Page-level actions, date range, read-only fields, pagination ── */
+.ws-list-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2, 8px);
+  margin-bottom: var(--sp-4, 16px);
+}
+.ws-list-actions > .btn { justify-content: center; min-height: 44px; }
+
+.ws-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3, 12px);
+  margin-bottom: var(--sp-4, 16px);
+}
+.ws-toolbar .form-field { margin-bottom: 0; flex: 1 1 130px; min-width: 0; }
+
+.ws-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3, 12px);
+  margin: 0;
+}
+.ws-fields__item {
+  padding: 10px 12px;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r);
+  background: var(--bg-elevated);
+}
+.ws-fields dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.ws-fields dd {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.ws-fields .ws-fields__mono { font-family: var(--f-mono); }
+
+.ws-select-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ws-select-row input { width: 18px; height: 18px; accent-color: var(--y-base); cursor: pointer; }
+
+.ws-selectable { display: flex; align-items: flex-start; gap: var(--sp-2, 8px); }
+.ws-selectable > .ws-card { flex: 1; min-width: 0; }
+.ws-selectable__check { display: grid; place-items: center; width: 32px; height: 60px; flex: none; cursor: pointer; }
+.ws-selectable__check input { width: 18px; height: 18px; accent-color: var(--y-base); cursor: pointer; }
+
+.ws-form-actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--sp-2, 8px);
+  margin-top: var(--sp-3, 12px);
+}
+.ws-form-actions .btn { justify-content: center; min-height: 44px; }
+
+.ws-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3, 12px);
+  margin-top: var(--sp-5, 20px);
+}
+.ws-pagination .btn { min-height: 44px; }
+.ws-pagination__label { font-size: 0.85rem; color: var(--text-muted); }
+
+@media (min-width: 640px) {
+  .ws-list-actions { flex-direction: row; justify-content: flex-end; }
+  .ws-list-actions > .btn { min-height: 40px; }
+  .ws-toolbar .form-field { flex: 0 1 180px; }
+  .ws-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ws-form-actions { flex-direction: row; justify-content: flex-end; }
+}
+@media (min-width: 1024px) {
+  .ws-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+
 /* ── Responsive ──────────────────────────────────────────── */
 @media (max-width: 860px) {
   .ws-row,
@@ -400,6 +492,12 @@
   .ws-tabs__scroll { padding: 0 16px; scroll-padding-inline: 16px; }
   .ws-tab { padding: 12px; font-size: 0.76rem; letter-spacing: 0.02em; }
   .ws-card-header { padding: 16px 18px; }
+  .ws-card-subtitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
   .ws-card-body { padding: 18px; }
   .ws-card-footer {
     padding: 14px 18px;

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { DateTime } from 'luxon';
 import { adminOpsApi } from '../services/api';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { KpiCard } from '../components/KpiCard';
@@ -123,23 +124,16 @@ export default function Customers() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Users size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Revenue</span>
-        <h1 className="ws-hero__title">Customers</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={Users}
+        eyebrow="Revenue"
+        title="Customers"
+        sub={<>
           {totalCustomers.toLocaleString()} account{totalCustomers === 1 ? '' : 's'}
-          {repeatRate != null && ` · ${repeatRate.toFixed(1)}% return`}
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Patrons across the Atelier, Maison and Découverte tiers
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+          {repeatRate != null && ` · ${repeatRate.toFixed(1)}% purchase more than once`}
+        </>}
+        note="Patrons across the Atelier, Maison and Découverte tiers"
+      />
 
       {/* ── KPI strip ── */}
       <div className="cu-kpi-strip">

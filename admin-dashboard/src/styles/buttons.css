@@ -21,13 +21,17 @@
   border-radius: var(--btn-radius);
   cursor: pointer;
   transition: var(--btn-transition);
-  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--color-border);
   gap: 8px;
   outline: none;
   text-decoration: none;
   white-space: nowrap;
   user-select: none;
 }
+
+.btn:hover:not(:disabled) { border-color: var(--color-primary); }
 
 .btn:disabled {
   opacity: 0.5;
@@ -53,6 +57,7 @@
 /* --- Primary: Premium Accent Gradient --- */
 .btn--primary {
   background: linear-gradient(135deg, var(--y-base) 0%, var(--y-dark) 100%);
+  border-color: transparent;
   color: var(--text-inverse);
   box-shadow: var(--btn-shadow);
 }

@@ -25,7 +25,7 @@ const TABS = [
 const STATUS_MAP = {
   live: 'success',
   scheduled: 'info',
-  draft: 'default',
+  draft: 'neutral',
   ended: 'warning',
 };
 
@@ -370,7 +370,7 @@ export function Campaigns() {
                 headerRight={
                   <>
                     {dirty && <WorkspaceDirtyBadge />}
-                    <StatusBadge status={c.status} variant={STATUS_MAP[c.status] || 'default'} />
+                    <StatusBadge tone={STATUS_MAP[c.status] || 'neutral'} label={c.status} />
                   </>
                 }
                 footer={

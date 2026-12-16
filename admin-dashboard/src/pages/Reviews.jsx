@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Check, X, Trash2, MessageSquare, RefreshCw, Clock, CheckCircle2, XCircle } from 'lucide-react';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { StatusBadge } from '../components/StatusBadge';
@@ -127,22 +128,15 @@ export function Reviews() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <div className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <MessageSquare size={20} className="ws-hero__icon" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Customer voice</span>
-        <h1 className="ws-hero__title">Reviews</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={MessageSquare}
+        eyebrow="Customer voice"
+        title="Reviews"
+        sub={<>
           {total} review{total === 1 ? '' : 's'}{pendingCount ? ` · ${pendingCount} pending moderation` : ''}
-        </p>
-        <p className="ws-hero__subtitle ws-hero__subtitle--muted">
-          Moderate feedback before it appears on the storefront
-        </p>
-        <div className="ws-hero__divider" />
-      </div>
+        </>}
+        note="Moderate feedback before it appears on the storefront"
+      />
 
       {/* ── Tabs ── */}
       <WorkspaceTabs
@@ -193,7 +187,7 @@ export function Reviews() {
                 ].filter(Boolean).join(' · ')}
                 collapsed={collapsed[id] !== false}
                 onToggle={() => toggle(id)}
-                headerRight={<StatusBadge status={r.status} tone={STATUS_TONE[r.status]} />}
+                headerRight={<StatusBadge tone={STATUS_TONE[r.status]} label={r.status[0].toUpperCase() + r.status.slice(1)} />}
                 footer={
                   <>
                     {canDelete && (

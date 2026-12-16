@@ -10,6 +10,7 @@ import { ProductDrawer } from '../components/ProductDrawer';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
 import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { FilterBar } from '../components/FilterBar';
 import { ConfirmDelete } from '../components/ConfirmDelete';
@@ -178,20 +179,15 @@ export function Products() {
   return (
     <div className="ws-page">
       {/* ── Hero ── */}
-      <header className="ws-hero">
-        <div className="ws-hero__ornament">
-          <span className="ws-hero__line" />
-          <Package size={28} color="var(--y-base)" aria-hidden="true" />
-          <span className="ws-hero__line" />
-        </div>
-        <span className="ws-hero__eyebrow">Catalogue</span>
-        <h1 className="ws-hero__title">Products</h1>
-        <p className="ws-hero__subtitle">
+      <WorkspaceHero
+        icon={Package}
+        eyebrow="Catalogue"
+        title="Products"
+        sub={<>
           {totalProducts} product{totalProducts === 1 ? '' : 's'} across {topLevelCategories.length} categor{topLevelCategories.length === 1 ? 'y' : 'ies'}
           {draftCount > 0 && <> · {draftCount} draft{draftCount === 1 ? '' : 's'} awaiting copy</>}
-        </p>
-        <div className="ws-hero__divider" />
-      </header>
+        </>}
+      />
 
       {/* ── Action button ── */}
       {canWrite && (
@@ -271,7 +267,7 @@ export function Products() {
                 const { totalStock, anyLow } = stockSummary(product);
                 const range = priceRange(product);
                 const statusLabel = product.status === 'ACTIVE' ? (totalStock === 0 ? 'Sold out' : anyLow ? 'Low stock' : 'Active') : product.status === 'DRAFT' ? 'Draft' : 'Archived';
-                const statusTone = product.status === 'ACTIVE' ? (totalStock === 0 ? 'danger' : anyLow ? 'warning' : 'success') : STATUS_TONE[product.status] || 'neutral';
+                const statusTone = product.status === 'ACTIVE' ? (totalStock === 0 ? 'error' : anyLow ? 'warning' : 'success') : STATUS_TONE[product.status] || 'neutral';
 
                 return (
                   <WorkspaceCard
