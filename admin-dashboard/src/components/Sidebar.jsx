@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
+  LayoutTemplate, BookOpenText,
   LayoutDashboard,
   Layers,
   Package,
@@ -135,6 +136,8 @@ const NAV = [
     section: 'Content & Marketing',
     items: [
       { type: 'link', path: '/content', label: 'Site Content', icon: <Layout size={18} /> },
+      { type: 'link', path: '/homepage-builder', label: 'Homepage Builder', icon: <LayoutTemplate size={18} /> },
+      { type: 'link', path: '/scent-journal', label: 'The Scent Journal', icon: <BookOpenText size={18} /> },
       { type: 'link', path: '/campaigns', label: 'Campaigns', icon: <Megaphone size={18} /> },
     ],
   },

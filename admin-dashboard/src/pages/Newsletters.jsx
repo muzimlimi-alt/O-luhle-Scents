@@ -1,18 +1,23 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { newsletterApi } from '../services/api';
-import { Modal } from '../components/Modal';
 import { Drawer } from '../components/Drawer';
-import { DataTable } from '../components/DataTable';
-import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { FormField } from '../components/FormField';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { WorkspacePagination } from '../components/WorkspacePagination';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
-import {
-  Users, Mail, Plus, Search, Filter, Trash2,
-  RefreshCw, XCircle, Send, Paperclip, Edit2
-} from 'lucide-react';
+import { 
+  Users, Mail, Plus, Trash2,
+  RefreshCw, XCircle, Send, Paperclip, Edit2, UserMinus, UserPlus
+ } from 'lucide-react';
 import Quill from 'quill';
 import 'quill/dist/quill.snow.css';
 
@@ -26,12 +31,22 @@ const quillModules = {
   ],
 };
 
+const TABS = [
+  { id: 'subscribers', label: 'Subscribers', icon: Users },
+  { id: 'campaigns', label: 'Campaigns', icon: Send },
+];
+
 const SUB_STATUS_TONE = { active: 'success', unsubscribed: 'neutral' };
 const CAMP_STATUS_TONE = { sent: 'success', sending: 'info', draft: 'neutral' };
 
 export function Newsletters() {
   const { showMessage } = useMessaging();
-  const [activeTab, setActiveTab] = useState('subscribers'); // subscribers | campaigns
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
+  const [bulkTarget, setBulkTarget] = useState(null);
+  const [broadcastTarget, setBroadcastTarget] = useState(null);
+  const [working, setWorking] = useState(false);
 
   // SUBSCRIBERS STATE
   const [subscribers, setSubscribers] = useState([]);
@@ -40,7 +55,6 @@ export function Newsletters() {
   const [subStatus, setSubStatus] = useState('all');
   const [subPage, setSubPage] = useState(1);
   const [subTotalPages, setSubTotalPages] = useState(1);
-  const [subTotal, setSubTotal] = useState(0);
   const [subStartDate, setSubStartDate] = useState('');
   const [subEndDate, setSubEndDate] = useState('');
 
@@ -49,7 +63,6 @@ export function Newsletters() {
   const [campLoading, setCampLoading] = useState(true);
   const [campPage, setCampPage] = useState(1);
   const [campTotalPages, setCampTotalPages] = useState(1);
-  const [campTotal, setCampTotal] = useState(0);
   const [campStartDate, setCampStartDate] = useState('');
   const [campEndDate, setCampEndDate] = useState('');
 
@@ -88,7 +101,6 @@ export function Newsletters() {
       }
       setSubscribers(filtered);
       setSubTotalPages(Math.ceil((response.total || 0) / 15) || 1);
-      setSubTotal(response.total || 0);
     } catch (err) {
       console.error('Failed to load subscribers:', String(err));
       showMessage('error', 'Load Failed', 'Failed to load subscriber list. Please refresh.');
@@ -135,6 +147,7 @@ export function Newsletters() {
   const confirmDelete = async () => {
     if (!deleteConfirmTarget) return;
     const { id, type } = deleteConfirmTarget;
+    setWorking(true);
     try {
       if (type === 'subscriber') {
         await newsletterApi.subscribers.delete(id);
@@ -148,6 +161,8 @@ export function Newsletters() {
       setDeleteConfirmTarget(null);
     } catch (err) {
       showMessage('error', 'Deletion Error', err.message || 'Something went wrong during deletion.');
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -165,14 +180,17 @@ export function Newsletters() {
 
   const handleBulkAction = async (action) => {
     if (selectedSubscribers.size === 0) return;
-    if (!window.confirm(`Are you sure you want to mass-${action} ${selectedSubscribers.size} subscribers?`)) return;
+    setWorking(true);
     try {
       await newsletterApi.subscribers.bulkAction({ ids: Array.from(selectedSubscribers), action });
       showMessage('success', 'Bulk Action Complete', `Successfully ${action}d ${selectedSubscribers.size} subscribers.`);
       setSelectedSubscribers(new Set());
+      setBulkTarget(null);
       fetchSubscribers();
     } catch (err) {
       showMessage('error', 'Bulk Action Failed', err.message);
+    } finally {
+      setWorking(false);
     }
   };
 
@@ -188,7 +206,6 @@ export function Newsletters() {
       });
       setCampaigns(response.campaigns || []);
       setCampTotalPages(Math.ceil((response.total || 0) / 15) || 1);
-      setCampTotal(response.total || 0);
     } catch (err) {
       console.error('Failed to load campaigns:', String(err));
       showMessage('error', 'Load Failed', 'Failed to load newsletter campaigns. Please refresh.');
@@ -320,18 +337,21 @@ export function Newsletters() {
     // Secondary validation for open modal
     if (!id && !validateCampaignForm()) return;
 
-    if (window.confirm('Are you sure you want to broadcast this to ALL ACTIVE subscribers now?')) {
-      setIsSending(true);
-      try {
-        const res = await newsletterApi.campaigns.send(targetId);
-        showMessage('success', 'Broadcast Initiated', `${res.message} Targeted recipients: ${res.targetCount}`);
-        setIsCampModalOpen(false);
-        fetchCampaigns();
-      } catch (err) {
-        showMessage('error', 'Broadcast Failed', err.message || 'Unable to queue the campaign for sending.');
-      } finally {
-        setIsSending(false);
-      }
+    setBroadcastTarget(targetId);
+  };
+
+  const confirmBroadcast = async () => {
+    setIsSending(true);
+    try {
+      const res = await newsletterApi.campaigns.send(broadcastTarget);
+      showMessage('success', 'Broadcast Initiated', `${res.message} Targeted recipients: ${res.targetCount}`);
+      setBroadcastTarget(null);
+      setIsCampModalOpen(false);
+      fetchCampaigns();
+    } catch (err) {
+      showMessage('error', 'Broadcast Failed', err.message || 'Unable to queue the campaign for sending.');
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -365,201 +385,147 @@ export function Newsletters() {
     });
   };
 
-  const subscriberColumns = [
-    {
-      key: 'select',
-      label: (
-        <input
-          type="checkbox"
-          aria-label="Select all subscribers"
-          onChange={handleToggleSelectAll}
-          checked={subscribers.length > 0 && selectedSubscribers.size === subscribers.length}
-        />
-      ),
-      render: (_val, row) => (
-        <input
-          type="checkbox"
-          aria-label={`Select ${row.email}`}
-          checked={selectedSubscribers.has(row.id)}
-          onChange={() => handleToggleSelect(row.id)}
-        />
-      )
-    },
-    { key: 'email', label: 'Email' },
-    { key: 'status', label: 'Status', render: (val) => (
-      <StatusBadge tone={SUB_STATUS_TONE[val] || 'neutral'} label={val.toUpperCase()} />
-    )},
-    { key: 'source', label: 'Source', render: (val, row) => `${val.toUpperCase()}${row.addedBy ? ` (${row.addedBy})` : ''}` },
-    { key: 'createdAt', label: 'Added', render: (val) => new Date(val).toLocaleDateString() },
-  ];
-
   return (
-    <div className="newsletters-page animate-fade-in">
-      <PageHeader
-        icon={<Mail size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Mail}
+        eyebrow="Marketing"
         title="Newsletters"
-        subtitle="Manage your audience and send email broadcasts."
+        sub="Manage your audience and send email broadcasts."
+        note="Broadcasts go to active subscribers only."
       />
 
-      <div className="tab-glass-panel">
-        <button
-          className={`tab-glass-btn ${activeTab === 'subscribers' ? 'active' : ''}`}
-          onClick={() => setActiveTab('subscribers')}
-        >
-          <Users size={18} /> Subscribers
-        </button>
-        <button
-          className={`tab-glass-btn ${activeTab === 'campaigns' ? 'active' : ''}`}
-          onClick={() => setActiveTab('campaigns')}
-        >
-          <Send size={18} /> Campaigns
-        </button>
+      <div className="ws-list-actions">
+        {activeTab === 'subscribers' ? (
+          <button type="button" className="btn btn--primary" onClick={() => setIsSubModalOpen(true)}><Plus size={16} /> Add Subscriber</button>
+        ) : (
+          <button type="button" className="btn btn--primary" onClick={() => handleOpenCampModal()}><Plus size={16} /> Compose New Campaign</button>
+        )}
       </div>
 
-      {/* SUBSCRIBERS TAB */}
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Newsletters" />
+
       {activeTab === 'subscribers' && (
-        <div className="tab-pane">
-          <div className="atelier-discovery">
-            <div className="search-glass-wrapper">
-              <Search size={18} className="glass-icon" />
-              <input
-                type="text"
-                aria-label="Search subscribers by email"
-                className="search-glass-input"
-                placeholder="Search by email..."
-                value={subSearch}
-                onChange={(e) => setSubSearch(e.target.value)}
-              />
-            </div>
-            <div className="filter-glass-matrix">
-              <FormField label="Start Date">
-                <input type="date" value={subStartDate} onChange={e => { setSubStartDate(e.target.value); setSubPage(1); }} />
-              </FormField>
-              <FormField label="End Date">
-                <input type="date" value={subEndDate} onChange={e => { setSubEndDate(e.target.value); setSubPage(1); }} />
-              </FormField>
-              <div className="select-glass-wrapper">
-                <Filter size={14} className="glass-icon" />
-                <select value={subStatus} onChange={(e) => { setSubStatus(e.target.value); setSubPage(1); }}>
-                  <option value="all">All Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="unsubscribed">Unsubscribed</option>
-                </select>
-              </div>
-              <button onClick={() => setIsSubModalOpen(true)} className="btn btn--primary">
-                <Plus size={16} /> Add Subscriber
-              </button>
-            </div>
+        <>
+          <FilterBar
+            search={subSearch}
+            onSearchChange={setSubSearch}
+            placeholder="Search by email…"
+            selects={[{
+              value: subStatus,
+              onChange: (v) => { setSubStatus(v); setSubPage(1); },
+              ariaLabel: 'Subscriber status filter',
+              options: [
+                { value: 'all', label: 'All statuses' },
+                { value: 'active', label: 'Active' },
+                { value: 'unsubscribed', label: 'Unsubscribed' },
+              ],
+            }]}
+            rightSlot={
+              <button type="button" className="btn btn--outline" onClick={fetchSubscribers} aria-label="Refresh"><RefreshCw size={14} /></button>
+            }
+          />
+          <div className="ws-toolbar">
+            <FormField label="Added from"><input type="date" value={subStartDate} onChange={e => { setSubStartDate(e.target.value); setSubPage(1); }} /></FormField>
+            <FormField label="Added to"><input type="date" value={subEndDate} onChange={e => { setSubEndDate(e.target.value); setSubPage(1); }} /></FormField>
           </div>
 
-          {selectedSubscribers.size > 0 && (
-            <div className="bulk-action-bar">
-              <span>{selectedSubscribers.size} subscriber(s) selected</span>
-              <div className="bulk-action-buttons">
-                <button className="btn btn--outline btn--sm" onClick={() => handleBulkAction('unsubscribe')}>Unsubscribe Selected</button>
-                <button className="btn btn--outline btn--sm btn--danger-outline" onClick={() => handleBulkAction('delete')}>Delete Selected</button>
-              </div>
+          {subscribers.length > 0 && (
+            <div className="nl-bulk">
+              <label className="ws-select-row">
+                <input type="checkbox" onChange={handleToggleSelectAll} checked={selectedSubscribers.size === subscribers.length} />
+                {selectedSubscribers.size > 0 ? `${selectedSubscribers.size} selected` : 'Select all on this page'}
+              </label>
+              {selectedSubscribers.size > 0 && (
+                <div className="nl-bulk__actions">
+                  <button type="button" className="btn btn--outline btn--sm" onClick={() => setBulkTarget('unsubscribe')}>Unsubscribe selected</button>
+                  <button type="button" className="btn btn--danger btn--sm" onClick={() => setBulkTarget('delete')}>Delete selected</button>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="card">
-            <DataTable
-              loading={subLoading}
-              columns={subscriberColumns}
-              data={subscribers}
-              page={subPage}
-              totalPages={subTotalPages}
-              onPageChange={setSubPage}
-              emptyState={<EmptyState icon={<Users size={40} />} title="No subscribers found" description="Adjust your search or filters." />}
-              actions={(row) => (
-                <>
-                  <button onClick={() => handleToggleSubStatus(row)} className="icon-btn" title="Toggle status">
-                    <RefreshCw size={14} />
-                  </button>
-                  <button onClick={() => setDeleteConfirmTarget({ id: row.id, type: 'subscriber' })} className="icon-btn danger" title="Delete">
-                    <Trash2 size={14} />
-                  </button>
-                </>
-              )}
-              mobileCardRenderer={(row, _cols, actions) => (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                    <span style={{ fontWeight: 500 }}>{row.email}</span>
-                    <StatusBadge tone={SUB_STATUS_TONE[row.status] || 'neutral'} label={row.status.toUpperCase()} />
-                  </div>
-                  <div style={{ fontSize: '.78rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--sp-2)' }}>
-                    <span>{row.source.toUpperCase()}{row.addedBy ? ` (${row.addedBy})` : ''}</span>
-                    <span>{new Date(row.createdAt).toLocaleDateString()}</span>
-                  </div>
-                  {actions && <div style={{ display: 'flex', gap: 'var(--sp-2)', justifyContent: 'flex-end' }}>{actions(row)}</div>}
-                </div>
-              )}
-            />
+          <div className="ws-stack">
+            {subLoading && subscribers.length === 0 ? (
+              <LoadingState label="Loading subscribers…" />
+            ) : subscribers.length === 0 ? (
+              <EmptyState icon={<Users size={40} />} title="No subscribers found" description="Adjust your search or filters." />
+            ) : subscribers.map(sub => (
+              <div className="ws-selectable" key={sub.id}>
+                <label className="ws-selectable__check">
+                  <input type="checkbox" aria-label={`Select ${sub.email}`} checked={selectedSubscribers.has(sub.id)} onChange={() => handleToggleSelect(sub.id)} />
+                </label>
+                <WorkspaceCard
+                  id={`sub-${sub.id}`}
+                  icon={Mail}
+                  title={sub.email}
+                  subtitle={`Added ${new Date(sub.createdAt).toLocaleDateString('en-ZA')}`}
+                  collapsed={!open[sub.id]}
+                  onToggle={() => toggle(sub.id)}
+                  headerRight={<StatusBadge tone={SUB_STATUS_TONE[sub.status] || 'neutral'} label={sub.status.toUpperCase()} />}
+                  footer={
+                    <>
+                      <button type="button" className="btn btn--danger" onClick={() => setDeleteConfirmTarget({ id: sub.id, type: 'subscriber' })}><Trash2 size={14} /> Delete</button>
+                      <button type="button" className="btn btn--outline" onClick={() => handleToggleSubStatus(sub)}>
+                        {sub.status === 'active' ? <><UserMinus size={14} /> Unsubscribe</> : <><UserPlus size={14} /> Reactivate</>}
+                      </button>
+                    </>
+                  }
+                >
+                  <WorkspaceFields items={[
+                    { label: 'Email', value: sub.email },
+                    { label: 'Source', value: `${sub.source.toUpperCase()}${sub.addedBy ? ` (${sub.addedBy})` : ''}` },
+                    { label: 'Added', value: new Date(sub.createdAt).toLocaleDateString('en-ZA') },
+                  ]} />
+                </WorkspaceCard>
+              </div>
+            ))}
           </div>
-        </div>
+          <WorkspacePagination page={subPage} totalPages={subTotalPages} onChange={setSubPage} disabled={subLoading} />
+        </>
       )}
 
-      {/* CAMPAIGNS TAB */}
       {activeTab === 'campaigns' && (
-        <div className="tab-pane">
-          <div className="atelier-discovery">
-            <div className="filter-glass-matrix">
-              <FormField label="Start Date">
-                <input type="date" value={campStartDate} onChange={e => { setCampStartDate(e.target.value); setCampPage(1); }} />
-              </FormField>
-              <FormField label="End Date">
-                <input type="date" value={campEndDate} onChange={e => { setCampEndDate(e.target.value); setCampPage(1); }} />
-              </FormField>
-            </div>
-            <button onClick={() => handleOpenCampModal()} className="btn btn--primary">
-              <Plus size={16} /> Compose New Campaign
-            </button>
+        <>
+          <div className="ws-toolbar">
+            <FormField label="From"><input type="date" value={campStartDate} onChange={e => { setCampStartDate(e.target.value); setCampPage(1); }} /></FormField>
+            <FormField label="To"><input type="date" value={campEndDate} onChange={e => { setCampEndDate(e.target.value); setCampPage(1); }} /></FormField>
           </div>
-
-          {campLoading ? (
-            <LoadingState label="Loading campaigns..." />
-          ) : campaigns.length === 0 ? (
-            <EmptyState icon={<Send size={40} />} title="No campaigns yet" description="Compose your first newsletter to get started." />
-          ) : (
-            <div className="campaign-grid">
-              {campaigns.map(c => (
-                <div key={c.id} className="card campaign-card">
-                  <div className="campaign-card-top">
-                    <div>
-                      <StatusBadge tone={CAMP_STATUS_TONE[c.status] || 'neutral'} label={c.status.toUpperCase()} />
-                      <h3 className="campaign-subject">{c.subject}</h3>
-                    </div>
-                    {c.status !== 'sent' && (
-                      <div className="campaign-card-actions">
-                        <button onClick={() => handleOpenCampModal(c)} className="icon-btn" title="Edit"><Edit2 size={14} /></button>
-                        <button onClick={() => handleDeleteCampaign(c.id)} className="icon-btn danger" title="Delete"><Trash2 size={14} /></button>
-                      </div>
+          <div className="ws-stack">
+            {campLoading ? (
+              <LoadingState label="Loading campaigns…" />
+            ) : campaigns.length === 0 ? (
+              <EmptyState icon={<Send size={40} />} title="No campaigns yet" description="Compose your first newsletter to get started." />
+            ) : campaigns.map(camp => (
+              <WorkspaceCard
+                key={camp.id}
+                id={`camp-${camp.id}`}
+                icon={Send}
+                title={camp.subject}
+                subtitle={camp.sentAt ? `Sent ${new Date(camp.sentAt).toLocaleString('en-ZA')}` : 'Not sent yet'}
+                collapsed={!open[camp.id]}
+                onToggle={() => toggle(camp.id)}
+                headerRight={<StatusBadge tone={CAMP_STATUS_TONE[camp.status] || 'neutral'} label={camp.status.toUpperCase()} />}
+                footer={camp.status !== 'sent' && (
+                  <>
+                    <button type="button" className="btn btn--danger" onClick={() => handleDeleteCampaign(camp.id)}><Trash2 size={14} /> Delete</button>
+                    <button type="button" className="btn btn--outline" onClick={() => handleOpenCampModal(camp)}><Edit2 size={14} /> Edit</button>
+                    {camp.status !== 'sending' && (
+                      <button type="button" className="btn btn--primary" onClick={() => handleSendCampaign(camp.id)}><Send size={14} /> Broadcast now</button>
                     )}
-                  </div>
-
-                  <div className="campaign-meta">
-                    <div className="campaign-meta-item"><span>Sent Count:</span> {c.sentCount}</div>
-                    {c.sentAt && <div className="campaign-meta-item"><span>Sent At:</span> {new Date(c.sentAt).toLocaleString()}</div>}
-                  </div>
-
-                  {c.status !== 'sent' && c.status !== 'sending' && (
-                    <button onClick={() => handleSendCampaign(c.id)} className="btn btn--primary campaign-send-btn">
-                      <Send size={16} /> Broadcast Now
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="table-footer campaign-pagination">
-            <div className="pagination">
-              <button className="page-btn" disabled={campPage <= 1} onClick={() => setCampPage(campPage - 1)} aria-label="Previous page">Previous</button>
-              <span className="page-info">Page {campPage} of {campTotalPages || 1}</span>
-              <button className="page-btn" disabled={campPage >= campTotalPages} onClick={() => setCampPage(campPage + 1)} aria-label="Next page">Next</button>
-            </div>
+                  </>
+                )}
+              >
+                <WorkspaceFields items={[
+                  { label: 'Sent count', value: camp.sentCount, mono: true },
+                  { label: 'Sent at', value: camp.sentAt ? new Date(camp.sentAt).toLocaleString('en-ZA') : '—' },
+                  { label: 'Attachments', value: camp.attachments?.length || 0 },
+                ]} />
+              </WorkspaceCard>
+            ))}
           </div>
-        </div>
+          <WorkspacePagination page={campPage} totalPages={campTotalPages} onChange={setCampPage} disabled={campLoading} />
+        </>
       )}
 
       {/* SUBSCRIBER DRAWER */}
@@ -649,59 +615,37 @@ export function Newsletters() {
         </div>
       </Drawer>
 
-      {/* CONFIRMATION MODAL — stays centered: a destructive confirm needs to feel like a stop */}
-      <Modal isOpen={!!deleteConfirmTarget} onClose={() => setDeleteConfirmTarget(null)} title="Are you sure?" maxWidth={400}>
-        {deleteConfirmTarget && (
-          <div style={{ textAlign: 'center' }}>
-            <Trash2 size={40} color="var(--color-error-text)" style={{ margin: '0 auto 20px auto' }} />
-            <p style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', marginBottom: '30px' }}>
-              This action cannot be undone. This {deleteConfirmTarget.type} will be permanently deleted from the database.
-            </p>
-            <div className="drawer-actions" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn btn--outline" onClick={() => setDeleteConfirmTarget(null)}>Cancel</button>
-              <button type="button" className="btn btn--danger" onClick={confirmDelete}>Yes, Delete It</button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <ConfirmDelete
+        isOpen={!!deleteConfirmTarget}
+        title={`Delete ${deleteConfirmTarget?.type || 'entry'}?`}
+        body={<p>This cannot be undone. This {deleteConfirmTarget?.type} will be permanently deleted.</p>}
+        busy={working}
+        onCancel={() => setDeleteConfirmTarget(null)}
+        onConfirm={confirmDelete}
+      />
+      <ConfirmDelete
+        isOpen={!!bulkTarget}
+        title={`${bulkTarget === 'delete' ? 'Delete' : 'Unsubscribe'} ${selectedSubscribers.size} subscriber${selectedSubscribers.size === 1 ? '' : 's'}?`}
+        body={<p>{bulkTarget === 'delete' ? 'These entries will be permanently deleted.' : 'They will stop receiving newsletters.'}</p>}
+        confirmLabel={bulkTarget === 'delete' ? 'Delete' : 'Unsubscribe'}
+        busy={working}
+        onCancel={() => setBulkTarget(null)}
+        onConfirm={() => handleBulkAction(bulkTarget)}
+      />
+      <ConfirmDelete
+        isOpen={!!broadcastTarget}
+        title="Broadcast this campaign?"
+        body={<p>It will be emailed to all active subscribers now.</p>}
+        confirmLabel="Broadcast now"
+        destructive={false}
+        busy={isSending}
+        onCancel={() => setBroadcastTarget(null)}
+        onConfirm={confirmBroadcast}
+      />
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .newsletters-page { padding: var(--sp-7); max-width: 1400px; margin: 0 auto; min-height: 100vh; }
-
-        .tab-glass-panel { background: var(--bg-section); border: 1.5px solid var(--border-default); border-radius: var(--r); padding: var(--sp-1); display: inline-flex; gap: var(--sp-1); margin-bottom: var(--sp-5); }
-        .tab-glass-btn { background: none; border: none; color: var(--text-muted); padding: var(--sp-2) var(--sp-4); border-radius: var(--r); font-weight: 500; font-size: 0.85rem; cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); transition: all var(--t-fast, .18s) var(--ease, ease); }
-        .tab-glass-btn.active { background: var(--y-base); color: var(--text-inverse); }
-        .tab-glass-btn:hover:not(.active) { color: var(--text-secondary); background: var(--border-low); }
-
-        .atelier-discovery { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--sp-5); gap: var(--sp-5); flex-wrap: wrap; }
-        .search-glass-wrapper { position: relative; background: var(--bg-elevated); border: 1.5px solid var(--border-default); border-radius: var(--r); padding: 10px var(--sp-4); display: flex; align-items: center; flex: 1; max-width: 400px; height: var(--tap); }
-        .search-glass-input { background: none; border: none; color: var(--text-primary); width: 100%; outline: none; margin-left: var(--sp-3); font-size: 0.9rem; font-family: var(--f-body); font-weight: 300; }
-        .filter-glass-matrix { display: flex; gap: var(--sp-3); align-items: flex-end; flex-wrap: wrap; }
-        .filter-glass-matrix .form-field { margin-bottom: 0; }
-        .filter-glass-matrix input[type="date"] { height: var(--tap); width: 150px; }
-        .select-glass-wrapper { background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r); padding: var(--sp-2) var(--sp-4); display: flex; align-items: center; gap: var(--sp-3); height: var(--tap); }
-        .select-glass-wrapper select { background: none; border: none; color: var(--text-primary); outline: none; cursor: pointer; font-size: 0.85rem; font-family: var(--f-body); font-weight: 300; }
-
-        .bulk-action-bar { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-5); margin-bottom: var(--sp-5); background: var(--border-low); border: 1px solid var(--y-base); border-radius: var(--r); font-size: 0.85rem; font-weight: 400; color: var(--y-base); flex-wrap: wrap; gap: var(--sp-3); }
-        .bulk-action-buttons { display: flex; gap: var(--sp-2); }
-        .btn--danger-outline { color: var(--error); border-color: var(--error); }
-
-        .campaign-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-5); margin-bottom: var(--sp-5); }
-        .campaign-card { display: flex; flex-direction: column; gap: var(--sp-4); }
-        .campaign-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
-        .campaign-subject { font-size: 1.1rem; font-weight: 400; color: var(--text-primary); margin: var(--sp-2) 0 0 0; }
-        .campaign-card-actions { display: flex; gap: var(--sp-2); flex-shrink: 0; }
-        .campaign-meta { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; color: var(--text-muted); }
-        .campaign-meta-item span { font-weight: 500; margin-right: 6px; }
-        .campaign-send-btn { justify-content: center; }
-
-        .table-footer.campaign-pagination { border: none; padding: 0; justify-content: flex-start; }
-        .pagination { display: flex; align-items: center; gap: var(--sp-3); }
-        .page-btn { background: none; border: 1px solid var(--border-default); color: var(--text-secondary); padding: 6px 14px; border-radius: var(--r); cursor: pointer; font-size: 0.8rem; transition: all var(--t-fast, .18s) var(--ease, ease); }
-        .page-btn:hover:not(:disabled) { border-color: var(--y-base); color: var(--y-base); }
-        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        .page-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus)); }
-        .page-info { font-size: 0.8rem; color: var(--text-muted); }
+        .nl-bulk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-3); padding-left: 7px; }
+        .nl-bulk__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
         .newsletter-form { display: flex; flex-direction: column; gap: var(--sp-5); }
         .drawer-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--sp-2); }
@@ -724,21 +668,7 @@ export function Newsletters() {
         .attachment-upload-label { display: inline-flex; cursor: pointer; }
 
         @media (max-width: 768px) {
-          .newsletters-page { padding: var(--sp-4); }
-          .atelier-discovery { flex-direction: column; align-items: stretch; }
-          .search-glass-wrapper { max-width: none; }
-          .filter-glass-matrix { flex-direction: column; align-items: stretch; }
-          .filter-glass-matrix input[type="date"] { width: 100%; }
-          .campaign-grid { grid-template-columns: 1fr; }
           .campaign-drawer-panel { padding: var(--sp-5); width: 100vw; max-width: 100vw; }
-        }
-
-        @media (max-width: 480px) {
-          .tab-glass-panel { width: 100%; }
-          .tab-glass-btn { flex: 1; justify-content: center; }
-          .bulk-action-bar { flex-direction: column; align-items: stretch; text-align: center; }
-          .bulk-action-buttons { justify-content: center; }
-          .pagination { flex-wrap: wrap; justify-content: center; }
         }
       `}} />
     </div>

@@ -54,6 +54,8 @@ const LegalPolicies      = lazy(() => n(import('./pages/LegalPolicies'),      'L
 const GiftSets           = lazy(() => n(import('./pages/GiftSets'),           'GiftSets'));
 const BestsellersAndFeatured = lazy(() => n(import('./pages/BestsellersAndFeatured'), 'BestsellersAndFeatured'));
 const ScentDiscovery     = lazy(() => n(import('./pages/ScentDiscovery'),     'ScentDiscovery'));
+const HomepageBuilder    = lazy(() => n(import('./pages/HomepageBuilder'),    'HomepageBuilder'));
+const ScentJournal       = lazy(() => n(import('./pages/ScentJournal'),       'ScentJournal'));
 
 // Protective Layer
 const ProtectedRoute = ({ children }) => {
@@ -134,6 +136,8 @@ function App() {
                    stale /preferences entry. */}
               <Route path="preferences" element={<Navigate to="/settings#preferences" replace />} />
               <Route path="content" element={<Content />} />
+              <Route path="homepage-builder" element={<HomepageBuilder />} />
+              <Route path="scent-journal" element={<ScentJournal />} />
               <Route path="campaigns" element={<Campaigns />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="wishlists" element={<Wishlists />} />

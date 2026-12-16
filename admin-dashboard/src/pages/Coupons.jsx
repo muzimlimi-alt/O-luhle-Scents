@@ -1,11 +1,28 @@
 import { useState, useEffect } from 'react';
 import { adminOpsApi } from '../services/api';
-import { DataTable } from '../components/DataTable';
-import { Plus, Ticket, Calendar, Trash2 } from 'lucide-react';
+import { Plus, Ticket, Trash2, RefreshCw, CheckCircle, Archive } from 'lucide-react';
 import { Drawer } from '../components/Drawer';
-import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormField';
+import { StatusBadge } from '../components/StatusBadge';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
+import { FilterBar } from '../components/FilterBar';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingState } from '../components/LoadingState';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
+
+const TABS = [
+  { id: 'all', label: 'All coupons', icon: Ticket },
+  { id: 'active', label: 'Active', icon: CheckCircle },
+  { id: 'ended', label: 'Expired or used up', icon: Archive },
+];
+const isPercent = (c) => c.discountType === 'PERCENT' || c.discountType === 'PERCENTAGE';
+const discount = (c) => isPercent(c) ? `${c.value}%` : `R${c.value}`;
+const isEnded = (c) => (c.expiryDate && new Date(c.expiryDate) < new Date()) || (c.usageLimit && (c.usedCount || 0) >= c.usageLimit);
 
 export function Coupons() {
   const { showMessage } = useMessaging();
@@ -13,6 +30,12 @@ export function Coupons() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen(prev => ({ ...prev, [id]: !prev[id] }));
 
   const [formData, setFormData] = useState({
     code: '',
@@ -88,81 +111,86 @@ export function Coupons() {
     }
   };
 
-  const handleDeleteCoupon = async (id, code) => {
-    if (!window.confirm(`Are you sure you want to delete coupon "${code}"?`)) return;
+  const handleDeleteCoupon = async () => {
+    const { id, code } = deleteTarget;
+    setDeleting(true);
     try {
       await adminOpsApi.coupons.delete(id);
       showMessage('success', 'Coupon Deleted', `Coupon "${code}" has been removed.`);
       setCoupons(prev => prev.filter(c => c.id !== id));
+      setDeleteTarget(null);
     } catch (err) {
       console.error('Failed to delete coupon:', err);
       showMessage('error', 'Delete Failed', err.message || 'Failed to delete coupon.');
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const columns = [
-    { key: 'code', label: 'Coupon Code', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: 'var(--color-primary)' }}>
-        <Ticket size={16} /> {val}
-      </div>
-    )},
-    { key: 'discountType', label: 'Type', render: (val) => val === 'PERCENT' || val === 'PERCENTAGE' ? 'Percentage' : 'Fixed Amount' },
-    { key: 'value', label: 'Discount', render: (val, row) => (row.discountType === 'PERCENT' || row.discountType === 'PERCENTAGE') ? `${val}%` : `R${val}` },
-    { key: 'expiryDate', label: 'Expiry', render: (val) => (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem' }}>
-        <Calendar size={14} /> {val ? new Date(val).toLocaleDateString() : 'Never'}
-      </div>
-    )},
-    { key: 'usedCount', label: 'Usage', render: (val, row) => `${val || 0} / ${row.usageLimit || '∞'}` },
-  ];
+  const q = search.trim().toLowerCase();
+  const visible = coupons.filter(c =>
+    (activeTab === 'all' || (activeTab === 'ended') === !!isEnded(c)) &&
+    (!q || c.code.toLowerCase().includes(q))
+  );
 
   return (
-    <div className="coupons-page">
-      <PageHeader
-        icon={<Ticket size={22} />}
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Ticket}
+        eyebrow="Promotions"
         title="Coupons & Discounts"
-        subtitle="Promotional codes available at checkout."
-        actions={(
-          <button className="btn btn--primary" onClick={() => setIsModalOpen(true)}>
-            <Plus size={18} /> Create Coupon
-          </button>
-        )}
+        sub="Promotional codes available at checkout."
       />
 
-      <div className="card">
-        <DataTable 
-          columns={columns} 
-          data={coupons} 
-          loading={loading}
-          actions={(row) => (
-            <button
-              className="icon-btn danger"
-              onClick={() => handleDeleteCoupon(row.id, row.code)}
-              title="Delete Coupon"
-            >
-              <Trash2 size={16} />
-            </button>
-          )}
-          mobileCardRenderer={(row, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--color-primary)' }}>
-                  <Ticket size={14} /> {row.code}
-                </div>
-                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {(row.discountType === 'PERCENT' || row.discountType === 'PERCENTAGE') ? `${row.value}%` : `R${row.value}`}
-                </span>
-              </div>
-              <div style={{ fontSize: '.8rem', color: 'var(--text-secondary)', display: 'flex', gap: 'var(--sp-4)', marginBottom: 'var(--sp-2)' }}>
-                <span>{(row.discountType === 'PERCENT' || row.discountType === 'PERCENTAGE') ? 'Percentage' : 'Fixed'}</span>
-                <span>Used: {row.usedCount || 0} / {row.usageLimit || '∞'}</span>
-                <span>{row.expiryDate ? new Date(row.expiryDate).toLocaleDateString() : 'No expiry'}</span>
-              </div>
-              {actions && <div>{actions(row)}</div>}
-            </div>
-          )}
-        />
+      <div className="ws-list-actions">
+        <button type="button" className="btn btn--primary" onClick={() => setIsModalOpen(true)}><Plus size={16} /> Create Coupon</button>
       </div>
+
+      <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Coupons" />
+
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        placeholder="Search by coupon code…"
+        rightSlot={
+          <button type="button" className="btn btn--outline" onClick={fetchCoupons} aria-label="Refresh"><RefreshCw size={14} /></button>
+        }
+      />
+
+      <div className="ws-stack">
+        {loading && coupons.length === 0 ? (
+          <LoadingState label="Loading coupons…" />
+        ) : visible.length === 0 ? (
+          <EmptyState icon={<Ticket size={40} />} title={coupons.length ? 'No coupons in this view' : 'No coupons yet'} description={coupons.length ? 'Try another tab or search term.' : 'Create a code to offer a discount at checkout.'} />
+        ) : visible.map(c => (
+          <WorkspaceCard
+            key={c.id}
+            id={`coupon-${c.id}`}
+            icon={Ticket}
+            title={c.code}
+            subtitle={`${discount(c)} off · ${c.usedCount || 0} of ${c.usageLimit || 'unlimited'} used`}
+            collapsed={!open[c.id]}
+            onToggle={() => toggle(c.id)}
+            headerRight={<StatusBadge tone={isEnded(c) ? 'neutral' : 'success'} label={isEnded(c) ? 'Ended' : 'Active'} />}
+            footer={<button type="button" className="btn btn--danger" onClick={() => setDeleteTarget(c)}><Trash2 size={14} /> Delete</button>}
+          >
+            <WorkspaceFields items={[
+              { label: 'Type', value: isPercent(c) ? 'Percentage' : 'Fixed amount' },
+              { label: 'Discount', value: discount(c), mono: true },
+              { label: 'Expires', value: c.expiryDate ? new Date(c.expiryDate).toLocaleDateString('en-ZA') : 'Never' },
+              { label: 'Usage', value: `${c.usedCount || 0} / ${c.usageLimit || '∞'}`, mono: true },
+            ]} />
+          </WorkspaceCard>
+        ))}
+      </div>
+
+      <ConfirmDelete
+        isOpen={!!deleteTarget}
+        title={`Delete coupon "${deleteTarget?.code || ''}"?`}
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteCoupon}
+      />
 
       <Drawer isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Create New Coupon" width={480}>
         <form className="admin-form" onSubmit={handleSubmit}>
@@ -175,7 +203,7 @@ export function Coupons() {
               required 
             />
           </FormField>
-          <div className="form-grid-2">
+          <div className="ws-row">
             <FormField label="Type">
               <select 
                 value={formData.discountType}
@@ -197,7 +225,7 @@ export function Coupons() {
               />
             </FormField>
           </div>
-          <div className="form-grid-2">
+          <div className="ws-row">
             <FormField label="Expiry Date">
               <input 
                 type="date" 
@@ -215,13 +243,9 @@ export function Coupons() {
               />
             </FormField>
           </div>
-          <div className="form-actions" style={{ marginTop: '16px', display: 'flex', gap: '12px' }}>
-            <button type="submit" className="btn btn--primary" style={{ flexGrow: 1 }} disabled={submitting}>
-              {submitting ? 'Saving...' : 'Save Coupon'}
-            </button>
-            <button type="button" className="btn btn--outline" onClick={() => setIsModalOpen(false)} disabled={submitting}>
-              Cancel
-            </button>
+          <div className="ws-form-actions">
+            <button type="button" className="btn btn--outline" onClick={() => setIsModalOpen(false)} disabled={submitting}>Cancel</button>
+            <button type="submit" className="btn btn--primary" disabled={submitting}>{submitting ? 'Saving…' : 'Save Coupon'}</button>
           </div>
         </form>
       </Drawer>

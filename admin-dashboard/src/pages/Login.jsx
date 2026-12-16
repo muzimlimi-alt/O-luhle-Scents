@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { FormField } from '../components/FormField';
+import '../styles/workspace.css';
 import {
   Lock,
   AlertCircle,
@@ -59,42 +62,32 @@ export function Login() {
         <div className="login-dark-deco-line-bottom"></div>
 
         <div className="login-card-classic">
-          {/* Ornament */}
-          <div className="login-ornament">
-            <div className="ornament-line"></div>
-            <div className="ornament-icon">
-              <Lock size={16} />
-            </div>
-            <div className="ornament-line"></div>
-          </div>
-
-          <p className="brand-subtitle">TOCA</p>
-          <h2 className="portal-title">Admin Portal</h2>
-          <p className="portal-hint">Restricted access — authorised personnel only</p>
-
-          <div className="portal-divider"></div>
+          <WorkspaceHero
+            icon={Lock}
+            eyebrow="TOCA"
+            title="Admin Portal"
+            sub="Restricted access, authorised personnel only"
+          />
 
           <form onSubmit={handleSubmit} className="login-form-classic">
             {error && (
-              <div className="classic-alert alert--danger animate-shake">
+              <div className="classic-alert alert--danger animate-shake" role="alert">
                 <AlertCircle size={14} />
                 <span>{error}</span>
               </div>
             )}
 
             {success && (
-              <div className="classic-alert alert--success">
+              <div className="classic-alert alert--success" role="status">
                 <CheckCircle2 size={14} />
                 <span>Identity Verified. Entering Portal...</span>
               </div>
             )}
 
-            <div className="classic-form-group">
-              <label className="classic-label" htmlFor="admin-email">Email Address</label>
+            <FormField label="Email Address">
               <input
                 id="admin-email"
                 type="email"
-                className="classic-input"
                 placeholder="admin@toca.co.za"
                 required
                 value={email}
@@ -102,15 +95,15 @@ export function Login() {
                 disabled={loading || success}
                 autoComplete="email"
               />
-            </div>
+            </FormField>
 
-            <div className="classic-form-group">
-              <label className="classic-label" htmlFor="admin-password">Password</label>
+            <div className="form-field">
+              <label className="form-field__label" htmlFor="admin-password">Password</label>
               <div className="classic-input-wrap">
                 <input
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
-                  className="classic-input classic-input--with-affix"
+                  className="form-input classic-input--with-affix"
                   placeholder="••••••••"
                   required
                   value={password}
@@ -151,7 +144,7 @@ export function Login() {
               className={`btn btn--primary classic-login-btn ${loading ? 'loading' : ''}`}
               disabled={loading || success}
             >
-              {loading ? <Loader2 className="animate-spin" size={18} /> : <span>Enter</span>}
+              {loading ? <Loader2 className="animate-spin" size={18} aria-label="Signing in" /> : <span>Enter</span>}
             </button>
           </form>
 
@@ -195,63 +188,8 @@ export function Login() {
             position: relative; z-index: 10;
           }
 
-          .login-ornament {
-            display: flex; align-items: center; justify-content: center; gap: var(--sp-3); margin-bottom: var(--sp-6);
-          }
-          .ornament-line {
-            height: 1px; width: 32px;
-            background: linear-gradient(to right, transparent, var(--y-base));
-          }
-          .login-ornament .ornament-line:last-child {
-            background: linear-gradient(to left, transparent, var(--y-base));
-          }
-          .ornament-icon {
-            width: 44px; height: 44px;
-            border: 1px solid rgba(var(--y-rgb), 0.5);
-            border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            color: var(--y-base);
-          }
-
-          .brand-subtitle {
-            font-size: .6rem; letter-spacing: .22em; text-transform: uppercase;
-            color: var(--y-base); margin-bottom: var(--sp-2); font-weight: 500;
-          }
-          .portal-title {
-            font-family: var(--f-display);
-            font-size: 2.4rem; font-weight: 400; margin-bottom: 6px; letter-spacing: .02em;
-            color: var(--text-primary);
-          }
-          .portal-hint {
-            font-size: .75rem; margin-bottom: var(--sp-7, 48px); letter-spacing: .04em;
-            color: var(--text-muted);
-          }
-          .portal-divider {
-            height: 1px; background: linear-gradient(to right, transparent, rgba(var(--y-rgb), 0.25), transparent);
-            margin-bottom: var(--sp-6);
-          }
-
-          .classic-form-group { text-align: left; margin-bottom: var(--sp-5); }
-          .classic-label {
-            display: block; font-size: .68rem; font-weight: 400; letter-spacing: .16em;
-            text-transform: uppercase; color: var(--text-muted); margin-bottom: var(--sp-2);
-          }
-          .classic-input {
-            width: 100%; height: var(--tap);
-            background: var(--bg-elevated);
-            border: 1px solid var(--border-default);
-            padding: 0 var(--sp-4);
-            border-radius: var(--r);
-            color: var(--text-primary);
-            font-family: var(--f-body);
-            font-weight: 300;
-            font-size: .88rem;
-            transition: all var(--t-fast, .18s) var(--ease, ease);
-            outline: none;
-          }
-          .classic-input:focus {
-            border-color: var(--y-base);
-          }
+          .login-card-classic .ws-hero { margin-bottom: var(--sp-6); }
+          .login-card-classic .form-field { text-align: left; }
 
           /* Password visibility toggle. Wrapper positions the eye button inside
              the input's right edge; --with-affix reserves the space so the dots
@@ -263,12 +201,12 @@ export function Login() {
           .classic-input-affix {
             position: absolute;
             top: 50%;
-            right: 8px;
+            right: 2px;
             transform: translateY(-50%);
             background: none;
             border: none;
             padding: 6px;
-            width: 32px; height: 32px;
+            width: 40px; height: 40px;
             display: inline-flex; align-items: center; justify-content: center;
             color: var(--text-muted);
             cursor: pointer;
@@ -326,7 +264,6 @@ export function Login() {
 
           @media (max-width: 480px) {
             .login-card-classic { padding: var(--sp-6) var(--sp-4); }
-            .portal-title { font-size: 1.9rem; }
           }
         `}} />
       </div>
