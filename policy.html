@@ -341,7 +341,8 @@
       const effective = formatDate(policy.effectiveDate);
 
       // Update document head
-      const pageTitle = (policy.metaTitle || policy.title) + ' | TOCA';
+      const baseTitle = (policy.metaTitle || policy.title).trim();
+      const pageTitle = /\|\s*TOCA$/i.test(baseTitle) ? baseTitle : baseTitle + ' | TOCA';
       document.title = pageTitle;
       const canon = document.getElementById('canonical-url');
       if (canon) canon.href = 'https://www.toca.co.za/' + slug;
@@ -431,7 +432,9 @@
         tocEl.style.display = 'none';
       }
 
-      // Structured data
+      // Structured data — skipped when the server already rendered it
+      // (server/src/seo/pages.js), so the page never carries two copies.
+      if (document.querySelector('script[type="application/ld+json"][data-ssr]')) return;
       const ld = {
         '@context': 'https://schema.org',
         '@type': 'WebPage',

@@ -48,6 +48,7 @@ import promotionRoutes from './routes/promotions.js'
 import { requireRole, requireAdmin } from './middleware/auth.js'
 
 import { errorHandler } from './middleware/errorHandler.js'
+import { createSeoRouter, notFoundHandler, urlNormalizer, apiNoIndex } from './seo/pages.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.join(__dirname, '../../')
@@ -116,6 +117,11 @@ app.use((req, res, next) => {
   res.charset = 'utf-8';
   next();
 })
+
+// SEO: canonical URL normalisation for page requests, and keep API JSON
+// out of search indexes (crawlers may fetch it to render pages).
+app.use(urlNormalizer())
+app.use('/api', apiNoIndex)
 
 // PayFast ITN posts as application/x-www-form-urlencoded — must parse before JSON middleware
 app.use('/api/webhooks', express.urlencoded({ extended: false, limit: '10mb' }))
@@ -225,19 +231,10 @@ app.use('/assets', express.static(path.join(rootDir, 'assets')))
 // /extra intentionally NOT served — contains business-sensitive documents
 // (price lists, catalogues, internal docs). Access via admin file management only.
 
-// Serve top-level web pages — also handles any *.html file in root dynamically
-import fs from 'fs'
-
-const webPages = ['cart.html', 'checkout.html', 'checkout-success.html', 'product-detail.html', 'shop.html', 'sale.html', 'track.html', 'quotes.html', 'guide.html', 'discover.html', 'journal.html', 'robots.txt', 'sitemap.xml']
-webPages.forEach(file => {
-  app.get(`/${file}`, (req, res) => res.sendFile(path.join(rootDir, file)))
-})
-
-// Clean policy URLs — served by policy.html SPA-style page
-const policySlugRoutes = ['privacy', 'returns', 'terms', 'shipping', 'cookies']
-policySlugRoutes.forEach(slug => {
-  app.get(`/${slug}`, (_req, res) => res.sendFile(path.join(rootDir, 'policy.html')))
-})
+// Storefront pages, robots.txt and sitemap.xml. Each page's title,
+// description, canonical, robots directive and JSON-LD are written into the
+// HTML server-side (see src/seo/pages.js) — same files, same markup.
+app.use(createSeoRouter({ rootDir }))
 
 // --- C. Catch-all Routing ---
 app.get('*', (req, res, next) => {
@@ -248,15 +245,13 @@ app.get('*', (req, res, next) => {
     return res.sendFile(path.join(dashboardDir, 'index.html'))
   }
 
-  // Serve any top-level .html file that exists (e.g. guide.html, future pages)
-  if (req.path.endsWith('.html')) {
-    const filePath = path.join(rootDir, path.basename(req.path))
-    if (fs.existsSync(filePath)) return res.sendFile(filePath)
-  }
-
-  // Default to Storefront entry point
-  res.sendFile(path.join(rootDir, 'index.html'))
+  next()
 })
+
+// Anything else is not a page: 404 (was the homepage with a 200, which
+// created unlimited duplicate "soft 404" URLs).
+const storefrontNotFound = notFoundHandler({ rootDir })
+app.get('*', (req, res, next) => (req.path.startsWith('/api') ? next() : storefrontNotFound(req, res, next)))
 
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }))

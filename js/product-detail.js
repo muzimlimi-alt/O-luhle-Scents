@@ -203,6 +203,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // (Googlebot, most others) see the per-product title/description/image;
     // the static markup already in the HTML covers bots that don't.
     function injectSEO(product) {
+        // When the server already rendered this product's metadata and
+        // JSON-LD (authoritative prices, stock and promotions — see
+        // server/src/seo/pages.js), leave it alone. This client-side path
+        // only remains as a fallback for a plain static copy of the page.
+        if (document.querySelector('script[type="application/ld+json"][data-ssr]')) return;
         const title = `${product.name} | TOCA`;
         const canonicalUrl = `https://www.toca.co.za/product-detail.html?id=${product.id}`;
         const description = (product.description || `${product.name} — premium extrait de parfum from TOCA.`).slice(0, 300);
