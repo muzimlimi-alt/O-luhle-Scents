@@ -27,10 +27,12 @@
         { href: 'shop.html?cat=candles', label: 'Scented Candles' },
         { href: 'shop.html?cat=bath-salts', label: 'Bath Salts' },
         { divider: true },
+        { href: 'sale.html', label: 'Sale' },
         { href: 'shop.html?sort=favourites', label: 'Favourites' },
         { href: 'shop.html?sort=newest', label: 'New Arrivals' },
       ]
     },
+    { href: 'sale.html', label: 'Sale', match: ['sale.html'] },
     { href: 'discover.html', label: 'Discover', match: ['discover.html'] },
     { href: 'journal.html', label: 'Journal', match: ['journal.html', 'guide.html'] },
     { href: 'quotes.html', label: 'Professional', match: ['quotes.html'] },
@@ -43,6 +45,7 @@
     { href: 'shop.html?cat=perfume', label: 'Perfumes' },
     { href: 'shop.html?cat=candles', label: 'Scented Candles' },
     { href: 'shop.html?cat=bath-salts', label: 'Bath Salts' },
+    { href: 'sale.html', label: 'Sale' },
     { href: 'discover.html', label: 'Discover Your Scent' },
     { href: 'journal.html', label: 'Scent Journal' },
     { href: 'guide.html', label: 'Fragrance Guide' },
@@ -97,18 +100,6 @@
     '</div>';
   }
 
-  function buildCurrencySelector() {
-    return '<div class="currency-selector" style="margin-right:15px; position:relative;">' +
-      '<select id="js-currency-select" class="currency-select" style="background:transparent; color:inherit; border:none; border-bottom:1px solid rgba(184,155,106,0.2); font-family:inherit; font-size:0.85rem; cursor:pointer; padding:2px 5px; outline:none;">' +
-        '<option value="ZAR">ZAR (R)</option>' +
-        '<option value="USD">USD ($)</option>' +
-        '<option value="EUR">EUR (&euro;)</option>' +
-        '<option value="GBP">GBP (&pound;)</option>' +
-        '<option value="AUD">AUD (A$)</option>' +
-      '</select>' +
-    '</div>';
-  }
-
   function buildNavbar() {
     return '<nav class="navbar">' +
       '<div class="navbar__left">' +
@@ -118,7 +109,6 @@
       '<a href="index.html" class="navbar__logo">TOCA</a>' +
       '<div class="navbar__right">' +
         '<div class="nav-icons">' +
-          buildCurrencySelector() +
           '<a href="#" class="nav-icon js-open-cart" aria-label="Cart">' +
             CART_SVG +
             '<span class="nav-icon__badge cart-count" style="display:none">0</span>' +
@@ -149,14 +139,32 @@
     if (existing) existing.remove();
     header.insertAdjacentHTML('afterend', buildMobileMenu());
 
-    // Set saved currency
-    try {
-      var saved = localStorage.getItem('toca_currency');
-      if (saved) {
-        var sel = document.getElementById('js-currency-select');
-        if (sel) sel.value = saved;
-      }
-    } catch (e) { /* private browsing */ }
+    // The storefront sells in ZAR only. Clear any currency a visitor picked
+    // back when the header had a selector, so prices aren't shown as "$1 299".
+    try { localStorage.removeItem('toca_currency'); } catch (e) { /* private browsing */ }
+
+    // Announcement bar — show active campaign or sale promotion
+    loadAnnouncementBar(header);
+  }
+
+  function loadAnnouncementBar(header) {
+    if (sessionStorage.getItem('toca_announcement_dismissed')) return;
+    fetch('/api/promotions/sale?limit=1').then(function (r) {
+      if (!r.ok) return;
+      return r.json();
+    }).then(function (data) {
+      if (!data || !data.products || !data.products.length) return;
+      var bar = document.createElement('div');
+      bar.className = 'announcement-bar';
+      bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span>Limited Time Offer — <a href="sale.html">Shop the Sale</a></span>' +
+        '<button class="announcement-bar__close" aria-label="Dismiss">&times;</button>';
+      header.parentNode.insertBefore(bar, header);
+      bar.querySelector('.announcement-bar__close').addEventListener('click', function () {
+        bar.remove();
+        sessionStorage.setItem('toca_announcement_dismissed', '1');
+      });
+    }).catch(function () { /* silent — no bar shown */ });
   }
 
   // Run synchronously if DOM is ready, otherwise on DOMContentLoaded

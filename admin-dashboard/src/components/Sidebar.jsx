@@ -43,6 +43,7 @@ import {
   FileCheck,
   Calculator,
   Megaphone,
+  Tags,
   MessageSquare,
   Heart,
   Scale,
@@ -92,7 +93,6 @@ const NAV = [
           { path: '/payments', label: 'Payments', icon: <CreditCard size={16} /> },
           { path: '/invoices', label: 'Invoices', icon: <FileText size={16} /> },
           { path: '/quotes', label: 'Quotes', icon: <FileSpreadsheet size={16} /> },
-          { path: '/coupons', label: 'Coupons', icon: <Ticket size={16} /> },
         ]
       },
     ],
@@ -138,7 +138,7 @@ const NAV = [
       { type: 'link', path: '/content', label: 'Site Content', icon: <Layout size={18} /> },
       { type: 'link', path: '/homepage-builder', label: 'Homepage Builder', icon: <LayoutTemplate size={18} /> },
       { type: 'link', path: '/scent-journal', label: 'The Scent Journal', icon: <BookOpenText size={18} /> },
-      { type: 'link', path: '/campaigns', label: 'Campaigns', icon: <Megaphone size={18} /> },
+      { type: 'link', path: '/marketing', label: 'Marketing', icon: <Megaphone size={18} /> },
     ],
   },
   {

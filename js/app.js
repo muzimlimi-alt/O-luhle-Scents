@@ -4,7 +4,8 @@
    ============================================================ */
 
 let PRODUCTS = [];
-let currentCurrency = localStorage.getItem('toca_currency') || 'ZAR';
+// ZAR only: checkout and payment charge in Rand, and no exchange rates are kept.
+let currentCurrency = 'ZAR';
 
 // ── Wishlist state ────────────────────────────────────────────────────────────
 // Works for both signed-in customers (JWT) and guests (opaque token).
@@ -153,6 +154,28 @@ function _syncHeartButtons(productId, saved) {
   });
 }
 
+function shareProductCard(btn) {
+  const id = btn.dataset.productId;
+  const name = btn.dataset.productName;
+  const url = window.location.origin + '/product-detail.html?id=' + encodeURIComponent(id);
+  const text = name + ' — premium fragrance from TOCA';
+  const shareIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+  const checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><polyline points="20 6 9 17 4 12"/></svg>';
+
+  if (navigator.share) {
+    navigator.share({ title: text, url: url }).catch(function () {});
+  } else {
+    navigator.clipboard.writeText(url).then(function () {
+      btn.innerHTML = checkIcon;
+      btn.classList.add('product-card__share--copied');
+      setTimeout(function () {
+        btn.innerHTML = shareIcon;
+        btn.classList.remove('product-card__share--copied');
+      }, 2000);
+    });
+  }
+}
+
 const CURRENCY_SYMBOLS = {
   'ZAR': 'R',
   'USD': '$',
@@ -180,6 +203,36 @@ async function fetchProducts(params = {}) {
     console.error('[fetchProducts] Error:', err);
     return [];
   }
+}
+
+async function enrichWithPromotions(products) {
+  if (!products.length) return products;
+  try {
+    const ids = products.map(p => p.id);
+    const res = await fetch('/api/promotions/bulk-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productIds: ids }),
+    });
+    if (!res.ok) return products;
+    const map = await res.json();
+    for (const p of products) {
+      const promo = map[p.id];
+      if (promo && promo.effectivePrice != null) {
+        const cheapest = [...(p.variants || [])].sort((a, b) => Number(a.price) - Number(b.price))[0];
+        const original = cheapest ? Number(cheapest.price) : 0;
+        if (promo.effectivePrice < original) {
+          p._promoPrice = promo.effectivePrice;
+          p._promoPercent = Math.round(((original - promo.effectivePrice) / original) * 100);
+          p._promoName = promo.promotionName || '';
+          p._promoEnds = promo.endsAt || null;
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[enrichWithPromotions]', e.message);
+  }
+  return products;
 }
 
 async function fetchCategories() {
@@ -370,8 +423,108 @@ function renderCartPage() {
 
   const subtotalEl = document.querySelector('.cart-subtotal');
   const totalEl = document.querySelector('.cart-total');
-  if (subtotalEl) subtotalEl.textContent = formatPrice(getCartTotal());
-  if (totalEl) totalEl.textContent = formatPrice(getCartTotal());
+  const subtotal = getCartTotal();
+  if (subtotalEl) subtotalEl.textContent = formatPrice(subtotal);
+
+  // Apply promo discount if present
+  const discountRow = document.getElementById('cart-discount-row');
+  const discountAmt = document.getElementById('cart-discount-amount');
+  const appliedPromo = JSON.parse(sessionStorage.getItem('toca_promo') || 'null');
+  let finalTotal = subtotal;
+  if (appliedPromo && discountRow && discountAmt) {
+    let disc = 0;
+    if (appliedPromo.discountType === 'PERCENTAGE') {
+      disc = subtotal * (appliedPromo.discountValue / 100);
+      if (appliedPromo.maxDiscount) disc = Math.min(disc, appliedPromo.maxDiscount);
+    } else {
+      disc = appliedPromo.discountValue || 0;
+    }
+    disc = Math.min(disc, subtotal);
+    if (disc > 0) {
+      discountRow.hidden = false;
+      discountAmt.textContent = `−${formatPrice(disc)}`;
+      finalTotal = subtotal - disc;
+    } else {
+      discountRow.hidden = true;
+    }
+  } else if (discountRow) {
+    discountRow.hidden = true;
+  }
+  if (totalEl) totalEl.textContent = formatPrice(finalTotal);
+}
+
+// --- Promo Code UI (cart page) ---
+function initPromoCode() {
+  const applyBtn = document.getElementById('cart-promo-apply');
+  const input = document.getElementById('cart-promo-input');
+  const status = document.getElementById('cart-promo-status');
+  const promoContainer = document.getElementById('cart-promo');
+  if (!applyBtn || !input) return;
+
+  // Restore applied promo
+  const existing = JSON.parse(sessionStorage.getItem('toca_promo') || 'null');
+  if (existing) showApplied(existing);
+
+  applyBtn.addEventListener('click', async () => {
+    const code = input.value.trim();
+    if (!code) return;
+    applyBtn.disabled = true;
+    applyBtn.textContent = '...';
+    try {
+      const res = await fetch('/api/promotions/validate-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal: getCartTotal() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid) {
+        sessionStorage.setItem('toca_promo', JSON.stringify(data));
+        showApplied(data);
+        updateCartUI();
+      } else {
+        status.hidden = false;
+        status.className = 'cart-promo__status cart-promo__status--error';
+        status.textContent = data.error || 'Invalid code';
+      }
+    } catch (_) {
+      status.hidden = false;
+      status.className = 'cart-promo__status cart-promo__status--error';
+      status.textContent = 'Could not validate code';
+    }
+    applyBtn.disabled = false;
+    applyBtn.textContent = 'Apply';
+  });
+
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyBtn.click(); });
+
+  function showApplied(promo) {
+    const form = document.getElementById('cart-promo-form');
+    if (form) form.hidden = true;
+    if (status) status.hidden = true;
+    const applied = document.createElement('div');
+    applied.className = 'cart-promo__applied';
+    const codeText = document.createTextNode((promo.code || 'PROMO') + ' applied');
+    const codeSpan = document.createElement('span');
+    codeSpan.appendChild(codeText);
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'cart-promo__remove';
+    removeBtn.id = 'cart-promo-remove';
+    removeBtn.textContent = 'Remove';
+    applied.appendChild(codeSpan);
+    applied.appendChild(removeBtn);
+    // Replace any existing applied display
+    const old = promoContainer.querySelector('.cart-promo__applied');
+    if (old) old.remove();
+    promoContainer.appendChild(applied);
+    applied.querySelector('#cart-promo-remove').addEventListener('click', () => {
+      sessionStorage.removeItem('toca_promo');
+      applied.remove();
+      if (form) form.hidden = false;
+      input.value = '';
+      updateCartUI();
+    });
+  }
 }
 
 // List responses include each size's stock record; a size with no record
@@ -447,6 +600,12 @@ function renderProducts(containerId, products, limit) {
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
           </svg>
         </button>
+        <button class="product-card__share js-card-share" data-product-id="${product.id}" data-product-name="${product.name}" aria-label="Share" title="Share" onclick="event.preventDefault();shareProductCard(this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+          </svg>
+        </button>
         ${quickAddVariant ? `
         <div class="product-card__actions">
           <button class="btn btn--sm" onclick="event.preventDefault();addToCart('${product.id}', '${quickAddVariant.id}')">
@@ -459,7 +618,8 @@ function renderProducts(containerId, products, limit) {
           ${brandType}
         </p>
         <h4 class="product-card__name"><a href="product-detail.html?id=${product.id}" style="color: inherit; text-decoration: none;">${product.name}</a></h4>
-        <div class="product-card__price">From ${formatPrice(variant.price)}</div>
+        <div class="product-card__price">${product._promoPrice != null && product._promoPrice < Number(variant.price) ? `<span class="product-card__price--original">${formatPrice(variant.price)}</span> ${formatPrice(product._promoPrice)}` : `From ${formatPrice(variant.price)}`}</div>
+        ${product._promoPercent > 0 ? `<div class="product-card__sale-badge">${product._promoPercent}% OFF</div>` : ''}
         ${sizes ? `<div class="product-card__sizes">${sizes}</div>` : ''}
       </div>
       </div>
@@ -494,7 +654,7 @@ function escapeHtml(value) {
 }
 
 function emptyShopFilters() {
-  return { collection: [], scentFamily: [], price: [], attributes: {} };
+  return { collection: [], scentFamily: [], price: [], attributes: {}, onSale: false };
 }
 
 const splitList = (raw) => (raw || '').split(',').map((v) => v.trim()).filter(Boolean);
@@ -505,6 +665,7 @@ function readShopState() {
   state.collection = splitList(params.get('collection'));
   state.scentFamily = splitList(params.get('scentFamily'));
   state.price = splitList(params.get('price')).filter((id) => SHOP_PRICE_LABELS[id]);
+  state.onSale = params.get('onSale') === '1';
   for (const [key, value] of params.entries()) {
     if (key.startsWith('attr_')) {
       const values = splitList(value);
@@ -524,6 +685,7 @@ function writeShopState({ push = false } = {}) {
     if (values.length) params.set(`attr_${key}`, values.join(','));
   }
   if (s.price.length) params.set('price', s.price.join(','));
+  if (s.onSale) params.set('onSale', '1');
   if (s.sort !== 'default') params.set('sort', s.sort);
   if (s.q) params.set('q', s.q);
   const qs = params.toString().replace(/%2C/g, ',');
@@ -534,7 +696,7 @@ function writeShopState({ push = false } = {}) {
 
 function activeShopFilterCount() {
   const s = shopState;
-  return (s.q ? 1 : 0) + s.collection.length + s.scentFamily.length + s.price.length
+  return (s.q ? 1 : 0) + (s.onSale ? 1 : 0) + s.collection.length + s.scentFamily.length + s.price.length
     + Object.values(s.attributes).reduce((n, v) => n + v.length, 0);
 }
 
@@ -649,6 +811,11 @@ function renderShopSidebar() {
     options: [{ value: 'all', label: 'All products' }, ...categories.map((c) => ({ value: c.slug, label: c.name }))],
   });
 
+  groups.push({
+    key: 'onSale', label: 'Promotion', type: 'checkbox', selected: shopState.onSale ? ['yes'] : [],
+    options: [{ value: 'yes', label: 'On Sale' }],
+  });
+
   const collections = [...(facets.collections || [])].sort((a, b) => {
     const ia = collectionOrder.indexOf(a.slug);
     const ib = collectionOrder.indexOf(b.slug);
@@ -729,7 +896,8 @@ function renderActiveFilters() {
   if (shopFacets) {
     const { facets } = shopFacets;
     const colName = (slug) => (facets.collections || []).find((c) => c.slug === slug)?.name || slug;
-    if (s.q) chips.push({ key: 'q', value: s.q, label: `“${s.q}”` });
+    if (s.q) chips.push({ key: 'q', value: s.q, label: `”${s.q}”` });
+    if (s.onSale) chips.push({ key: 'onSale', value: 'yes', label: 'On Sale' });
     s.collection.forEach((v) => chips.push({ key: 'collection', value: v, label: colName(v) }));
     s.scentFamily.forEach((v) => chips.push({ key: 'scentFamily', value: v, label: v }));
     for (const [key, values] of Object.entries(s.attributes)) values.forEach((v) => chips.push({ key: `attr:${key}`, value: v, label: v }));
@@ -793,8 +961,14 @@ async function refreshShopProducts() {
     if (values.length) params[`attr_${key}`] = values.join(',');
   }
 
-  const products = await fetchProducts(params);
+  let products = await fetchProducts(params);
   if (seq !== shopRequestSeq) return; // a newer request superseded this one
+  products = await enrichWithPromotions(products);
+  if (seq !== shopRequestSeq) return;
+
+  if (shopState.onSale) {
+    products = products.filter(p => p._promoPrice != null && p._promoPercent > 0);
+  }
 
   PRODUCTS = products;
   renderProducts('shop-products', sortShopProducts(products));
@@ -832,7 +1006,8 @@ function toggleShopValue(key, value, on) {
     renderShop();
     return;
   }
-  if (key === 'collection') s.collection = apply(s.collection);
+  if (key === 'onSale') { s.onSale = on; }
+  else if (key === 'collection') s.collection = apply(s.collection);
   else if (key === 'scentFamily') s.scentFamily = apply(s.scentFamily);
   else if (key === 'price') s.price = apply(s.price);
   else if (key.startsWith('attr:')) {
@@ -988,7 +1163,9 @@ async function initFeaturedProducts() {
       t.tabIndex = on ? 0 : -1;
     });
     if (allLink) allLink.href = sort === 'newest' ? 'shop.html?sort=newest' : 'shop.html';
-    const products = await fetchProducts({ sort, limit: 8 });
+    let products = await fetchProducts({ sort, limit: 8 });
+    if (seq !== featuredSeq) return;
+    products = await enrichWithPromotions(products);
     if (seq !== featuredSeq) return;
     renderProducts('featured-products', products);
     grid.classList.remove('is-loading');
@@ -1143,13 +1320,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (document.getElementById('shop-products')) {
     initShopFilters();
   } else {
-    PRODUCTS = await fetchProducts();
+    PRODUCTS = await enrichWithPromotions(await fetchProducts());
     hydrateCategoryPriceHints(PRODUCTS);
     initFeaturedProducts();
   }
   
   updateCartUI();
   loadWishlistState();
+  initPromoCode();
 
   // Checkout Validation Interceptor
   document.querySelectorAll('a[href="checkout.html"]').forEach(btn => {
@@ -1180,6 +1358,11 @@ window.addEventListener('cartUpdated', (e) => {
   }
   updateCartUI();
 });
+
+// Expose for sale.html and other pages that render product grids
+window.renderProducts = renderProducts;
+window.formatPrice = formatPrice;
+window.enrichWithPromotions = enrichWithPromotions;
 
 function hideLoader() { document.querySelector('.page-loader')?.classList.add('hidden'); }
 function openCartPanel() { document.querySelector('.cart-panel')?.classList.add('open'); document.querySelector('.cart-overlay')?.classList.add('open'); }

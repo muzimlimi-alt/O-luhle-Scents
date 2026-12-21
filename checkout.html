@@ -100,31 +100,7 @@
           <div class="form-group">
             <label for="postal">Postal Code</label>
             <input type="text" id="postal" placeholder="2000" style="max-width:200px;">
-          </div>          <!-- Shipping Method -->
-          <h3 style="margin:32px 0 20px;font-size:1.3rem;">Shipping Method</h3>
-          <div id="shipping-methods-container" style="border:1px solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden;">
-            <label style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;cursor:pointer;border-bottom:1px solid var(--color-border-light);background:var(--color-bg-alt);">
-              <div style="display:flex;align-items:center;gap:12px;">
-                <input type="radio" id="shipping-standard" name="shipping" value="99" data-name="Standard Delivery" checked style="accent-color:var(--color-gold);">
-                <div>
-                  <div style="font-weight:500;font-size:0.9rem;">Standard Delivery</div>
-                  <div style="font-size:0.75rem;color:var(--color-text-light);">3–5 business days</div>
-                </div>
-              </div>
-              <span class="method-price" style="font-weight:500;">R99</span>
-            </label>
-            <label style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;cursor:pointer;">
-              <div style="display:flex;align-items:center;gap:12px;">
-                <input type="radio" id="shipping-express" name="shipping" value="199" data-name="Express Delivery" style="accent-color:var(--color-gold);">
-                <div>
-                  <div style="font-weight:500;font-size:0.9rem;">Express Delivery</div>
-                  <div style="font-size:0.75rem;color:var(--color-text-light);">1–2 business days</div>
-                </div>
-              </div>
-              <span class="method-price" style="font-weight:500;">R199</span>
-            </label>
           </div>
-
           <!-- Payment Method -->
           <h3 style="margin:32px 0 20px;font-size:1.3rem;">Payment</h3>
           <div class="payment-method-list" id="payment-method-list">
@@ -228,7 +204,7 @@
             </div>
             <div class="cart-summary__row">
               <span>Shipping</span>
-              <span class="checkout-shipping-val">R99</span>
+              <span class="checkout-shipping-val">–</span>
             </div>
             <div class="cart-summary__row checkout-tax-row" style="display:none;">
               <span class="checkout-tax-label">Tax</span>
@@ -256,7 +232,7 @@
   <script src="js/footer.js"></script>
   <script src="js/cookie-consent.js"></script>
   <script type="module">
-    import { createOrder, getOrderPreview, getShippingEstimate, getEftBankDetails, getEftDepositConfig } from './js/api.js';
+    import { createOrder, getOrderPreview, getEftBankDetails, getEftDepositConfig } from './js/api.js';
     import { trackBeginCheckout } from './js/analytics.js';
 
     function getPlaceholderImage(name) {
@@ -390,72 +366,16 @@
         cart = cart.filter(item => item.variantId !== variantId);
         localStorage.setItem('toca_cart', JSON.stringify(cart));
         renderCheckoutItems();
+        refreshAndRenderTotals();
       }
 
-      // --- Dynamic Shipping Calculation ---
+      // --- Pricing preview ---
+      // Discount, tax and shipping all come from /api/orders/preview, which
+      // runs the same services as order creation, so the summary matches
+      // what gets charged. TOCA picks the courier; the customer sees a fee.
       let shippingCost = 0;
-
-      // Initialize shipping cost based on the default selection
-      const initialRadio = document.querySelector('input[name="shipping"]:checked');
-      if (initialRadio) {
-        shippingCost = parseFloat(initialRadio.value) || 0;
-      }
-
-      // Update when a radio button is manually clicked
-      document.querySelectorAll('input[name="shipping"]').forEach(radio => {
-        radio.addEventListener('change', (e) => {
-          shippingCost = parseFloat(e.target.value) || 0;
-          updateSummaryTotals();
-        });
-      });
-
-      async function updateShippingEstimate() {
-        const postal = document.getElementById('postal').value.trim();
-        const province = document.getElementById('province').value;
-        const subtotal = cart.reduce((s, i) => s + (parseFloat(i.price) * (i.qty || i.quantity)), 0);
-
-        if (postal && province) {
-          try {
-            const { cost } = await getShippingEstimate('South Africa', postal, subtotal);
-            
-            // Standard is the base cost
-            const standardRadio = document.getElementById('shipping-standard');
-            const expressRadio = document.getElementById('shipping-express');
-            
-            if (standardRadio) {
-              standardRadio.value = cost;
-              const priceSpan = standardRadio.closest('label').querySelector('.method-price');
-              if (priceSpan) priceSpan.textContent = cost === 0 ? 'FREE' : `R${cost.toLocaleString()}`;
-            }
-            
-            if (expressRadio) {
-              // Express is base + 100 as a business rule
-              const expressCost = cost + 100;
-              expressRadio.value = expressCost;
-              const priceSpan = expressRadio.closest('label').querySelector('.method-price');
-              if (priceSpan) priceSpan.textContent = `R${expressCost.toLocaleString()}`;
-            }
-
-            // Update shippingCost based on the CURRENTLY selected radio
-            const selectedRadio = document.querySelector('input[name="shipping"]:checked');
-            if (selectedRadio) {
-              shippingCost = parseFloat(selectedRadio.value) || 0;
-            }
-            
-            updateSummaryTotals();
-          } catch (err) {
-            console.error('Shipping estimate failed', err);
-          }
-        }
-      }
-
-      // --- Coupon + Tax preview ---
-      // Discount and tax are computed server-side (via /api/orders/preview,
-      // the same couponService/taxService the real order-creation path uses)
-      // so these numbers can never drift from what actually gets charged.
-      // Shipping stays the client-selected delivery-method price, unchanged —
-      // calculateShipping() has no per-method pricing yet, so this preview
-      // deliberately doesn't touch the shipping line.
+      let shippingLoaded = false;
+      let previewSeq = 0;
       let appliedCouponCode = null;
       let previewDiscount = 0;
       let previewTax = 0;
@@ -473,12 +393,19 @@
         if (cart.length === 0) { previewDiscount = 0; previewTax = 0; return; }
         const province = document.getElementById('province')?.value || '';
         const postalCode = document.getElementById('postal')?.value.trim() || '';
+        const seq = ++previewSeq;
         try {
+          const promoData = JSON.parse(sessionStorage.getItem('toca_promo') || 'null');
           const preview = await getOrderPreview({
             items: cart.map(i => ({ variantId: i.variantId, quantity: parseInt(i.qty || i.quantity) })),
             couponCode: appliedCouponCode || undefined,
-            shipping: { country: 'South Africa', province, postalCode }
+            promoCode: promoData?.code || undefined,
+            shipping: { country: 'South Africa', province, postalCode },
           });
+          if (seq !== previewSeq) return; // a newer address edit superseded this response
+          shippingCost = Number(preview.shippingCost) || 0;
+          shippingLoaded = true;
+          // discountAmount already includes promotions + coupon.
           previewDiscount = preview.discountAmount || 0;
           previewTax = preview.taxAmount || 0;
           previewTaxLabel = preview.taxRateName ? `Tax (${preview.taxRateName})` : 'Tax';
@@ -490,7 +417,6 @@
               feedbackEl.style.color = '#c0392b';
               feedbackEl.style.display = 'block';
               appliedCouponCode = null;
-              previewDiscount = 0;
             } else {
               feedbackEl.textContent = `Coupon "${preview.couponCode}" applied.`;
               feedbackEl.style.color = '#2e7d32';
@@ -517,7 +443,7 @@
         const taxLabelEl  = document.querySelector('.checkout-tax-label');
 
         if (subtotalEl) subtotalEl.textContent = `R${subtotal.toLocaleString()}`;
-        if (shippingEl) shippingEl.textContent = `R${shippingCost.toLocaleString()}`;
+        if (shippingEl) shippingEl.textContent = !shippingLoaded ? '–' : shippingCost === 0 ? 'FREE' : `R${shippingCost.toLocaleString()}`;
 
         if (discountRow) discountRow.style.display = previewDiscount > 0 ? 'flex' : 'none';
         if (discountEl)  discountEl.textContent = `-R${previewDiscount.toLocaleString()}`;
@@ -552,10 +478,20 @@
       });
 
       renderCheckoutItems();
-      refreshAndRenderTotals();
       loadDepositConfig();
-      document.getElementById('postal')?.addEventListener('blur', () => { updateShippingEstimate(); refreshAndRenderTotals(); });
-      document.getElementById('province')?.addEventListener('change', () => { updateShippingEstimate(); refreshAndRenderTotals(); });
+
+      // Fetch shipping options when address changes — debounce postal input
+      let postalDebounce = null;
+      document.getElementById('postal')?.addEventListener('input', () => {
+        clearTimeout(postalDebounce);
+        postalDebounce = setTimeout(refreshAndRenderTotals, 400);
+      });
+      document.getElementById('province')?.addEventListener('change', () => {
+        refreshAndRenderTotals();
+      });
+
+      // Initial load — province defaults to Gauteng, so fetch methods immediately
+      refreshAndRenderTotals();
 
 
       // --- Place Order ---
@@ -593,9 +529,6 @@
           return;
         }
 
-        const selectedRadio = document.querySelector('input[name="shipping"]:checked');
-        const shippingMethod = selectedRadio ? selectedRadio.getAttribute('data-name') : 'Standard Delivery';
-
         btn.disabled = true;
         btn.textContent = 'Processing…';
 
@@ -603,12 +536,13 @@
 
         try {
           const newsletterOptIn = document.getElementById('newsletter-optin')?.checked || false
+          const checkoutPromo = JSON.parse(sessionStorage.getItem('toca_promo') || 'null');
           const data = await createOrder({
             items: cart.map(i => ({ variantId: i.variantId, quantity: parseInt(i.qty || i.quantity) })),
             contact: { email, phone },
             shipping: { firstName, lastName, street, city, province, postalCode, country: 'South Africa' },
-            shippingMethod,
             couponCode: appliedCouponCode || undefined,
+            promoCode: checkoutPromo?.code || undefined,
             newsletterOptIn,
             paymentMethod,
             payDeposit: paymentMethod === 'manual_eft' && isPayingDeposit(),

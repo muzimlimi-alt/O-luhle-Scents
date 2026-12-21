@@ -103,6 +103,19 @@ export const productsApi = {
   setPairings: (id, productIds) => api.put(`/products/${id}/pairings`, { productIds }),
 };
 
+export const promotionsApi = {
+  list: () => api.get('/promotions'),
+  get: (id) => api.get(`/promotions/${id}`),
+  create: (data) => api.post('/promotions', data),
+  update: (id, data) => api.patch(`/promotions/${id}`, data),
+  delete: (id) => api.delete(`/promotions/${id}`),
+  setProducts: (id, productIds) => api.post(`/promotions/${id}/products`, { productIds }),
+  setCategories: (id, categoryIds) => api.post(`/promotions/${id}/categories`, { categoryIds }),
+  setCollections: (id, collectionIds) => api.post(`/promotions/${id}/collections`, { collectionIds }),
+  getContext: (id) => api.get(`/promotions/${id}/context`),
+  listCampaigns: () => api.get('/promotions/meta/campaigns'),
+};
+
 export const campaignsApi = {
   list: () => api.get('/campaigns'),
   create: (data) => api.post('/campaigns', data),
@@ -116,6 +129,8 @@ export const campaignsApi = {
     });
   },
   removeImage: (id, slot = 'desktop') => api.delete(`/campaigns/${id}/image?slot=${slot}`),
+  getContext: (id) => api.get(`/campaigns/${id}/context`),
+  validate: (id) => api.get(`/campaigns/${id}/validate`),
 };
 
 export const categoriesApi = {
@@ -333,6 +348,29 @@ export const adminOpsApi = {
     create: (data) => api.post('/admin/ops/shipping-methods', data),
     update: (id, data) => api.patch(`/admin/ops/shipping-methods/${id}`, data),
     delete: (id) => api.delete(`/admin/ops/shipping-methods/${id}`),
+  },
+  shipping: {
+    methods: {
+      list: () => api.get('/admin/shipping/methods'),
+      create: (data) => api.post('/admin/shipping/methods', data),
+      update: (id, data) => api.patch(`/admin/shipping/methods/${id}`, data),
+      delete: (id) => api.delete(`/admin/shipping/methods/${id}`),
+    },
+    zones: {
+      list: () => api.get('/admin/shipping/zones'),
+      create: (data) => api.post('/admin/shipping/zones', data),
+      update: (id, data) => api.patch(`/admin/shipping/zones/${id}`, data),
+      delete: (id) => api.delete(`/admin/shipping/zones/${id}`),
+    },
+    collectionPoints: {
+      list: () => api.get('/admin/shipping/collection-points'),
+      create: (data) => api.post('/admin/shipping/collection-points', data),
+      update: (id, data) => api.patch(`/admin/shipping/collection-points/${id}`, data),
+      delete: (id) => api.delete(`/admin/shipping/collection-points/${id}`),
+    },
+    provinces: () => api.get('/admin/shipping/provinces'),
+    enums: () => api.get('/admin/shipping/enums'),
+    calculate: (data) => api.post('/admin/shipping/calculate', data),
   },
   taxRates: {
     list: () => api.get('/admin/ops/tax-rates'),

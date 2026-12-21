@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { v4 as uuidv4 } from 'uuid'
 import prisma from '../lib/prisma.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
+import { contactLimiter } from '../middleware/rateLimit.js'
 import { generateQuotePDF } from '../lib/quoteService.js'
 import { DateTime } from 'luxon'
 import { adjustStock } from '../lib/inventoryService.js'
@@ -11,7 +12,7 @@ import { nextOrderNumber } from '../lib/orderNumberService.js'
 const router = Router()
 
 // POST /api/quotes — public: RFQ submit
-router.post('/', async (req, res, next) => {
+router.post('/', contactLimiter, async (req, res, next) => {
   try {
     const { contact, items, notes } = req.body
     if (!items?.length) return res.status(400).json({ error: 'RFQ must contain items' })

@@ -1,493 +1,880 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { adminOpsApi } from '../services/api';
-import { FormField } from '../components/FormField';
-import { StatusBadge } from '../components/StatusBadge';
-import { EmptyState } from '../components/EmptyState';
-import { LoadingState } from '../components/LoadingState';
-import { FilterBar } from '../components/FilterBar';
-import { ConfirmDelete } from '../components/ConfirmDelete';
-import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard';
-import { WorkspaceTabs } from '../components/WorkspaceTabs';
-import { useDirtyKeys } from '../hooks/useDirtyKeys';
-import { useHashTab } from '../hooks/useHashTab';
-import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
-import { useMessaging } from '../context/MessagingContext';
+import { useState, useEffect, useCallback } from 'react'
 import {
-  Truck, Plus, Save, Loader2, Trash2, X, RotateCcw, Power,
-} from 'lucide-react';
-
-// Settings-style re-skin — same card stack treatment as Suppliers.
-// Each courier is a WorkspaceCard; per-card Save + dirty tracking +
-// inline Enable/Disable action. key is immutable after creation (server
-// rejects attempts to change it), so the key field disables on edit.
-
-const EMPTY_FORM = { key: '', name: '', trackingUrlTemplate: '', estimatedDays: '' };
+  Truck, Globe, MapPin, Plus, Zap, Clock, Gauge,
+  ShoppingBag, Navigation,
+} from 'lucide-react'
+import { adminOpsApi } from '../services/api'
+import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard'
+import { WorkspaceTabs } from '../components/WorkspaceTabs'
+import { WorkspaceHero } from '../components/WorkspaceHero'
+import { FormField } from '../components/FormField'
+import { ConfirmDelete } from '../components/ConfirmDelete'
+import { EmptyState } from '../components/EmptyState'
+import { LoadingState } from '../components/LoadingState'
+import { useHashTab } from '../hooks/useHashTab'
+import { useDirtyKeys } from '../hooks/useDirtyKeys'
+import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty'
+import { useMessaging } from '../context/MessagingContext'
 
 const TABS = [
-  { id: 'all', label: 'All couriers', icon: Truck },
-];
+  { id: 'methods',  label: 'Service Levels',    icon: Truck },
+  { id: 'zones',    label: 'Delivery Zones',    icon: Globe },
+  { id: 'collect',  label: 'Collection Points', icon: MapPin },
+]
 
-const slugifyKey = (s) =>
-  (s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+const SERVICE_LEVELS = [
+  { value: 'STANDARD',       label: 'Standard',         icon: Truck },
+  { value: 'EXPRESS',        label: 'Express',          icon: Zap },
+  { value: 'SAME_DAY',       label: 'Same Day',         icon: Clock },
+  { value: 'ECONOMY',        label: 'Economy',          icon: Gauge },
+  { value: 'CLICK_COLLECT',  label: 'Click & Collect',  icon: ShoppingBag },
+  { value: 'LOCAL_DELIVERY', label: 'Local Delivery',   icon: Navigation },
+]
 
-const pickFields = (m) => ({
-  key: m.key || '',
-  name: m.name || '',
-  trackingUrlTemplate: m.trackingUrlTemplate || '',
-  estimatedDays: m.estimatedDays?.toString() || '',
-});
+const CARRIERS = [
+  'MANUAL', 'TCG', 'ARAMEX', 'PAXI', 'PARGO', 'BOBGO', 'RAM', 'FASTWAY', 'DPD',
+]
 
-const flatten = (formsById) => {
-  const out = {};
-  for (const id of Object.keys(formsById || {})) {
-    const f = formsById[id] || {};
-    for (const k of ['key', 'name', 'trackingUrlTemplate', 'estimatedDays']) {
-      out[`${id}.${k}`] = f[k] || '';
-    }
+const PRICING_MODELS = [
+  { value: 'FLAT',          label: 'Flat rate' },
+  { value: 'FREE',          label: 'Always free' },
+  { value: 'THRESHOLD',     label: 'Free above threshold' },
+  { value: 'WEIGHT_BASED',  label: 'Weight-based (tiered)' },
+  { value: 'WEIGHT_TIERED', label: 'Weight tiered + free threshold' },
+]
+
+const SA_PROVINCES = [
+  { code: 'GP', name: 'Gauteng' },
+  { code: 'WC', name: 'Western Cape' },
+  { code: 'KZN', name: 'KwaZulu-Natal' },
+  { code: 'EC', name: 'Eastern Cape' },
+  { code: 'LP', name: 'Limpopo' },
+  { code: 'MP', name: 'Mpumalanga' },
+  { code: 'NW', name: 'North West' },
+  { code: 'FS', name: 'Free State' },
+  { code: 'NC', name: 'Northern Cape' },
+]
+
+const EMPTY_METHOD = {
+  key: '', name: '', description: '', serviceLevel: 'STANDARD', carrier: 'MANUAL',
+  pricingModel: 'FLAT', flatRate: '', freeAbove: '', weightRates: [],
+  minDays: '', maxDays: '', cutoffTime: '', provinces: [],
+  trackingUrlTemplate: '', sortOrder: '0', active: true,
+  scope: 'DOMESTIC', allowsPoBox: true,
+  maxWeightGrams: '', maxLengthMm: '', maxWidthMm: '', maxHeightMm: '',
+}
+
+const EMPTY_ZONE = {
+  name: '', country: 'South Africa', postalPattern: '', provinces: [],
+  baseRate: '', freeAbove: '', surcharge: '0',
+}
+
+function toForm(m) {
+  if (!m) return { ...EMPTY_METHOD }
+  return {
+    key: m.key || '',
+    name: m.name || '',
+    description: m.description || '',
+    serviceLevel: m.serviceLevel || 'STANDARD',
+    carrier: m.carrier || 'MANUAL',
+    pricingModel: m.pricingModel || 'FLAT',
+    flatRate: m.flatRate != null ? String(m.flatRate) : '',
+    freeAbove: m.freeAbove != null ? String(m.freeAbove) : '',
+    weightRates: Array.isArray(m.weightRates) ? m.weightRates : [],
+    minDays: m.minDays != null ? String(m.minDays) : '',
+    maxDays: m.maxDays != null ? String(m.maxDays) : '',
+    cutoffTime: m.cutoffTime || '',
+    provinces: Array.isArray(m.provinces) ? m.provinces : [],
+    trackingUrlTemplate: m.trackingUrlTemplate || '',
+    sortOrder: m.sortOrder != null ? String(m.sortOrder) : '0',
+    active: m.active !== false,
+    scope: m.scope || 'DOMESTIC',
+    allowsPoBox: m.allowsPoBox !== false,
+    maxWeightGrams: m.maxWeightGrams != null ? String(m.maxWeightGrams) : '',
+    maxLengthMm: m.maxLengthMm != null ? String(m.maxLengthMm) : '',
+    maxWidthMm: m.maxWidthMm != null ? String(m.maxWidthMm) : '',
+    maxHeightMm: m.maxHeightMm != null ? String(m.maxHeightMm) : '',
   }
-  return out;
-};
+}
 
-export function ShippingMethods() {
-  const { showMessage } = useMessaging();
-  const [methods, setMethods] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+function toZoneForm(z) {
+  if (!z) return { ...EMPTY_ZONE }
+  return {
+    name: z.name || '',
+    country: z.country || 'South Africa',
+    postalPattern: z.postalPattern || '',
+    provinces: Array.isArray(z.provinces) ? z.provinces : [],
+    baseRate: z.baseRate != null ? String(z.baseRate) : '',
+    freeAbove: z.freeAbove != null ? String(z.freeAbove) : '',
+    surcharge: z.surcharge != null ? String(z.surcharge) : '0',
+  }
+}
 
-  const [baselines, setBaselines] = useState({});
-  const [forms, setForms] = useState({});
-  const [collapsed, setCollapsed] = useState(() => new Set());
-  const [saving, setSaving] = useState({});
-  const [togglingId, setTogglingId] = useState(null);
-
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-
-  const [newDraft, setNewDraft] = useState(null);
-  const [creating, setCreating] = useState(false);
-
-  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
-
-  const fetchMethods = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await adminOpsApi.shippingMethods.list();
-      const next = Array.isArray(data) ? data : [];
-      setMethods(next);
-      setBaselines(() => {
-        const b = {};
-        for (const m of next) b[m.id] = pickFields(m);
-        return b;
-      });
-      setForms((prev) => {
-        const f = {};
-        for (const m of next) f[m.id] = prev[m.id] || pickFields(m);
-        return f;
-      });
-      setCollapsed((prev) => (prev.size === 0 ? new Set(next.map((m) => m.id)) : prev));
-    } catch (err) {
-      console.error('Failed to fetch shipping methods:', err.message);
-      showMessage('error', 'Load Failed', 'Failed to load shipping methods. Please refresh.');
-    } finally {
-      setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => { fetchMethods(); }, [fetchMethods]);
-
-  const currentFlat = useMemo(() => flatten(forms), [forms]);
-  const baselineFlat = useMemo(() => flatten(baselines), [baselines]);
-  const { isDirty: isKeyDirty, anyDirty } = useDirtyKeys(currentFlat, baselineFlat);
-
-  const isMethodDirty = (id) =>
-    ['key', 'name', 'trackingUrlTemplate', 'estimatedDays']
-      .some((k) => isKeyDirty(`${id}.${k}`));
-
-  useBeforeUnloadDirty(anyDirty || !!newDraft);
-
-  const toggleCollapsed = (id) => setCollapsed((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
-
-  const setField = (id, key) => (e) => {
-    const value = e.target.value;
-    setForms((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), [key]: value } }));
-  };
-
-  const resetMethod = (id) => {
-    setForms((prev) => ({ ...prev, [id]: { ...baselines[id] } }));
-  };
-
-  const saveMethod = async (id) => {
-    const form = forms[id];
-    if (!form?.name?.trim()) {
-      showMessage('warning', 'Name required', 'A courier needs a name.');
-      return;
-    }
-    setSaving((prev) => ({ ...prev, [id]: true }));
-    // Edit mode omits `key` — immutable server-side.
-    const snapshot = {
-      name: form.name.trim(),
-      trackingUrlTemplate: form.trackingUrlTemplate || null,
-      estimatedDays: form.estimatedDays || null,
-    };
-    try {
-      const updated = await adminOpsApi.shippingMethods.update(id, snapshot);
-      setBaselines((prev) => ({ ...prev, [id]: pickFields(updated || { ...form, ...snapshot }) }));
-      setMethods((prev) => prev.map((m) => (m.id === id ? { ...m, ...(updated || snapshot) } : m)));
-      showMessage('success', 'Courier Updated', `${form.name.trim()} has been saved.`);
-    } catch (err) {
-      showMessage('error', 'Update Failed', err.message);
-    } finally {
-      setSaving((prev) => ({ ...prev, [id]: false }));
-    }
-  };
-
-  const toggleActive = async (method) => {
-    setTogglingId(method.id);
-    try {
-      await adminOpsApi.shippingMethods.update(method.id, { active: !method.active });
-      showMessage(
-        'success',
-        method.active ? 'Courier Disabled' : 'Courier Enabled',
-        `${method.name} is now ${method.active ? 'hidden from' : 'available for'} future dispatches.`,
-      );
-      await fetchMethods();
-    } catch (err) {
-      showMessage('error', 'Update Failed', err.message);
-    } finally {
-      setTogglingId(null);
-    }
-  };
-
-  const askDelete = (m) => setDeleteTarget(m);
-  const cancelDelete = () => { if (!deleting) setDeleteTarget(null); };
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    try {
-      await adminOpsApi.shippingMethods.delete(deleteTarget.id);
-      showMessage('success', 'Courier Removed', `${deleteTarget.name} has been deleted.`);
-      setDeleteTarget(null);
-      await fetchMethods();
-    } catch (err) {
-      showMessage('error', 'Delete Failed', err.message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  // ── New courier ──
-  const openNewDraft = () => setNewDraft({ form: { ...EMPTY_FORM } });
-  const closeNewDraft = () => { if (!creating) setNewDraft(null); };
-
-  const setNewField = (key) => (e) => {
-    const value = e.target.value;
-    setNewDraft((prev) => {
-      if (!prev) return prev;
-      // Auto-derive key from name while the admin is still typing — stops
-      // as soon as they touch the key field.
-      if (key === 'name') {
-        return {
-          ...prev,
-          form: {
-            ...prev.form,
-            name: value,
-            key: prev.form.key || slugifyKey(value),
-          },
-        };
-      }
-      return { ...prev, form: { ...prev.form, [key]: value } };
-    });
-  };
-
-  const submitNew = async () => {
-    if (!newDraft?.form?.name?.trim()) {
-      showMessage('warning', 'Name required', 'A courier needs a name.');
-      return;
-    }
-    if (!newDraft.form.key?.trim()) {
-      showMessage('warning', 'Key required', 'A courier needs an internal key.');
-      return;
-    }
-    setCreating(true);
-    try {
-      await adminOpsApi.shippingMethods.create({
-        key: newDraft.form.key,
-        name: newDraft.form.name,
-        trackingUrlTemplate: newDraft.form.trackingUrlTemplate || undefined,
-        estimatedDays: newDraft.form.estimatedDays || undefined,
-      });
-      showMessage('success', 'Courier Added', `${newDraft.form.name} has been saved.`);
-      setNewDraft(null);
-      await fetchMethods();
-    } catch (err) {
-      showMessage('error', 'Create Failed', err.message);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const filteredMethods = useMemo(() => {
-    const q = searchTerm.toLowerCase();
-    if (!q) return methods;
-    return methods.filter((m) =>
-      m.name.toLowerCase().includes(q) || m.key.toLowerCase().includes(q),
-    );
-  }, [methods, searchTerm]);
+// ── Weight tier editor ────────────────────────────────────────────────────────
+function WeightTierEditor({ tiers = [], onChange }) {
+  function update(i, field, val) {
+    const next = tiers.map((t, idx) => idx === i ? { ...t, [field]: val } : t)
+    onChange(next)
+  }
+  function add() { onChange([...tiers, { upToGrams: '', rate: '' }]) }
+  function remove(i) { onChange(tiers.filter((_, idx) => idx !== i)) }
 
   return (
-    <div className="ws-page shipping-methods-page">
-      <header className="ws-hero">
-        <div className="ws-hero__ornament" aria-hidden="true">
-          <span className="ws-hero__line" />
-          <span className="ws-hero__icon"><Truck size={18} /></span>
-          <span className="ws-hero__line" />
+    <div className="weight-tiers">
+      <p className="weight-tiers__hint" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '8px' }}>
+        Each tier covers parcels up to that weight. The last tier covers everything above it.
+      </p>
+      {tiers.map((t, i) => (
+        <div key={i} className="ws-row" style={{ alignItems: 'flex-end', gap: '8px', marginBottom: '8px' }}>
+          <FormField label={i === 0 ? 'Up to (g)' : null} htmlFor={`tier-g-${i}`}>
+            <input
+              id={`tier-g-${i}`}
+              type="number" min="1" className="form-input"
+              placeholder="e.g. 500"
+              value={t.upToGrams}
+              onChange={e => update(i, 'upToGrams', e.target.value)}
+            />
+          </FormField>
+          <FormField label={i === 0 ? 'Rate (R)' : null} htmlFor={`tier-r-${i}`}>
+            <input
+              id={`tier-r-${i}`}
+              type="number" min="0" step="0.01" className="form-input"
+              placeholder="e.g. 80"
+              value={t.rate}
+              onChange={e => update(i, 'rate', e.target.value)}
+            />
+          </FormField>
+          <button
+            type="button"
+            className="btn btn--outline btn--sm"
+            onClick={() => remove(i)}
+            aria-label={`Remove tier ${i + 1}`}
+            style={{ marginBottom: '2px' }}
+          >
+            Remove
+          </button>
         </div>
-        <p className="ws-hero__eyebrow">Fulfilment Network</p>
-        <h1 className="ws-hero__title">Shipping Methods</h1>
-        <p className="ws-hero__sub">
-          Couriers available for order dispatch and fulfillment tracking.
-          <br />
-          <span className="ws-hero__sub--muted">
-            Each courier saves independently — your edits in one card won't affect another.
-          </span>
-        </p>
-        <div className="ws-hero__divider" aria-hidden="true" />
-      </header>
+      ))}
+      <button type="button" className="btn btn--outline btn--sm" onClick={add} style={{ marginTop: '4px' }}>
+        <Plus size={14} /> Add tier
+      </button>
+    </div>
+  )
+}
 
-      <div className="ws-list-actions">
-        <button
-          className="btn btn--primary btn--sm"
-          onClick={openNewDraft}
-          disabled={!!newDraft}
-        >
-          <Plus size={15} /> Add Courier
-        </button>
+// ── Province multi-checkbox ───────────────────────────────────────────────────
+function ProvinceCheckboxes({ value = [], onChange, label = 'Coverage', allLabel = 'All provinces' }) {
+  const all = !value || value.length === 0
+  function toggle(code) {
+    if (value.includes(code)) onChange(value.filter(c => c !== code))
+    else onChange([...value, code])
+  }
+  return (
+    <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
+      <legend style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>{label}</legend>
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', fontSize: '0.85rem', cursor: 'pointer' }}>
+        <input type="checkbox" checked={all} onChange={() => onChange([])} />
+        {allLabel}
+      </label>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '6px' }}>
+        {SA_PROVINCES.map(p => (
+          <label key={p.code} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', cursor: 'pointer', padding: '4px 6px', borderRadius: '4px', background: value.includes(p.code) ? 'var(--color-surface-2, rgba(255,255,255,0.05))' : 'transparent' }}>
+            <input type="checkbox" checked={value.includes(p.code)} onChange={() => toggle(p.code)} />
+            <span style={{ fontWeight: 600, minWidth: '28px' }}>{p.code}</span>
+            <span style={{ color: 'var(--text-muted)' }}>{p.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+// ── Method card ───────────────────────────────────────────────────────────────
+function MethodCard({ method, onSaved, onDeleted }) {
+  const { showMessage } = useMessaging()
+  const [form, setForm] = useState(() => toForm(method))
+  const [collapsed, setCollapsed] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const isNew = !method?.id
+
+  const [saved, setSaved] = useState(() => toForm(method))
+  const { anyDirty } = useDirtyKeys(form, saved)
+  useBeforeUnloadDirty(anyDirty)
+
+  function set(field, val) { setForm(f => ({ ...f, [field]: val })) }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!form.name) return showMessage('error', 'Validation', 'Name is required')
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name,
+        description: form.description || null,
+        serviceLevel: form.serviceLevel,
+        carrier: form.carrier,
+        pricingModel: form.pricingModel,
+        flatRate: parseFloat(form.flatRate) || 0,
+        freeAbove: form.freeAbove !== '' ? parseFloat(form.freeAbove) : null,
+        weightRates: form.weightRates.length
+          ? form.weightRates.map(t => ({ upToGrams: parseInt(t.upToGrams), rate: parseFloat(t.rate) }))
+          : null,
+        minDays: form.minDays !== '' ? parseInt(form.minDays) : null,
+        maxDays: form.maxDays !== '' ? parseInt(form.maxDays) : null,
+        cutoffTime: form.cutoffTime || null,
+        provinces: form.provinces.length ? form.provinces : null,
+        trackingUrlTemplate: form.trackingUrlTemplate || null,
+        sortOrder: parseInt(form.sortOrder) || 0,
+        active: form.active,
+        scope: form.scope,
+        allowsPoBox: form.allowsPoBox,
+        maxWeightGrams: form.maxWeightGrams !== '' ? parseInt(form.maxWeightGrams) : null,
+        maxLengthMm: form.maxLengthMm !== '' ? parseInt(form.maxLengthMm) : null,
+        maxWidthMm: form.maxWidthMm !== '' ? parseInt(form.maxWidthMm) : null,
+        maxHeightMm: form.maxHeightMm !== '' ? parseInt(form.maxHeightMm) : null,
+      }
+      if (isNew) {
+        if (!form.key) return showMessage('error', 'Validation', 'Key is required')
+        payload.key = form.key.toLowerCase().replace(/\s+/g, '-')
+        await adminOpsApi.shipping.methods.create(payload)
+        showMessage('success', 'Created', `"${form.name}" created`)
+      } else {
+        await adminOpsApi.shipping.methods.update(method.id, payload)
+        setSaved(toForm({ ...method, ...payload }))
+        showMessage('success', 'Saved', `"${form.name}" saved`)
+      }
+      onSaved()
+    } catch (err) {
+      showMessage('error', 'Error', err?.response?.data?.error || 'Save failed')
+    } finally { setSaving(false) }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await adminOpsApi.shipping.methods.delete(method.id)
+      showMessage('success', 'Disabled', `"${method.name}" disabled`)
+      onDeleted()
+    } catch (err) {
+      showMessage('error', 'Error', err?.response?.data?.error || 'Delete failed')
+    } finally { setDeleting(false); setConfirmOpen(false) }
+  }
+
+  const needsWeightRates = ['WEIGHT_BASED', 'WEIGHT_TIERED'].includes(form.pricingModel)
+
+  return (
+    <>
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={Truck}
+        title={isNew ? 'New shipping method' : form.name}
+        subtitle={isNew ? null : `${form.serviceLevel} · ${form.carrier} · ${PRICING_MODELS.find(p => p.value === form.pricingModel)?.label || form.pricingModel}`}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed(c => !c)}
+        headerRight={
+          <>
+            {anyDirty && <WorkspaceDirtyBadge />}
+            {!isNew && (
+              <span className={`badge ${form.active ? 'badge--success' : 'badge--neutral'}`}>
+                {form.active ? 'Active' : 'Inactive'}
+              </span>
+            )}
+          </>
+        }
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            {!isNew && (
+              <button type="button" className="btn btn--outline" onClick={() => setConfirmOpen(true)}>
+                Disable
+              </button>
+            )}
+            {anyDirty && (
+              <button type="button" className="btn btn--outline" onClick={() => setForm(toForm(method))}>
+                Reset
+              </button>
+            )}
+            <button
+              type="submit"
+              className="btn btn--primary ws-save-btn"
+              disabled={saving || (!anyDirty && !isNew)}
+            >
+              {saving ? 'Saving…' : isNew ? 'Create method' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <div className="ws-row">
+            <FormField label="Method name" required htmlFor={`mn-${method?.id || 'new'}`}>
+              <input
+                id={`mn-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.name}
+                onChange={e => set('name', e.target.value)}
+                placeholder="e.g. TCG Standard"
+              />
+            </FormField>
+            {isNew && (
+              <FormField
+                label="Key (URL slug)"
+                required
+                hint="Lowercase, no spaces. Cannot be changed after creation."
+                htmlFor={`mk-new`}
+              >
+                <input
+                  id="mk-new"
+                  className="form-input"
+                  value={form.key}
+                  onChange={e => set('key', e.target.value.toLowerCase().replace(/\s+/g, '-'))}
+                  placeholder="e.g. tcg-standard"
+                />
+              </FormField>
+            )}
+          </div>
+
+          <FormField
+            label="Description"
+            htmlFor={`md-${method?.id || 'new'}`}
+            hint="Internal note. Customers never see courier details."
+          >
+            <input
+              id={`md-${method?.id || 'new'}`}
+              className="form-input"
+              value={form.description}
+              onChange={e => set('description', e.target.value)}
+              placeholder="e.g. Delivered in 3-5 business days nationwide"
+            />
+          </FormField>
+
+          <div className="ws-row">
+            <FormField label="Service level" htmlFor={`msl-${method?.id || 'new'}`}>
+              <select
+                id={`msl-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.serviceLevel}
+                onChange={e => set('serviceLevel', e.target.value)}
+              >
+                {SERVICE_LEVELS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Carrier" htmlFor={`mc-${method?.id || 'new'}`}>
+              <select
+                id={`mc-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.carrier}
+                onChange={e => set('carrier', e.target.value)}
+              >
+                {CARRIERS.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </FormField>
+          </div>
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>Courier cost</p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
+              What this courier costs TOCA. Customers pay their delivery zone's fee; each order is assigned the cheapest courier that serves the address.
+            </p>
+
+            <FormField label="Pricing model" htmlFor={`mpm-${method?.id || 'new'}`}>
+              <select
+                id={`mpm-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.pricingModel}
+                onChange={e => set('pricingModel', e.target.value)}
+              >
+                {PRICING_MODELS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+              </select>
+            </FormField>
+
+            {form.pricingModel !== 'FREE' && !needsWeightRates && (
+              <div className="ws-row">
+                <FormField
+                  label="Flat rate (R)"
+                  htmlFor={`mfr-${method?.id || 'new'}`}
+                  hint="Applies below the free threshold"
+                >
+                  <input
+                    id={`mfr-${method?.id || 'new'}`}
+                    type="number" min="0" step="0.01"
+                    className="form-input"
+                    value={form.flatRate}
+                    onChange={e => set('flatRate', e.target.value)}
+                    placeholder="0.00"
+                  />
+                </FormField>
+                {['THRESHOLD', 'FLAT'].includes(form.pricingModel) && (
+                  <FormField
+                    label="Free above (R)"
+                    htmlFor={`mfa-${method?.id || 'new'}`}
+                    hint="Leave blank for no threshold"
+                  >
+                    <input
+                      id={`mfa-${method?.id || 'new'}`}
+                      type="number" min="0" step="0.01"
+                      className="form-input"
+                      value={form.freeAbove}
+                      onChange={e => set('freeAbove', e.target.value)}
+                      placeholder="e.g. 1000"
+                    />
+                  </FormField>
+                )}
+              </div>
+            )}
+
+            {needsWeightRates && (
+              <>
+                <WeightTierEditor
+                  tiers={form.weightRates}
+                  onChange={v => set('weightRates', v)}
+                />
+                {form.pricingModel === 'WEIGHT_TIERED' && (
+                  <FormField
+                    label="Free above (R)"
+                    htmlFor={`mfat-${method?.id || 'new'}`}
+                    hint="Overrides all tiers when cart exceeds this amount"
+                    style={{ marginTop: '12px' }}
+                  >
+                    <input
+                      id={`mfat-${method?.id || 'new'}`}
+                      type="number" min="0" step="0.01"
+                      className="form-input"
+                      value={form.freeAbove}
+                      onChange={e => set('freeAbove', e.target.value)}
+                      placeholder="e.g. 1200"
+                    />
+                  </FormField>
+                )}
+              </>
+            )}
+          </div>
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '12px' }}>Delivery timing</p>
+
+            <div className="ws-row">
+              <FormField label="Min days" htmlFor={`mmin-${method?.id || 'new'}`}>
+                <input
+                  id={`mmin-${method?.id || 'new'}`}
+                  type="number" min="0" className="form-input"
+                  value={form.minDays}
+                  onChange={e => set('minDays', e.target.value)}
+                  placeholder="e.g. 3"
+                />
+              </FormField>
+              <FormField label="Max days" htmlFor={`mmax-${method?.id || 'new'}`}>
+                <input
+                  id={`mmax-${method?.id || 'new'}`}
+                  type="number" min="0" className="form-input"
+                  value={form.maxDays}
+                  onChange={e => set('maxDays', e.target.value)}
+                  placeholder="e.g. 5"
+                />
+              </FormField>
+            </div>
+
+            {form.serviceLevel === 'SAME_DAY' && (
+              <FormField
+                label="Cutoff time"
+                htmlFor={`mct-${method?.id || 'new'}`}
+                hint="Orders placed after this time ship next day"
+              >
+                <input
+                  id={`mct-${method?.id || 'new'}`}
+                  type="time" className="form-input"
+                  value={form.cutoffTime}
+                  onChange={e => set('cutoffTime', e.target.value)}
+                />
+              </FormField>
+            )}
+
+            <FormField
+              label="Tracking URL template"
+              htmlFor={`mtu-${method?.id || 'new'}`}
+              hint="Use {tracking_number} as the placeholder"
+            >
+              <input
+                id={`mtu-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.trackingUrlTemplate}
+                onChange={e => set('trackingUrlTemplate', e.target.value)}
+                placeholder="https://track.example.com/?id={tracking_number}"
+              />
+            </FormField>
+          </div>
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>Eligibility</p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
+              Orders this courier can't take are skipped when TOCA assigns a courier. Leave a limit blank for no limit.
+            </p>
+
+            <div className="ws-row">
+              <FormField label="Destinations" htmlFor={`msc-${method?.id || 'new'}`}>
+                <select
+                  id={`msc-${method?.id || 'new'}`}
+                  className="form-input"
+                  value={form.scope}
+                  onChange={e => set('scope', e.target.value)}
+                >
+                  <option value="DOMESTIC">Domestic (South Africa)</option>
+                  <option value="INTERNATIONAL">International (outside South Africa)</option>
+                </select>
+              </FormField>
+              <FormField label="Max weight (g)" htmlFor={`mmw-${method?.id || 'new'}`}>
+                <input
+                  id={`mmw-${method?.id || 'new'}`}
+                  type="number" min="0" step="1" className="form-input"
+                  value={form.maxWeightGrams}
+                  onChange={e => set('maxWeightGrams', e.target.value)}
+                  placeholder="e.g. 5000"
+                />
+              </FormField>
+            </div>
+
+            <div className="ws-row">
+              {[['maxLengthMm', 'Max length (mm)', 'mml'], ['maxWidthMm', 'Max width (mm)', 'mmwd'], ['maxHeightMm', 'Max height (mm)', 'mmh']].map(([field, label, idp]) => (
+                <FormField key={field} label={label} htmlFor={`${idp}-${method?.id || 'new'}`}>
+                  <input
+                    id={`${idp}-${method?.id || 'new'}`}
+                    type="number" min="0" step="1" className="form-input"
+                    value={form[field]}
+                    onChange={e => set(field, e.target.value)}
+                  />
+                </FormField>
+              ))}
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer', minHeight: '44px' }}>
+              <input
+                type="checkbox"
+                checked={form.allowsPoBox}
+                onChange={e => set('allowsPoBox', e.target.checked)}
+              />
+              Delivers to P.O. boxes and private bags
+            </label>
+          </div>
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <ProvinceCheckboxes
+              label="Province coverage"
+              value={form.provinces}
+              onChange={v => set('provinces', v)}
+            />
+          </div>
+
+          <div className="ws-row" style={{ marginTop: '8px' }}>
+            <FormField label="Sort order" htmlFor={`mso-${method?.id || 'new'}`} hint="Lower numbers appear first">
+              <input
+                id={`mso-${method?.id || 'new'}`}
+                type="number" min="0" className="form-input"
+                value={form.sortOrder}
+                onChange={e => set('sortOrder', e.target.value)}
+              />
+            </FormField>
+            <FormField label="Status" htmlFor={`mact-${method?.id || 'new'}`}>
+              <select
+                id={`mact-${method?.id || 'new'}`}
+                className="form-input"
+                value={form.active ? 'true' : 'false'}
+                onChange={e => set('active', e.target.value === 'true')}
+              >
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </FormField>
+          </div>
+        </div>
+      </WorkspaceCard>
+
+      <ConfirmDelete
+        isOpen={confirmOpen}
+        title={`Disable "${method?.name}"?`}
+        body="This method will no longer be shown at checkout. Existing orders are not affected."
+        confirmLabel="Disable"
+        busy={deleting}
+        destructive
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleDelete}
+      />
+    </>
+  )
+}
+
+// ── Zone card ─────────────────────────────────────────────────────────────────
+function ZoneCard({ zone, onSaved, onDeleted }) {
+  const { showMessage } = useMessaging()
+  const [form, setForm] = useState(() => toZoneForm(zone))
+  const [collapsed, setCollapsed] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const isNew = !zone?.id
+
+  const [saved, setSaved] = useState(() => toZoneForm(zone))
+  const { anyDirty } = useDirtyKeys(form, saved)
+  useBeforeUnloadDirty(anyDirty)
+
+  function set(field, val) { setForm(f => ({ ...f, [field]: val })) }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!form.name) return showMessage('error', 'Validation', 'Zone name is required')
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name,
+        country: form.country || null,
+        postalPattern: form.postalPattern || null,
+        provinces: form.provinces.length ? form.provinces : null,
+        baseRate: parseFloat(form.baseRate) || 0,
+        freeAbove: form.freeAbove !== '' ? parseFloat(form.freeAbove) : null,
+        surcharge: parseFloat(form.surcharge) || 0,
+      }
+      if (isNew) {
+        await adminOpsApi.shipping.zones.create(payload)
+        showMessage('success', 'Created', 'Zone created')
+      } else {
+        await adminOpsApi.shipping.zones.update(zone.id, payload)
+        setSaved(toZoneForm({ ...zone, ...payload }))
+        showMessage('success', 'Saved', 'Zone saved')
+      }
+      onSaved()
+    } catch (err) {
+      showMessage('error', 'Error', err?.response?.data?.error || 'Save failed')
+    } finally { setSaving(false) }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await adminOpsApi.shipping.zones.delete(zone.id)
+      showMessage('success', 'Deleted', 'Zone deleted')
+      onDeleted()
+    } catch {
+      showMessage('error', 'Error', 'Delete failed')
+    } finally { setDeleting(false); setConfirmOpen(false) }
+  }
+
+  return (
+    <>
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={Globe}
+        title={isNew ? 'New delivery zone' : form.name}
+        subtitle={isNew ? null : `${form.country || 'All countries'} · R${form.baseRate || 0} base rate${Number(form.surcharge) > 0 ? ` · R${form.surcharge} surcharge` : ''}`}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed(c => !c)}
+        headerRight={anyDirty ? <WorkspaceDirtyBadge /> : null}
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            {!isNew && (
+              <button type="button" className="btn btn--outline" onClick={() => setConfirmOpen(true)}>Delete</button>
+            )}
+            {anyDirty && (
+              <button type="button" className="btn btn--outline" onClick={() => setForm(toZoneForm(zone))}>Reset</button>
+            )}
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || (!anyDirty && !isNew)}>
+              {saving ? 'Saving…' : isNew ? 'Create zone' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <div className="ws-row">
+            <FormField label="Zone name" required htmlFor={`zn-${zone?.id || 'new'}`}>
+              <input id={`zn-${zone?.id || 'new'}`} className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Remote SA" />
+            </FormField>
+            <FormField label="Country" htmlFor={`zc-${zone?.id || 'new'}`}>
+              <input id={`zc-${zone?.id || 'new'}`} className="form-input" value={form.country} onChange={e => set('country', e.target.value)} placeholder="South Africa" />
+            </FormField>
+          </div>
+
+          <FormField label="Postal code prefix" htmlFor={`zpp-${zone?.id || 'new'}`} hint="Postal codes starting with this prefix match this zone; the longest prefix wins. Leave blank for a country-wide zone.">
+            <input id={`zpp-${zone?.id || 'new'}`} className="form-input" value={form.postalPattern} onChange={e => set('postalPattern', e.target.value)} placeholder="e.g. 8" />
+          </FormField>
+
+          <ProvinceCheckboxes
+            label="Provinces in this zone"
+            allLabel="All / not province-based"
+            value={form.provinces}
+            onChange={v => set('provinces', v)}
+          />
+
+          <div className="ws-row">
+            <FormField label="Base rate (R)" htmlFor={`zbr-${zone?.id || 'new'}`}>
+              <input id={`zbr-${zone?.id || 'new'}`} type="number" min="0" step="0.01" className="form-input" value={form.baseRate} onChange={e => set('baseRate', e.target.value)} placeholder="0.00" />
+            </FormField>
+            <FormField label="Free above (R)" htmlFor={`zfa-${zone?.id || 'new'}`} hint="Leave blank to disable free shipping in this zone">
+              <input id={`zfa-${zone?.id || 'new'}`} type="number" min="0" step="0.01" className="form-input" value={form.freeAbove} onChange={e => set('freeAbove', e.target.value)} placeholder="e.g. 1000" />
+            </FormField>
+          </div>
+
+          <FormField label="Remote surcharge (R)" htmlFor={`zs-${zone?.id || 'new'}`} hint="Added to this zone's base rate">
+            <input id={`zs-${zone?.id || 'new'}`} type="number" min="0" step="0.01" className="form-input" value={form.surcharge} onChange={e => set('surcharge', e.target.value)} placeholder="0.00" />
+          </FormField>
+        </div>
+      </WorkspaceCard>
+
+      <ConfirmDelete
+        isOpen={confirmOpen}
+        title={`Delete zone "${zone?.name}"?`}
+        body="This zone will be removed. Existing orders are not affected."
+        confirmLabel="Delete"
+        busy={deleting}
+        destructive
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleDelete}
+      />
+    </>
+  )
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
+export function ShippingMethods() {
+  const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'methods')
+  const [methods, setMethods] = useState([])
+  const [zones, setZones] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [showNewMethod, setShowNewMethod] = useState(false)
+  const [showNewZone, setShowNewZone] = useState(false)
+
+  const { showMessage } = useMessaging()
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [mRes, zRes] = await Promise.all([
+        adminOpsApi.shipping.methods.list(),
+        adminOpsApi.shipping.zones.list(),
+      ])
+      setMethods(mRes.data || [])
+      setZones(Array.isArray(zRes.data) ? zRes.data : [])
+    } catch {
+      showMessage('error', 'Error', 'Failed to load shipping data')
+    } finally { setLoading(false) }
+  }, [showMessage])
+
+  useEffect(() => { load() }, [load])
+
+  const activeMethods = methods.filter(m => m.active)
+  const inactiveMethods = methods.filter(m => !m.active)
+
+  return (
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={Truck}
+        eyebrow="Fulfilment"
+        title="Shipping & Delivery"
+        sub={`${activeMethods.length} active method${activeMethods.length !== 1 ? 's' : ''} · ${zones.length} delivery zone${zones.length !== 1 ? 's' : ''}`}
+        note="Configure service levels, pricing and coverage rules"
+      />
+
+      <div className="ws-page-actions" style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 0 var(--sp-3)' }}>
+        {activeTab === 'methods' && (
+          <button className="btn btn--primary btn--sm" onClick={() => setShowNewMethod(s => !s)}>
+            <Plus size={15} /> New shipping method
+          </button>
+        )}
+        {activeTab === 'zones' && (
+          <button className="btn btn--primary btn--sm" onClick={() => setShowNewZone(s => !s)}>
+            <Plus size={15} /> New delivery zone
+          </button>
+        )}
       </div>
 
       <WorkspaceTabs
-        tabs={TABS.map((t) => ({ ...t, dirty: anyDirty || !!newDraft }))}
+        tabs={TABS}
         activeId={activeTab}
         onChange={setActiveTab}
-        scrollRef={tabsScrollRef}
-        ariaLabel="Shipping method sections"
-        panelIdPrefix="shipping-panel"
+        scrollRef={scrollRef}
+        ariaLabel="Shipping configuration"
       />
 
-      <FilterBar
-        search={searchTerm}
-        onSearchChange={setSearchTerm}
-        onClear={() => setSearchTerm('')}
-        placeholder="Search by name or key…"
-      />
+      {activeTab === 'methods' && (
+        <div className="ws-stack">
 
-      <div
-        className="ws-stack"
-        role="tabpanel"
-        id={`shipping-panel-${activeTab}`}
-        aria-labelledby={`ws-tab-${activeTab}`}
-      >
-        {newDraft && (
-          <NewCourierCard
-            form={newDraft.form}
-            onField={setNewField}
-            onCancel={closeNewDraft}
-            onSave={submitNew}
-            saving={creating}
-          />
-        )}
+          {showNewMethod && (
+            <MethodCard
+              method={null}
+              onSaved={() => { setShowNewMethod(false); load() }}
+              onDeleted={() => {}}
+            />
+          )}
 
-        {loading ? (
-          <LoadingState label="Loading shipping methods..." />
-        ) : filteredMethods.length === 0 ? (
+          {loading
+            ? <LoadingState label="Loading shipping methods..." />
+            : methods.length === 0 && !showNewMethod
+              ? (
+                <EmptyState
+                  icon={<Truck size={40} />}
+                  title="No shipping methods yet"
+                  description="Add the couriers TOCA uses. Each order is assigned the cheapest one that serves the address."
+                />
+              )
+              : (
+                <>
+                  {activeMethods.map(m => (
+                    <MethodCard key={m.id} method={m} onSaved={load} onDeleted={load} />
+                  ))}
+                  {inactiveMethods.length > 0 && (
+                    <>
+                      <p className="ws-section-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '16px 0 8px' }}>Inactive methods</p>
+                      {inactiveMethods.map(m => (
+                        <MethodCard key={m.id} method={m} onSaved={load} onDeleted={load} />
+                      ))}
+                    </>
+                  )}
+                </>
+              )
+          }
+        </div>
+      )}
+
+      {activeTab === 'zones' && (
+        <div className="ws-stack">
+          {showNewZone && (
+            <ZoneCard
+              zone={null}
+              onSaved={() => { setShowNewZone(false); load() }}
+              onDeleted={() => {}}
+            />
+          )}
+
+          {loading
+            ? <LoadingState label="Loading delivery zones..." />
+            : zones.length === 0 && !showNewZone
+              ? (
+                <EmptyState
+                  icon={<Globe size={40} />}
+                  title="No delivery zones configured"
+                  description="Zones set what customers pay for shipping: a base rate, a free-shipping threshold and an optional remote surcharge."
+                  action={<button className="btn btn--primary" onClick={() => setShowNewZone(true)}><Plus size={14} /> Add zone</button>}
+                />
+              )
+              : zones.map(z => (
+                <ZoneCard key={z.id} zone={z} onSaved={load} onDeleted={load} />
+              ))
+          }
+        </div>
+      )}
+
+      {activeTab === 'collect' && (
+        <div className="ws-stack">
           <EmptyState
-            icon={<Truck size={40} />}
-            title={searchTerm ? 'No matching couriers' : 'No couriers configured'}
-            description={searchTerm ? 'Try a different search term.' : 'Add a courier to enable order dispatch.'}
+            icon={<MapPin size={40} />}
+            title="Collection points coming soon"
+            description="Click & Collect locations will appear here once TOCA has a physical presence. The database model and admin API are ready — this tab will activate when the first location is added."
           />
-        ) : (
-          filteredMethods.map((m) => {
-            const dirty = isMethodDirty(m.id);
-            const busy = !!saving[m.id];
-            const toggling = togglingId === m.id;
-            const form = forms[m.id] || pickFields(m);
-            return (
-              <WorkspaceCard
-                key={m.id}
-                id={`courier-${m.id}`}
-                bodyIdPrefix="shipping"
-                icon={Truck}
-                title={form.name || m.name || 'Unnamed courier'}
-                subtitle={buildCourierSubtitle(m, form)}
-                collapsed={collapsed.has(m.id)}
-                onToggle={() => toggleCollapsed(m.id)}
-                dirty={dirty}
-                headerRight={
-                  <>
-                    {dirty && <WorkspaceDirtyBadge />}
-                    <StatusBadge tone={m.active ? 'success' : 'neutral'} label={m.active ? 'Active' : 'Disabled'} />
-                  </>
-                }
-                footer={
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn--outline btn--sm"
-                      onClick={() => toggleActive(m)}
-                      disabled={busy || toggling || dirty}
-                      title={dirty ? 'Save or reset your changes first' : ''}
-                    >
-                      {toggling ? <Loader2 size={14} className="spin" /> : <Power size={14} />}
-                      <span>{m.active ? 'Disable' : 'Enable'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--outline btn--sm"
-                      onClick={() => askDelete(m)}
-                      disabled={busy}
-                    >
-                      <Trash2 size={14} /> <span>Delete</span>
-                    </button>
-                    {dirty && (
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm ws-reset-btn"
-                        onClick={() => resetMethod(m.id)}
-                        disabled={busy}
-                      >
-                        <RotateCcw size={14} /> <span>Reset</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn--primary ws-save-btn"
-                      disabled={busy || !dirty}
-                      onClick={() => saveMethod(m.id)}
-                      aria-label={`Save ${form.name || m.name}`}
-                    >
-                      {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-                      <span>{busy ? 'Saving…' : 'Save Changes'}</span>
-                    </button>
-                  </>
-                }
-              >
-                <div className="courier-form">
-                  <FormField label="Courier Name" required>
-                    <input type="text" value={form.name} onChange={setField(m.id, 'name')} />
-                  </FormField>
-                  <FormField label="Key (used internally)" hint="Key cannot be changed after creation.">
-                    <input type="text" value={form.key} disabled />
-                  </FormField>
-                  <FormField label="Tracking URL Template" hint="Use {trackingNumber} as a placeholder.">
-                    <input
-                      type="text"
-                      value={form.trackingUrlTemplate}
-                      onChange={setField(m.id, 'trackingUrlTemplate')}
-                      placeholder="https://example.com/track/{trackingNumber}"
-                    />
-                  </FormField>
-                  <FormField label="Estimated Delivery Days">
-                    <input
-                      type="number"
-                      min="1"
-                      value={form.estimatedDays}
-                      onChange={setField(m.id, 'estimatedDays')}
-                      placeholder="3"
-                    />
-                  </FormField>
-                </div>
-              </WorkspaceCard>
-            );
-          })
-        )}
-      </div>
-
-      <ConfirmDelete
-        isOpen={!!deleteTarget}
-        title={deleteTarget ? `Delete "${deleteTarget.name}"?` : 'Delete courier?'}
-        body={<p>Historical orders keep their courier name; this only removes it from future dispatches.</p>}
-        onCancel={cancelDelete}
-        onConfirm={confirmDelete}
-        busy={deleting}
-      />
-
-      <style dangerouslySetInnerHTML={{ __html: `
-        .ws-list-actions {
-          display: flex;
-          justify-content: stretch;
-          margin-bottom: var(--sp-2, 8px);
-        }
-        .ws-list-actions > * { flex: 1; justify-content: center; }
-
-        .courier-form { display: flex; flex-direction: column; gap: var(--sp-3, 12px); }
-
-        @media (min-width: 640px) {
-          .ws-list-actions { justify-content: flex-end; }
-          .ws-list-actions > * { flex: 0 0 auto; }
-        }
-      `}} />
+        </div>
+      )}
     </div>
-  );
+  )
 }
-
-function buildCourierSubtitle(m, form) {
-  const parts = [];
-  parts.push(form.key || m.key);
-  if (form.estimatedDays || m.estimatedDays) parts.push(`Est. ${form.estimatedDays || m.estimatedDays} days`);
-  return parts.join(' · ');
-}
-
-// ── New courier card ──
-function NewCourierCard({ form, onField, onCancel, onSave, saving }) {
-  const canSave = !!form.name?.trim() && !!form.key?.trim() && !saving;
-  return (
-    <WorkspaceCard
-      id="new-courier"
-      bodyIdPrefix="shipping"
-      icon={Plus}
-      title="Add courier"
-      className="ws-card--new"
-      headerRight={
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={onCancel}
-          disabled={saving}
-          aria-label="Cancel"
-        >
-          <X size={14} />
-        </button>
-      }
-      footer={
-        <>
-          <button type="button" className="btn btn--outline btn--sm" onClick={onCancel} disabled={saving}>Cancel</button>
-          <button type="button" className="btn btn--primary ws-save-btn" onClick={onSave} disabled={!canSave}>
-            {saving ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-            <span>{saving ? 'Saving…' : 'Add Courier'}</span>
-          </button>
-        </>
-      }
-    >
-      <div className="courier-form">
-        <FormField label="Courier Name" required>
-          <input type="text" value={form.name} onChange={onField('name')} placeholder="e.g. The Courier Guy" autoFocus />
-        </FormField>
-        <FormField label="Key (used internally, no spaces)" required hint="Auto-derived from the name; edit to customise.">
-          <input type="text" value={form.key} onChange={onField('key')} placeholder="THE_COURIER_GUY" />
-        </FormField>
-        <FormField label="Tracking URL Template" hint="Use {trackingNumber} as a placeholder.">
-          <input type="text" value={form.trackingUrlTemplate} onChange={onField('trackingUrlTemplate')} placeholder="https://example.com/track/{trackingNumber}" />
-        </FormField>
-        <FormField label="Estimated Delivery Days">
-          <input type="number" min="1" value={form.estimatedDays} onChange={onField('estimatedDays')} placeholder="3" />
-        </FormField>
-      </div>
-    </WorkspaceCard>
-  );
-}
-
-export default ShippingMethods;

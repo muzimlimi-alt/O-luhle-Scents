@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense, Component } from 'react';
 import { Outlet, useLocation, useNavigate, Link, NavLink } from 'react-router-dom';
 import { Sidebar, RAIL_KEY } from '../components/Sidebar';
 import { Drawer } from '../components/Drawer';
@@ -24,6 +24,24 @@ const initials = (name) => {
 
 function loadRail() {
   try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; }
+}
+
+class PageErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: '2rem', color: '#f88', background: '#1a1a1a', borderRadius: '8px', margin: '2rem', fontFamily: 'monospace' }}>
+          <h2 style={{ color: '#ff6b6b' }}>Page crashed</h2>
+          <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.85rem' }}>{this.state.error.message}</pre>
+          <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.75rem', color: '#999', marginTop: '1rem' }}>{this.state.error.stack}</pre>
+          <button onClick={() => this.setState({ error: null })} style={{ marginTop: '1rem', padding: '8px 16px', cursor: 'pointer' }}>Retry</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 export function DashboardLayout() {
@@ -176,9 +194,11 @@ export function DashboardLayout() {
 
       <main className="main" id="main" ref={mainRef} tabIndex={-1}>
         <div className="page-container">
-          <Suspense fallback={<div className="page-fallback">Loading…</div>}>
-            <Outlet />
-          </Suspense>
+          <PageErrorBoundary>
+            <Suspense fallback={<div className="page-fallback">Loading…</div>}>
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </div>
       </main>
 

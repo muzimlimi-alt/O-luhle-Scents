@@ -137,6 +137,7 @@
           <button data-tab="profile">Profile</button>
           <button data-tab="privacy">Privacy</button>
           <button data-tab="wishlist">My Favourites</button>
+          <button data-tab="scent-profile">My Scent Profile</button>
           <button class="logout" id="logout-btn">Sign Out</button>
         </nav>
 
@@ -370,6 +371,35 @@
             </div>
             <div id="js-wishlist-grid" class="row g-3" style="margin-top:20px;"></div>
           </div>
+
+          <!-- Scent Profile Tab -->
+          <div class="account-tab" id="tab-scent-profile">
+            <h2 style="margin-bottom:20px;">My Scent Profile</h2>
+            <div id="scent-profile-content">
+              <div id="scent-profile-loading" style="text-align:center;padding:40px;color:var(--color-text-light);">
+                Loading your scent profile...
+              </div>
+              <div id="scent-profile-empty" style="display:none;text-align:center;padding:48px 20px;border:1px dashed var(--color-border);border-radius:var(--radius);">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" width="42" height="42" style="color:var(--color-gold);margin-bottom:12px;">
+                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                </svg>
+                <h3 style="margin:0 0 6px;font-size:1rem;letter-spacing:0.05em;">No scent profile yet</h3>
+                <p style="margin:0 0 18px;color:var(--color-text-light);font-size:0.85rem;">Take our quick fragrance quiz to discover your signature scent style. We'll use your preferences to recommend fragrances you'll love.</p>
+                <a href="discover.html" class="btn btn--sm btn--primary" style="min-width:180px;">Take the Quiz</a>
+              </div>
+              <div id="scent-profile-data" style="display:none;">
+                <div class="scent-profile__summary" id="scent-profile-summary"></div>
+                <div class="scent-profile__actions">
+                  <a href="discover.html" class="btn btn--sm btn--outline-dark">Retake Quiz</a>
+                  <button type="button" class="btn btn--sm btn--outline-dark" id="clear-scent-profile" style="border-color:#c0392b;color:#c0392b;">Clear Profile</button>
+                </div>
+                <div style="margin-top:24px;">
+                  <h3 style="font-size:0.95rem;margin-bottom:16px;">Recommended For You</h3>
+                  <div class="row g-3" id="scent-recommendations"></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -390,67 +420,7 @@
   </div>
 
   <!-- Footer — mirror of the storefront footer (index.html / shop.html). -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer__grid">
-        <div class="footer__brand">
-          <div class="footer__brand-name">TOCA</div>
-          <p>Luxury fragrances from Officina Del Toca. Extrait de parfum crafted for those who appreciate the finer things.</p>
-          <div class="footer__social">
-            <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg></a>
-            <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg></a>
-            <a href="https://tiktok.com" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12a4 4 0 104 4V4a5 5 0 005 5"/></svg></a>
-          </div>
-        </div>
-        <div>
-          <h4>Shop</h4>
-          <div class="footer__links">
-            <a href="shop.html">Shop All</a><br>
-            <a href="shop.html?cat=perfume">Perfumes</a><br>
-            <a href="shop.html?cat=candles">Scented Candles</a><br>
-            <a href="shop.html?cat=bath-salts">Scented Bath Salts</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Support</h4>
-          <div class="footer__links">
-            <a href="guide.html">Fragrance Guide</a><br>
-            <a href="track.html">Track Order</a><br>
-            <a href="quotes.html">Request A Quote</a><br>
-            <a href="index.html#contact">Contact Us</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Customer Policies</h4>
-          <div class="footer__links">
-            <a href="/privacy">Privacy Policy</a><br>
-            <a href="/returns">Return &amp; Refund Policy</a><br>
-            <a href="/terms">Terms of Service</a><br>
-            <a href="/shipping">Shipping &amp; Delivery</a><br>
-            <a href="/cookies">Cookie Policy</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Contact</h4>
-          <div class="footer__links">
-            <a href="tel:0761112096" class="footer__contact-link" aria-label="Call us">076 111 2096</a><br>
-            <a href="mailto:info@toca.co.za">info@toca.co.za</a><br>
-            <a href="#" style="pointer-events:none;">South Africa</a><br>
-          </div>
-        </div>
-      </div>
-      <div class="footer__bottom">
-        <span>&copy; 2026 TOCA (Pty) Ltd. All rights reserved.</span>
-        <span class="footer__bottom-links">
-          <button class="js-open-cookies" aria-label="Manage cookie preferences">Cookie Preferences</button>
-          <span class="footer__dot" aria-hidden="true">&middot;</span>
-          <a href="/admin/login">Admin</a>
-          <span class="footer__dot" aria-hidden="true">&middot;</span>
-          <span class="footer__credit">Site by <a href="https://culchar.co.za" target="_blank" rel="noopener noreferrer">Cul.Char</a></span>
-        </span>
-      </div>
-    </div>
-  </footer>
+  <footer class="footer"></footer>
 
   <!-- Cart overlay + panel — js/app.js wires the open/close handlers; the
        header's cart icon (added by js/header.js) uses .js-open-cart. -->
@@ -462,6 +432,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="js-cart-nudge"></div>
     <div class="cart-panel__items"></div>
     <div class="cart-panel__footer">
       <div class="cart-panel__total">
@@ -482,6 +453,7 @@
        markup), header.js (navbar icons). Order matters: nav.js inserts the
        .nav-icons container that header.js then fills. -->
   <script src="js/app.js"></script>
+  <script src="js/features.js"></script>
   <script src="js/footer.js"></script>
   <script src="js/cookie-consent.js"></script>
   <script src="js/password-toggle.js"></script>
@@ -1419,6 +1391,83 @@
         if (btn) btn.click();
       });
     });
+
+    // ── Scent Profile Tab ───────────────────────────────────────────────
+    async function loadScentProfile() {
+      var loadingEl = document.getElementById('scent-profile-loading');
+      var emptyEl = document.getElementById('scent-profile-empty');
+      var dataEl = document.getElementById('scent-profile-data');
+      var summaryEl = document.getElementById('scent-profile-summary');
+      var recsGrid = document.getElementById('scent-recommendations');
+      if (!loadingEl) return;
+
+      try {
+        var token = getToken();
+        if (!token) { loadingEl.style.display = 'none'; emptyEl.style.display = ''; return; }
+        var res = await fetch('/api/scent-profile', { headers: { Authorization: 'Bearer ' + token } });
+        var profile = res.ok ? await res.json() : null;
+        loadingEl.style.display = 'none';
+
+        if (!profile) {
+          emptyEl.style.display = '';
+          return;
+        }
+
+        emptyEl.style.display = 'none';
+        dataEl.style.display = '';
+
+        var prefs = profile.preferences || {};
+        var html = '';
+        if (prefs.scentFamilies && prefs.scentFamilies.length) {
+          html += '<div class="scent-profile__card"><div class="scent-profile__card-label">Scent Families</div><div class="scent-profile__chips">' +
+            prefs.scentFamilies.map(function (f) { return '<span class="scent-profile__chip">' + f + '</span>'; }).join('') + '</div></div>';
+        }
+        if (prefs.intensity) {
+          html += '<div class="scent-profile__card"><div class="scent-profile__card-label">Intensity</div><div class="scent-profile__card-value">' + prefs.intensity + '</div></div>';
+        }
+        if (prefs.occasions && prefs.occasions.length) {
+          html += '<div class="scent-profile__card"><div class="scent-profile__card-label">Occasions</div><div class="scent-profile__chips">' +
+            prefs.occasions.map(function (o) { return '<span class="scent-profile__chip">' + o + '</span>'; }).join('') + '</div></div>';
+        }
+        if (prefs.mood) {
+          html += '<div class="scent-profile__card"><div class="scent-profile__card-label">Mood</div><div class="scent-profile__card-value">' + prefs.mood + '</div></div>';
+        }
+        if (prefs.notes && prefs.notes.length) {
+          html += '<div class="scent-profile__card"><div class="scent-profile__card-label">Preferred Notes</div><div class="scent-profile__chips">' +
+            prefs.notes.map(function (n) { return '<span class="scent-profile__chip">' + n + '</span>'; }).join('') + '</div></div>';
+        }
+        summaryEl.innerHTML = html || '<p style="color:var(--color-text-light);">Complete the quiz to build your profile.</p>';
+
+        // Load recommendations based on scent families
+        if (prefs.scentFamilies && prefs.scentFamilies.length && typeof window.renderProducts === 'function') {
+          var query = prefs.scentFamilies.map(function (f) { return 'scentFamily=' + encodeURIComponent(f); }).join('&');
+          var currency = localStorage.getItem('toca_currency') || 'ZAR';
+          var prodRes = await fetch('/api/products?' + query + '&limit=4&currency=' + currency);
+          if (prodRes.ok) {
+            var data = await prodRes.json();
+            var products = data.products || data;
+            if (products.length) {
+              window.renderProducts('scent-recommendations', products);
+            }
+          }
+        }
+      } catch (err) {
+        loadingEl.style.display = 'none';
+        emptyEl.style.display = '';
+        console.warn('[account] scent profile load failed', err);
+      }
+    }
+
+    document.getElementById('clear-scent-profile')?.addEventListener('click', async function () {
+      if (!confirm('Clear your scent profile? You can retake the quiz any time.')) return;
+      var token = getToken();
+      if (!token) return;
+      await fetch('/api/scent-profile', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+      document.getElementById('scent-profile-data').style.display = 'none';
+      document.getElementById('scent-profile-empty').style.display = '';
+    });
+
+    document.querySelector('.account-nav button[data-tab="scent-profile"]')?.addEventListener('click', loadScentProfile);
 
     if (getToken()) {
       loadOverview();

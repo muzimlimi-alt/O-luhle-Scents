@@ -396,12 +396,17 @@ export async function sendCampaignBroadcast(email, unsubscribeToken, campaign) {
   const BASE = process.env.SERVER_URL || 'http://localhost:3000'
   const unsubUrl = `${BASE}/unsubscribe.html?token=${unsubscribeToken}`
   
-  // Format attachments for Nodemailer
+  // Format attachments for Nodemailer. att.path may be an absolute OS path
+  // (legacy uploads) or just a filename (new uploads that no longer leak the
+  // server's filesystem structure). Resolve relative names against the
+  // campaign_attachments directory.
   let formattedAttachments = []
   if (campaign.attachments && Array.isArray(campaign.attachments)) {
+    const { join, isAbsolute } = await import('path')
+    const attachDir = join(process.cwd(), 'tmp', 'campaign_attachments')
     formattedAttachments = campaign.attachments.map(att => ({
       filename: att.filename,
-      path: att.path,
+      path: isAbsolute(att.path) ? att.path : join(attachDir, att.path),
       contentType: att.mimetype
     }))
   }

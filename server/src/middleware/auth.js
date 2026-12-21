@@ -10,7 +10,7 @@ export function requireAuth(req, res, next) {
 
   const token = header.slice(7)
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET)
+    req.user = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
     req.token = token
     next()
   } catch {
@@ -47,7 +47,7 @@ export async function getAdminFromRequest(req) {
   if (!header?.startsWith('Bearer ')) return null
   const token = header.slice(7)
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET)
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })
     if (decoded.type === 'customer') return null
     if (!VALID_ADMIN_ROLES.includes(decoded.role?.toLowerCase())) return null
     if (!(await hasLiveSession(token))) return null

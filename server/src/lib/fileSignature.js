@@ -13,6 +13,9 @@ const SIGNATURES = {
   'image/png': [[{ offset: 0, bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] }]],
   'image/webp': [[{ offset: 0, bytes: [0x52, 0x49, 0x46, 0x46] }, { offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] }]],
   'application/pdf': [[{ offset: 0, bytes: [0x25, 0x50, 0x44, 0x46] }]], // "%PDF"
+  'video/mp4': [[{ offset: 4, bytes: [0x66, 0x74, 0x79, 0x70] }]], // "ftyp" at offset 4
+  'video/webm': [[{ offset: 0, bytes: [0x1A, 0x45, 0xDF, 0xA3] }]], // EBML header
+  'video/quicktime': [[{ offset: 4, bytes: [0x66, 0x74, 0x79, 0x70] }]], // "ftyp" (same container family as mp4)
 }
 
 export function matchesFileSignature(filePath, expectedMimeType) {

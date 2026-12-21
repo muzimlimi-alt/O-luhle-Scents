@@ -135,14 +135,17 @@ export function getOrder(id) {
   return apiFetch(`/api/orders/${id}`)
 }
 
-export function getShippingEstimate(country, postalCode, subtotal) {
-  const qs = new URLSearchParams({ country, postalCode, subtotal }).toString()
+export function getShippingEstimate({ country = 'South Africa', province, postalCode, subtotal, weightGrams } = {}) {
+  const params = { country, subtotal: String(subtotal || 0) }
+  if (province)    params.province    = province
+  if (postalCode)  params.postalCode  = postalCode
+  if (weightGrams) params.weightGrams = String(weightGrams)
+  const qs = new URLSearchParams(params).toString()
   return apiFetch(`/api/orders/shipping/estimate?${qs}`)
 }
 
-// Live coupon/tax preview shown in the checkout summary before payment —
-// see POST /api/orders/preview for why shipping cost isn't part of this
-// (that stays the client-selected delivery-method price for now).
+// Live coupon/tax/shipping preview shown in the checkout summary before payment.
+// The preview endpoint uses the same shipping engine as order creation.
 export function getOrderPreview(payload) {
   return apiFetch('/api/orders/preview', { method: 'POST', body: JSON.stringify(payload) })
 }

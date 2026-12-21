@@ -74,6 +74,7 @@
           <p class="product-info__brand">Officina Del Toca · Extrait de Parfum</p>
           <h1 class="product-info__name">Product Name</h1>
           <div class="product-info__price">R0</div>
+          <div id="pdp-promo-label" class="pdp-promo-label" hidden></div>
           <p class="product-info__desc">Description loading...</p>
 
           <!-- Size Options -->
@@ -96,9 +97,15 @@
           <!-- Actions -->
           <div class="product-actions" style="display:flex;gap:12px;align-items:center;">
             <button class="btn btn--primary btn--lg btn-add-cart" style="flex:1;">Add to Cart</button>
-            <button class="btn btn--outline-dark btn--lg js-pdp-wishlist" aria-label="Save to favourites" title="Save to favourites" style="padding:0;width:52px;min-width:52px;display:inline-flex;align-items:center;justify-content:center;">
+            <button class="btn btn--outline-dark btn--lg btn--icon-sq js-pdp-wishlist" aria-label="Save to favourites" title="Save to favourites">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+            </button>
+            <button type="button" class="btn btn--outline-dark btn--lg btn--icon-sq" id="shareProductBtn" aria-label="Share this product" title="Share this product" style="display:none;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">
+                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
               </svg>
             </button>
           </div>
@@ -121,7 +128,7 @@
             <summary style="outline: none; list-style: none; display: flex; justify-content: space-between; align-items: center; color: var(--color-gold-dark); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 500;">
               <span>Aromatic Architecture</span> <span style="font-size: 1.2rem; font-weight: 300;">+</span>
             </summary>
-            <div class="pyramid-grid" style="display: flex; flex-direction: column; gap: 16px; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--color-border-light);">
+            <div class="pyramid-grid" style="display: flex; flex-direction: column; gap: 16px; margin-top: 20px;">
               <div class="pyramid-item" id="note-top">
                 <strong style="font-size: 0.7rem; color: var(--color-gold); text-transform: uppercase; letter-spacing: 0.1em; display:block; margin-bottom: 4px;">Top Notes (Immediate)</strong>
                 <p style="margin: 0; color: var(--color-text-light); line-height: 1.5; font-size: 0.85rem;"></p>
@@ -136,6 +143,15 @@
               </div>
             </div>
           </details>
+          <!-- Back-in-stock alert (shown for sold-out variants) -->
+          <div id="notify-me-container" style="display:none;margin-top:12px;"></div>
+
+          <!-- Discovery set banner (shown for GIFT_SET products) -->
+          <div id="discovery-banner" style="display:none;margin-top:16px;"></div>
+
+          <!-- Bundle contents (shown for GIFT_SET products) -->
+          <div id="bundle-contents" style="display:none;margin-top:12px;"></div>
+
           <style>details > summary::-webkit-details-marker { display: none; }</style>
         </div>
       </div>
@@ -187,67 +203,19 @@
     </div>
   </section>
 
-  <!-- Footer -->
-  <footer class="footer">
+  <!-- Recently Viewed -->
+  <section class="recently-viewed section" hidden>
     <div class="container">
-      <div class="footer__grid">
-        <div class="footer__brand">
-          <div class="footer__brand-name">TOCA</div>
-          <p data-content="footer_note">Luxury fragrances from Officina Del Toca. Extrait de parfum crafted for those who appreciate the finer things.</p>
-          <div class="footer__social">
-            <a href="#" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg></a>
-            <a href="#" aria-label="Facebook"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg></a>
-          </div>
-        </div>
-        <div>
-          <h4>Shop</h4>
-          <div class="footer__links">
-            <a href="shop.html">Shop All</a><br>
-            <a href="shop.html?cat=perfume">Perfumes</a><br>
-            <a href="shop.html?cat=candles">Scented Candles</a><br>
-            <a href="shop.html?cat=bath-salts">Scented Bath Salts</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Support</h4>
-          <div class="footer__links">
-            <a href="guide.html" aria-label="View Fragrance Guide">Fragrance Guide</a><br>
-            <a href="track.html" aria-label="Track Order">Track Order</a><br>
-            <a href="quotes.html" aria-label="Request A Quote">Request A Quote</a><br>
-            <a href="index.html#contact" aria-label="Contact us">Contact Us</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Customer Policies</h4>
-          <div class="footer__links">
-            <a href="/privacy" aria-label="Privacy Policy">Privacy Policy</a><br>
-            <a href="/returns" aria-label="Return & Refund Policy">Return &amp; Refund Policy</a><br>
-            <a href="/terms" aria-label="Terms of Service">Terms of Service</a><br>
-            <a href="/shipping" aria-label="Shipping & Delivery">Shipping &amp; Delivery</a><br>
-            <a href="/cookies" aria-label="Cookie Policy">Cookie Policy</a><br>
-          </div>
-        </div>
-        <div>
-          <h4>Contact</h4>
-          <div class="footer__links">
-            <a href="tel:0761112096" class="footer__contact-link" aria-label="Call us">076 111 2096</a><br>
-            <a href="mailto:info@toca.co.za" aria-label="Email us">info@toca.co.za</a><br>
-            <a href="#" style="pointer-events:none;">South Africa</a><br>
-          </div>
-        </div>
+      <div class="text-center reveal" style="margin-bottom:32px;">
+        <p class="section-label">Recently Viewed</p>
+        <h2>Continue Exploring</h2>
       </div>
-      <div class="footer__bottom">
-        <span>&copy; 2026 TOCA (Pty) Ltd. All rights reserved.</span>
-        <span class="footer__bottom-links">
-          <button class="js-open-cookies" aria-label="Manage cookie preferences">Cookie Preferences</button>
-          <span class="footer__dot" aria-hidden="true">&middot;</span>
-          <a href="/admin/login">Admin</a>
-          <span class="footer__dot" aria-hidden="true">&middot;</span>
-          <span class="footer__credit">Site by <a href="https://culchar.co.za" target="_blank" rel="noopener noreferrer">Cul.Char</a></span>
-        </span>
-      </div>
+      <div class="recently-viewed__scroll" id="recently-viewed-products"></div>
     </div>
-  </footer>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer"></footer>
 
   <!-- Cart Panel -->
   <div class="cart-overlay"></div>
@@ -258,6 +226,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="js-cart-nudge"></div>
     <div class="cart-panel__items"></div>
     <div class="cart-panel__footer">
       <div class="cart-panel__total">
@@ -274,6 +243,7 @@
   </button>
 
   <script src="js/app.js"></script>
+  <script src="js/features.js"></script>
   <script src="js/footer.js"></script>
   <script src="js/cookie-consent.js"></script>
   <script src="js/product-detail.js" type="module"></script>

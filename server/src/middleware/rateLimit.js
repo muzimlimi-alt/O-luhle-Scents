@@ -61,3 +61,23 @@ export const testimonialLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many submissions. Please try again later.' },
 })
+
+// Order creation — prevents order-spam from a single IP. Generous enough for
+// a household placing several orders, tight enough to stop a scraper.
+export const orderCreationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many orders. Please try again later.' },
+})
+
+// Cart/preview endpoints — these hit the DB on every call. Cap per-IP so an
+// abusive client can't exhaust DB connections or rack up currency-conversion calls.
+export const cartLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down.' },
+})

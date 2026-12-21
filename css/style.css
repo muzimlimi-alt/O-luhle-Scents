@@ -644,6 +644,24 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 
 .btn--sm { padding: 10px 24px; font-size: 0.68rem; }
 .btn--lg { padding: 18px 48px; font-size: 0.76rem; }
+.btn.btn--icon-sq {
+  padding: 0;
+  width: 52px;
+  min-width: 52px;
+  max-width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn.btn--icon-sq:hover {
+  background: var(--color-gold);
+  border-color: var(--color-gold);
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(184, 155, 106, 0.3);
+}
 .btn--full { width: 100%; }
 
 .btn svg { width: 16px; height: 16px; }
@@ -800,6 +818,184 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   font-weight: 500;
   color: var(--color-gold-dark);
 }
+.product-card__price--original {
+  text-decoration: line-through;
+  color: var(--color-muted, #999);
+  font-weight: 400;
+  margin-right: 6px;
+}
+.product-card__sale-badge {
+  display: inline-block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--color-gold-dark, #8B6914);
+  padding: 2px 8px;
+  border-radius: 2px;
+  margin-top: 4px;
+}
+
+/* --- PDP Promotion Pricing --- */
+.product-info__price--original {
+  text-decoration: line-through;
+  color: var(--color-muted, #999);
+  font-weight: 400;
+  margin-right: 8px;
+  font-size: 0.9em;
+}
+.product-info__sale-badge {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--color-gold-dark, #8B6914);
+  padding: 3px 10px;
+  border-radius: 2px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.pdp-promo-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-gold-dark, #8B6914);
+  margin-top: 4px;
+  margin-bottom: 2px;
+}
+
+/* --- Sale Page --- */
+.sale-hero {
+  text-align: center;
+  padding: 48px 0 32px;
+  background: var(--color-bg, #fff);
+}
+.sale-hero__title {
+  font-family: var(--font-heading, 'Cormorant Garamond', serif);
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.sale-hero__subtitle {
+  font-size: 0.85rem;
+  color: var(--color-muted, #999);
+  letter-spacing: 0.04em;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.sale-empty {
+  text-align: center;
+  padding: 80px 20px;
+  color: var(--color-muted, #999);
+}
+.sale-empty h3 {
+  font-family: var(--font-heading, 'Cormorant Garamond', serif);
+  font-weight: 400;
+  margin-bottom: 8px;
+}
+
+/* --- Announcement Bar --- */
+.announcement-bar {
+  background: var(--color-dark, #1a1a1a);
+  color: #fff;
+  text-align: center;
+  padding: 10px 16px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  position: relative;
+  z-index: 1001;
+}
+.announcement-bar a {
+  color: var(--color-gold, #b8860b);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.announcement-bar__close {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 4px;
+  opacity: 0.6;
+}
+.announcement-bar__close:hover { opacity: 1; }
+
+/* --- Cart Promo Code --- */
+.cart-promo {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-light, #eee);
+}
+.cart-promo__input-wrap {
+  display: flex;
+  gap: 8px;
+}
+.cart-promo__input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border, #ddd);
+  font-size: 0.8rem;
+  font-family: inherit;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--color-bg, #fff);
+  color: var(--color-text);
+  transition: border-color 0.2s;
+}
+.cart-promo__input:focus {
+  outline: none;
+  border-color: var(--color-gold, #b8860b);
+}
+.cart-promo__btn {
+  white-space: nowrap;
+  letter-spacing: 0.06em;
+}
+.cart-promo__status {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+.cart-promo__status--success {
+  color: var(--color-success, #2e7d32);
+}
+.cart-promo__status--error {
+  color: var(--color-error, #c62828);
+}
+.cart-promo__applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--color-bg-alt, #f9f7f2);
+  border: 1px solid var(--color-gold, #b8860b);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cart-promo__remove {
+  background: none;
+  border: none;
+  color: var(--color-muted, #999);
+  cursor: pointer;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  font-family: inherit;
+}
+.cart-promo__remove:hover { color: var(--color-text); }
 
 /* --- Category Banners --- */
 .categories {
@@ -2575,6 +2771,43 @@ html.search-open, html.search-open body { overflow: hidden; }
 .js-pdp-wishlist.product-card__wishlist--saved {
   color: #c0392b;
   border-color: #c0392b;
+}
+
+/* Share button on product cards */
+.product-card__share {
+  position: absolute;
+  top: 48px;
+  right: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255,255,255,0.88);
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.18s ease, transform 0.18s ease, background 0.15s;
+  color: var(--color-text-light);
+}
+.product-card:hover .product-card__share,
+.product-card:focus-within .product-card__share {
+  opacity: 1;
+  transform: scale(1);
+}
+.product-card__share:hover {
+  background: #fff;
+  color: var(--color-gold);
+}
+.product-card__share--copied {
+  opacity: 1 !important;
+  transform: scale(1) !important;
+  color: var(--color-gold);
+  background: rgba(255,255,255,0.95);
 }
 
 /* Wishlist icon in header nav */

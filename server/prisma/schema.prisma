@@ -124,6 +124,10 @@ model Product {
   pairedWith           ProductPairing[]        @relation("PairingTarget")
   reviews              ProductReview[]
   wishlistItems        WishlistItem[]
+  backInStockAlerts    BackInStockAlert[]
+  bundleContents       BundleItem[]            @relation("BundleContents")
+  bundledIn            BundleItem[]            @relation("BundledIn")
+  promotions           PromotionProduct[]
 
   supplier  Supplier?        @relation(fields: [supplierId], references: [id])
   createdAt DateTime         @default(now()) @map("created_at")
@@ -155,7 +159,8 @@ model Collection {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  products ProductCollection[]
+  products   ProductCollection[]
+  promotions PromotionCollection[]
 
   @@map("collections")
 }
@@ -315,6 +320,10 @@ model ProductVariant {
   uom              String                  @default("ml") @db.VarChar(20)
   volume           Int                     @default(0)
   weightGrams      Int?                    @map("weight_grams")
+  // Parcel dimensions in millimetres — used for DIM weight (L×W×H÷5000 = grams)
+  lengthMm         Int?                    @map("length_mm")
+  widthMm          Int?                    @map("width_mm")
+  heightMm         Int?                    @map("height_mm")
   createdAt        DateTime                @default(now()) @map("created_at")
   updatedAt        DateTime                @updatedAt @map("updated_at")
   inventory        Inventory?
@@ -325,7 +334,9 @@ model ProductVariant {
   reservations     InventoryReservation[]
   attributeValues  VariantAttributeValue[]
   media            ProductMedia[]
-  exchangeRequests ExchangeRequest[]
+  exchangeRequests    ExchangeRequest[]
+  backInStockAlerts   BackInStockAlert[]
+  bundleItems         BundleItem[]
 
   @@index([productId])
   @@map("product_variants")
@@ -423,6 +434,8 @@ model Customer {
   dataSubjectRequests    DataSubjectRequest[]
   reviews                ProductReview[]
   wishlists              Wishlist[]
+  scentProfile           ScentProfile?
+  backInStockAlerts      BackInStockAlert[]
 
   @@map("customers")
 }
@@ -462,6 +475,10 @@ model Order {
   shippingCost      Decimal   @default(0) @map("shipping_cost") @db.Decimal(10, 2)
   shippingAddressId String?   @map("shipping_address_id") @db.Uuid
   shippingAddress   Address?  @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
+  // Shipping method link + snapshot (snapshot preserves pricing at order time)
+  shippingMethodId  String?   @map("shipping_method_id") @db.Uuid
+  shippingMethod    ShippingMethod? @relation(fields: [shippingMethodId], references: [id])
+  shippingSnapshot  Json?     @map("shipping_snapshot")
   billingAddressId  String?   @map("billing_address_id") @db.Uuid
   billingAddress    Address?  @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
 
@@ -478,12 +495,14 @@ model Order {
   quote   Quote?  @relation(fields: [quoteId], references: [id])
 
   // Pricing breakdown
-  couponId       String?  @map("coupon_id") @db.Uuid
-  coupon         Coupon?  @relation(fields: [couponId], references: [id])
-  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(10, 2)
-  taxRateId      String?  @map("tax_rate_id") @db.Uuid
-  taxRate        TaxRate? @relation(fields: [taxRateId], references: [id])
-  taxAmount      Decimal  @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  couponId       String?    @map("coupon_id") @db.Uuid
+  coupon         Coupon?    @relation(fields: [couponId], references: [id])
+  discountAmount Decimal    @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  promotionId    String?    @map("promotion_id") @db.Uuid
+  promotion      Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  taxRateId      String?    @map("tax_rate_id") @db.Uuid
+  taxRate        TaxRate?   @relation(fields: [taxRateId], references: [id])
+  taxAmount      Decimal    @default(0) @map("tax_amount") @db.Decimal(10, 2)
 
   notes              String?
   internalNotes      String?                @map("internal_notes")
@@ -534,6 +553,14 @@ model OrderItem {
   // for ProductVariant.packagingCost/labellingCost.
   packagingCostAtPurchase Decimal? @map("packaging_cost_at_purchase") @db.Decimal(10, 2)
   labellingCostAtPurchase Decimal? @map("labelling_cost_at_purchase") @db.Decimal(10, 2)
+
+  // Promotion snapshot — frozen at purchase so historical orders stay accurate
+  discountAmount       Decimal?   @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  originalPrice        Decimal?   @map("original_price") @db.Decimal(10, 2)
+  promotionId          String?    @map("promotion_id") @db.Uuid
+  promotion            Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  promotionName        String?    @map("promotion_name") @db.VarChar(150)
+  promotionCode        String?    @map("promotion_code") @db.VarChar(50)
 
   @@index([orderId])
   @@index([variantId])
@@ -821,8 +848,12 @@ model ShippingZone {
   name          String   @unique @db.VarChar(100)
   country       String?  @db.VarChar(100)
   postalPattern String?  @map("postal_pattern") @db.VarChar(255)
+  // SA province codes covered by this zone, e.g. ["NC","LP","EC"] for remote
+  provinces     Json?
   baseRate      Decimal  @map("base_rate") @db.Decimal(10, 2)
   freeAbove     Decimal? @map("free_above") @db.Decimal(10, 2)
+  // Extra surcharge added on top of method flatRate for this zone (remote areas)
+  surcharge     Decimal  @default(0) @db.Decimal(10, 2)
   createdAt     DateTime @default(now()) @map("created_at")
 
   @@map("shipping_zones")
@@ -897,6 +928,7 @@ model Category {
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
   products     Product[]
+  promotions   PromotionCategory[]
 
   @@index([parentId, displayOrder])
   @@map("categories")
@@ -955,15 +987,77 @@ model TaxRate {
 // logisticsService.js — single source of truth for the fulfillment courier
 // list (Order.courierName stays a plain string snapshot, unchanged, so
 // existing orders/behavior are untouched).
+// ── 29b. COLLECTION_POINTS ───────────────────────────────────────────────────
+// Physical pick-up locations (Click & Collect). Stubbed — not yet exposed
+// at checkout, but admin-configurable and schema-ready.
+model CollectionPoint {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(100)
+  addressLine1 String   @map("address_line1") @db.VarChar(255)
+  addressLine2 String?  @map("address_line2") @db.VarChar(255)
+  city         String   @db.VarChar(100)
+  province     String   @db.VarChar(5)   // GP, WC, KZN …
+  postalCode   String   @map("postal_code") @db.VarChar(10)
+  phone        String?  @db.VarChar(50)
+  openingHours String?  @map("opening_hours") @db.VarChar(500)
+  instructions String?  @db.VarChar(1000)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("collection_points")
+}
+
 model ShippingMethod {
   id                  String   @id @default(uuid()) @db.Uuid
   key                 String   @unique @db.VarChar(50)
   name                String   @db.VarChar(100)
+  description         String?  @db.VarChar(500)
+
+  // Service classification
+  // STANDARD | EXPRESS | SAME_DAY | ECONOMY | CLICK_COLLECT | LOCAL_DELIVERY
+  serviceLevel        String   @default("STANDARD") @map("service_level") @db.VarChar(30)
+  // MANUAL | TCG | ARAMEX | PAXI | PARGO | BOBGO | RAM | FASTWAY | DPD
+  carrier             String   @default("MANUAL") @db.VarChar(50)
+
+  // Pricing model
+  // FLAT | FREE | THRESHOLD | WEIGHT_BASED | WEIGHT_TIERED
+  pricingModel        String   @default("FLAT") @map("pricing_model") @db.VarChar(30)
+  flatRate            Decimal  @default(0) @map("flat_rate") @db.Decimal(10, 2)
+  freeAbove           Decimal? @map("free_above") @db.Decimal(10, 2)
+  // WEIGHT_TIERED: [{upToGrams: 500, rate: 80}, {upToGrams: 2000, rate: 120}, ...]
+  weightRates         Json?    @map("weight_rates")
+
+  // Delivery timing
+  minDays             Int?     @map("min_days")
+  maxDays             Int?     @map("max_days")
+  // HH:MM — only for SAME_DAY; orders placed after this time ship next day
+  cutoffTime          String?  @map("cutoff_time") @db.VarChar(10)
+
+  // SA province coverage — null means all provinces (and international)
+  // e.g. ["WC", "GP", "KZN"] to restrict to specific provinces
+  provinces           Json?
+
+  // Eligibility — checked when TOCA assigns a courier to an order.
+  // DOMESTIC = South Africa only, INTERNATIONAL = outside South Africa.
+  scope               String   @default("DOMESTIC") @db.VarChar(20)
+  allowsPoBox         Boolean  @default(true) @map("allows_po_box")
+  // Parcel limits; null = no limit. Items may be rotated to fit.
+  maxWeightGrams      Int?     @map("max_weight_grams")
+  maxLengthMm         Int?     @map("max_length_mm")
+  maxWidthMm          Int?     @map("max_width_mm")
+  maxHeightMm         Int?     @map("max_height_mm")
+
+  // Legacy fields — kept for backward compatibility
   trackingUrlTemplate String?  @map("tracking_url_template")
   estimatedDays       Int?     @map("estimated_days")
+
+  sortOrder           Int      @default(0) @map("sort_order")
   active              Boolean  @default(true)
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
+
+  orders              Order[]
 
   @@map("shipping_methods")
 }
@@ -1491,9 +1585,138 @@ model HomepageCampaign {
   priority      Int       @default(0)
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
+  promotions    Promotion[]
 
   @@index([isActive, startsAt, endsAt])
   @@map("homepage_campaigns")
+}
+
+// ── 51b. PROMOTIONS — discount rules engine ─────────────────────────────────
+
+enum PromotionStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  EXPIRED
+  ARCHIVED
+}
+
+enum PromotionType {
+  PRODUCT        // specific products/variants
+  CATEGORY       // all products in selected categories
+  COLLECTION     // all products in selected collections
+  CART           // cart-wide (subtotal threshold, etc.)
+  CODE           // requires a promo code at checkout
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum StackPolicy {
+  NONE           // never stacks with other promotions
+  SAME_TYPE      // stacks only with same PromotionType
+  ANY            // stacks with any other promotion
+}
+
+model Promotion {
+  id               String          @id @default(uuid()) @db.Uuid
+  name             String          @db.VarChar(150)
+  slug             String          @unique @db.VarChar(180)
+  description      String?
+  publicLabel      String?         @map("public_label") @db.VarChar(200)
+
+  status           PromotionStatus @default(DRAFT)
+  promotionType    PromotionType   @map("promotion_type")
+  discountType     DiscountType    @map("discount_type")
+  discountValue    Decimal         @map("discount_value") @db.Decimal(10, 2)
+  maxDiscount      Decimal?        @map("max_discount") @db.Decimal(10, 2)
+
+  startsAt         DateTime        @map("starts_at")
+  endsAt           DateTime?       @map("ends_at")
+
+  minSpend         Decimal?        @map("min_spend") @db.Decimal(10, 2)
+  minQuantity      Int?            @map("min_quantity")
+  usageLimit       Int?            @map("usage_limit")
+  usedCount        Int             @default(0) @map("used_count")
+  perCustomerLimit Int?            @map("per_customer_limit")
+
+  code             String?         @unique @db.VarChar(50)
+  priority         Int             @default(0)
+  stackPolicy      StackPolicy     @default(NONE) @map("stack_policy")
+  excludeSaleItems Boolean         @default(false) @map("exclude_sale_items")
+
+  // Optional link to a marketing campaign (hero/landing page)
+  campaignId       String?         @map("campaign_id") @db.Uuid
+  campaign         HomepageCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  // Targeting
+  products         PromotionProduct[]
+  categories       PromotionCategory[]
+  collections      PromotionCollection[]
+
+  // Usage tracking
+  usages           PromotionUsage[]
+
+  // Order snapshots
+  orderItems       OrderItem[]
+  orders           Order[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([code])
+  @@index([campaignId])
+  @@map("promotions")
+}
+
+model PromotionProduct {
+  promotionId String    @map("promotion_id") @db.Uuid
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  productId   String    @map("product_id") @db.Uuid
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, productId])
+  @@index([productId])
+  @@map("promotion_products")
+}
+
+model PromotionCategory {
+  promotionId String    @map("promotion_id") @db.Uuid
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  categoryId  String    @map("category_id") @db.Uuid
+  category    Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, categoryId])
+  @@index([categoryId])
+  @@map("promotion_categories")
+}
+
+model PromotionCollection {
+  promotionId  String     @map("promotion_id") @db.Uuid
+  promotion    Promotion  @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  collectionId String     @map("collection_id") @db.Uuid
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, collectionId])
+  @@index([collectionId])
+  @@map("promotion_collections")
+}
+
+model PromotionUsage {
+  id          String    @id @default(uuid()) @db.Uuid
+  promotionId String    @map("promotion_id") @db.Uuid
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  orderId     String    @map("order_id") @db.Uuid
+  customerId  String?   @map("customer_id") @db.Uuid
+  usedAt      DateTime  @default(now()) @map("used_at")
+
+  @@index([promotionId, customerId])
+  @@index([orderId])
+  @@map("promotion_usages")
 }
 
 // ── 52. PRODUCT_REVIEWS — verified-purchase reviews ────────────────────────
@@ -1623,4 +1846,58 @@ model LegalPolicyVersion {
 
   @@index([policyId, version])
   @@map("legal_policy_versions")
+}
+
+// ── 55. BACK_IN_STOCK_ALERTS — notify when a sold-out variant restocks ──────
+model BackInStockAlert {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String    @db.VarChar(150)
+  productId  String    @map("product_id") @db.Uuid
+  variantId  String    @map("variant_id") @db.Uuid
+  customerId String?   @map("customer_id") @db.Uuid
+  status     String    @default("active") @db.VarChar(20) // active | notified | cancelled
+  notifiedAt DateTime? @map("notified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  product  Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant  ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  customer Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@unique([email, variantId])
+  @@index([variantId, status])
+  @@index([productId])
+  @@map("back_in_stock_alerts")
+}
+
+// ── 56. SCENT_PROFILE — customer's scent preferences from the quiz ──────────
+model ScentProfile {
+  id            String   @id @default(uuid()) @db.Uuid
+  customerId    String   @unique @map("customer_id") @db.Uuid
+  // JSON: { scentFamilies: string[], intensity: string, occasions: string[], mood: string, notes: string[] }
+  preferences   String   @db.Text
+  quizAnswers   String?  @map("quiz_answers") @db.Text // raw quiz responses
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("scent_profiles")
+}
+
+// ── 57. BUNDLE_ITEMS — products included in a gift set / bundle ─────────────
+model BundleItem {
+  id         String @id @default(uuid()) @db.Uuid
+  bundleId   String @map("bundle_id") @db.Uuid
+  productId  String @map("product_id") @db.Uuid
+  variantId  String? @map("variant_id") @db.Uuid
+  quantity   Int    @default(1)
+  sortOrder  Int    @default(0) @map("sort_order")
+
+  bundle   Product         @relation("BundleContents", fields: [bundleId], references: [id], onDelete: Cascade)
+  product  Product         @relation("BundledIn", fields: [productId], references: [id], onDelete: Cascade)
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@unique([bundleId, productId, variantId])
+  @@index([bundleId])
+  @@map("bundle_items")
 }

@@ -526,13 +526,36 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                     {PRODUCT_FAMILIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Card badge" id="pm-badge">
-                  <select id="pm-badge" value={formData.cardBadge} onChange={e => set('cardBadge', e.target.value)}>
-                    <option value="">No badge</option>
-                    <option value="Bestseller">Bestseller</option>
-                    <option value="New">New</option>
-                    <option value="Popular">Popular</option>
+                <FormField label="Card badge" id="pm-badge" hint="Auto = driven by sales & recency">
+                  <select
+                    id="pm-badge"
+                    value={['', 'NEW', 'BESTSELLER', 'POPULAR', 'LIMITED', 'EXCLUSIVE', 'SALE', 'BACK IN STOCK'].includes(formData.cardBadge) ? formData.cardBadge : '__custom__'}
+                    onChange={e => {
+                      const v = e.target.value;
+                      if (v === '__custom__') set('cardBadge', '');
+                      else set('cardBadge', v);
+                    }}
+                  >
+                    <option value="">Auto (based on sales &amp; recency)</option>
+                    <option value="NEW">New</option>
+                    <option value="BESTSELLER">Bestseller</option>
+                    <option value="POPULAR">Popular</option>
+                    <option value="LIMITED">Limited</option>
+                    <option value="EXCLUSIVE">Exclusive</option>
+                    <option value="SALE">Sale</option>
+                    <option value="BACK IN STOCK">Back in Stock</option>
+                    <option value="__custom__">+ Add custom badge...</option>
                   </select>
+                  {formData.cardBadge !== '' && !['NEW', 'BESTSELLER', 'POPULAR', 'LIMITED', 'EXCLUSIVE', 'SALE', 'BACK IN STOCK'].includes(formData.cardBadge) && (
+                    <input
+                      type="text"
+                      placeholder="Enter custom badge text"
+                      value={formData.cardBadge === '__custom__' ? '' : formData.cardBadge}
+                      onChange={e => set('cardBadge', e.target.value)}
+                      maxLength={20}
+                      style={{ marginTop: '0.5rem' }}
+                    />
+                  )}
                 </FormField>
               </div>
               <FormField label="Description" id="pm-desc" hint="Shown on the storefront below the product title.">

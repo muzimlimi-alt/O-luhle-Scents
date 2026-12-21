@@ -153,6 +153,7 @@
         // on checkout.html). Idempotent — this function re-runs on every
         // poll tick while awaiting PayFast's ITN.
         localStorage.removeItem('toca_cart');
+        sessionStorage.removeItem('toca_promo');
 
         // The *active* EFT payment — for a single-payment order there's only
         // ever one; for a deposit order (Partial Payments) this naturally

@@ -1839,3 +1839,470 @@
   .footer__grid > * { text-align: center; }
 }
 
+/* ============================================================
+   FOOTER PAYMENT LOGOS
+   ============================================================ */
+.footer__payments {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--color-border-light);
+  border-bottom: 1px solid var(--color-border-light);
+}
+.footer__payments-label {
+  font-size: 0.72rem;
+  color: var(--color-text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.footer__payments-logos {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.footer__payment-icon {
+  width: 42px;
+  height: 28px;
+  border-radius: 3px;
+  opacity: 0.7;
+  transition: opacity 0.2s;
+}
+.footer__payment-icon:hover { opacity: 1; }
+.footer__payment-icon--wide { width: 62px; }
+
+/* ============================================================
+   RECENTLY VIEWED PRODUCTS
+   ============================================================ */
+.recently-viewed { background: var(--color-bg); }
+.recently-viewed__scroll {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+.recently-viewed__scroll::-webkit-scrollbar { height: 4px; }
+.recently-viewed__scroll::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 2px;
+}
+.recently-viewed__item {
+  flex: 0 0 160px;
+  scroll-snap-align: start;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.2s;
+}
+.recently-viewed__item:hover { transform: translateY(-4px); }
+.recently-viewed__img {
+  width: 160px;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+.recently-viewed__name {
+  display: block;
+  font-size: 0.78rem;
+  margin-top: 8px;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+.recently-viewed__price {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--color-gold);
+  margin-top: 2px;
+}
+
+/* ============================================================
+   CART NUDGE — FREE DELIVERY PROGRESS
+   ============================================================ */
+.cart-nudge {
+  background: linear-gradient(135deg, rgba(184, 155, 106, 0.08), rgba(184, 155, 106, 0.03));
+  border: 1px solid rgba(184, 155, 106, 0.2);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.cart-nudge__text {
+  font-size: 0.82rem;
+  color: var(--color-text);
+  margin-bottom: 8px;
+}
+.cart-nudge__text strong { color: var(--color-gold); }
+.cart-nudge__bar {
+  height: 4px;
+  background: var(--color-border-light);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.cart-nudge__fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-gold), var(--color-gold-light));
+  border-radius: 2px;
+  transition: width 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.cart-nudge--complete {
+  background: linear-gradient(135deg, rgba(45, 107, 74, 0.08), rgba(45, 107, 74, 0.03));
+  border-color: rgba(45, 107, 74, 0.25);
+}
+.cart-nudge--complete .cart-nudge__text strong { color: #2d6b4a; }
+.cart-nudge--complete .cart-nudge__fill { background: #2d6b4a; }
+
+/* ============================================================
+   SHARE PRODUCT
+   ============================================================ */
+/* Share button uses .btn .btn--outline-dark directly — no custom styles needed */
+
+/* ============================================================
+   SCENT NOTES — VISUAL UPGRADE
+   ============================================================ */
+.scent-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.scent-visual__layer {
+  margin-bottom: 0;
+}
+.scent-visual__header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.scent-visual__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.scent-visual__icon svg { width: 14px; height: 14px; }
+.scent-visual__icon--top { color: var(--color-gold); }
+.scent-visual__icon--heart { color: #c4917a; }
+.scent-visual__icon--base { color: #8a7a6a; }
+.scent-visual__label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  color: var(--color-dark);
+}
+.scent-visual__label--top { color: var(--color-dark); }
+.scent-visual__label--heart { color: var(--color-dark); }
+.scent-visual__label--base { color: var(--color-dark); }
+.scent-visual__timing {
+  font-size: 0.65rem;
+  color: var(--color-text-light);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  margin-left: 0;
+}
+.scent-visual__notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 18px;
+}
+.scent-note-chip {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 2px;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface, #fafaf8);
+  color: var(--color-text);
+  transition: border-color 0.2s;
+}
+.scent-note-chip:hover {
+  border-color: var(--color-gold);
+}
+.scent-note-chip--top,
+.scent-note-chip--heart,
+.scent-note-chip--base {
+  background: var(--color-surface, #fafaf8);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+.scent-meters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 4px;
+  padding-top: 0;
+}
+.scent-meter__label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-text-light);
+  margin-bottom: 6px;
+}
+.scent-meter__value {
+  font-size: 0.82rem;
+  color: var(--color-dark);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.scent-meter__bar {
+  height: 2px;
+  background: var(--color-border-light);
+  border-radius: 0;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.scent-meter__fill {
+  height: 100%;
+  border-radius: 0;
+  background: var(--color-gold);
+  transition: width 0.8s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ============================================================
+   SHOP BY MOOD / OCCASION — HOMEPAGE SECTION
+   ============================================================ */
+.mood-section { background: var(--color-bg); }
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+@media (max-width: 767px) {
+  .mood-grid { grid-template-columns: 1fr; gap: 16px; }
+}
+.mood-card {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+  overflow: hidden;
+  text-decoration: none;
+  color: #fff;
+  min-height: 280px;
+  transition: transform 0.3s;
+}
+.mood-card:hover { transform: translateY(-4px); }
+.mood-card__bg {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.5s;
+}
+.mood-card:hover .mood-card__bg { transform: scale(1.05); }
+.mood-card__overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.1) 60%);
+}
+.mood-card__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  padding: 24px;
+}
+.mood-card__name {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  margin-bottom: 4px;
+}
+.mood-card__desc {
+  font-size: 0.78rem;
+  opacity: 0.85;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+.mood-card__link {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-gold-light);
+}
+
+/* ============================================================
+   BACK-IN-STOCK ALERT
+   ============================================================ */
+.notify-me {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.notify-me__input {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.82rem;
+}
+.notify-me__input::placeholder { color: var(--color-text-light); }
+.notify-me__btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  background: var(--color-gold);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+.notify-me__btn:hover { background: var(--color-gold-dark); }
+.notify-me__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.notify-me__success {
+  font-size: 0.78rem;
+  color: #2d6b4a;
+  margin-top: 8px;
+}
+
+/* ============================================================
+   BUNDLE / GIFT SET — "WHAT'S INSIDE" SECTION
+   ============================================================ */
+.bundle-contents {
+  margin-top: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 6px;
+}
+.bundle-contents__title {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-gold-dark);
+  font-weight: 500;
+  margin-bottom: 16px;
+}
+.bundle-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border-light);
+}
+.bundle-item:last-child { border-bottom: none; }
+.bundle-item__img {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--color-bg);
+}
+.bundle-item__info { flex: 1; }
+.bundle-item__name {
+  font-size: 0.82rem;
+  color: var(--color-text);
+  display: block;
+}
+.bundle-item__detail {
+  font-size: 0.72rem;
+  color: var(--color-text-light);
+}
+.bundle-item__qty {
+  font-size: 0.72rem;
+  color: var(--color-gold);
+  font-weight: 500;
+}
+
+/* ============================================================
+   SCENT PROFILE — ACCOUNT TAB
+   ============================================================ */
+.scent-profile__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.scent-profile__card {
+  padding: 16px;
+  border: 1px solid var(--color-border-light);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.scent-profile__card-label {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-text-light);
+  margin-bottom: 4px;
+}
+.scent-profile__card-value {
+  font-size: 0.9rem;
+  color: var(--color-text);
+  font-weight: 500;
+}
+.scent-profile__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.scent-profile__chip {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  background: rgba(184, 155, 106, 0.08);
+  border: 1px solid rgba(184, 155, 106, 0.2);
+  color: var(--color-gold);
+}
+.scent-profile__actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+/* ============================================================
+   DISCOVERY SETS — SPECIAL PRODUCT DISPLAY
+   ============================================================ */
+.discovery-banner {
+  background: linear-gradient(135deg, rgba(184, 155, 106, 0.06), rgba(184, 155, 106, 0.02));
+  border: 1px solid rgba(184, 155, 106, 0.15);
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.discovery-banner__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(184, 155, 106, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--color-gold);
+}
+.discovery-banner__text h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.discovery-banner__text p {
+  font-size: 0.78rem;
+  color: var(--color-text-light);
+  margin: 0;
+  line-height: 1.4;
+}
+

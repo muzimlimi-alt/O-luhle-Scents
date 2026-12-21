@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { campaignsApi } from '../services/api';
+import { campaignsApi, promotionsApi } from '../services/api';
 import { FormField } from '../components/FormField';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
@@ -15,8 +15,10 @@ import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
 import {
-  Megaphone, Plus, Save, Loader2, Trash2, X, RotateCcw, Power, Eye, ExternalLink,
+  Megaphone, Plus, Save, Loader2, Trash2, X, RotateCcw, Power, Eye, ExternalLink, Tags,
 } from 'lucide-react';
+import { InfoTip } from '../components/InfoTip';
+import { LinkedPromotions, MarketingWarnings, SuggestionsList, MarketingContextStyles } from '../components/MarketingContext';
 
 const TABS = [
   { id: 'all', label: 'All campaigns', icon: Megaphone },
@@ -112,6 +114,7 @@ export function Campaigns() {
 
   const [newDraft, setNewDraft] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [contexts, setContexts] = useState({});
 
   const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS);
 
@@ -152,11 +155,42 @@ export function Campaigns() {
 
   useBeforeUnloadDirty(anyDirty || !!newDraft);
 
-  const toggleCollapsed = (id) => setCollapsed((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const loadContext = async (id) => {
+    try {
+      const ctx = await campaignsApi.getContext(id);
+      setContexts(prev => ({ ...prev, [id]: ctx }));
+    } catch (err) { /* silent */ }
+  };
+
+  const handleUnlinkPromotion = async (campaignId, promo) => {
+    try {
+      await promotionsApi.update(promo.id, { campaignId: null });
+      showMessage('success', 'Unlinked', `"${promo.name}" is no longer linked to this campaign.`);
+      await loadContext(campaignId);
+      await fetchCampaigns();
+    } catch (err) {
+      showMessage('error', 'Unlink Failed', err.message);
+    }
+  };
+
+  const handleLinkPromotion = async (campaignId, promo) => {
+    try {
+      await promotionsApi.update(promo.id, { campaignId });
+      showMessage('success', 'Linked', `"${promo.name}" is now linked to this campaign.`);
+      await loadContext(campaignId);
+      await fetchCampaigns();
+    } catch (err) {
+      showMessage('error', 'Link Failed', err.message);
+    }
+  };
+
+  const toggleCollapsed = (id) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) { next.delete(id); loadContext(id); } else next.add(id);
+      return next;
+    });
+  };
 
   const setField = (id, key) => (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -299,6 +333,11 @@ export function Campaigns() {
         <h1 className="ws-hero__title">Campaigns</h1>
         <p className="ws-hero__sub">
           Schedule hero banners for the homepage. Each campaign controls its headline, images and date range.
+          <InfoTip label="What is a Campaign?">
+            <p><strong>Campaigns</strong> control marketing content — banners, hero images, headlines and landing pages.</p>
+            <p>A Campaign does not change product prices. Discounts must be configured through <strong>Promotions</strong>.</p>
+            <p>Link a Promotion to connect marketing content with a real pricing offer.</p>
+          </InfoTip>
           <br />
           <span className="ws-hero__sub--muted">
             Desktop and mobile images can be uploaded after first save.
@@ -478,7 +517,13 @@ export function Campaigns() {
 
                   <div className="campaign-media" role="group" aria-label="Hero images">
                     <div className="campaign-media__head">
-                      <span className="campaign-media__title">Hero Images</span>
+                      <span className="campaign-media__title">
+                        Hero Images
+                        <InfoTip label="About hero images">
+                          <p>Hero images appear on the homepage when the campaign is active and within its date range.</p>
+                          <p>Upload separate desktop (16:9) and mobile (4:5) images for optimal display on all devices.</p>
+                        </InfoTip>
+                      </span>
                       <span className="campaign-media__sub">Upload a desktop and mobile banner for the campaign hero</span>
                     </div>
                     <div className="campaign-media__grid">

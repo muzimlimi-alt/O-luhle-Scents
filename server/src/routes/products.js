@@ -11,6 +11,7 @@ import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
+import { enrichProductsWithBadges, getProductBadge, invalidateBadgeCache } from '../lib/autoBadges.js'
 
 const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'ARCHIVED']
 
@@ -372,13 +373,15 @@ router.get('/', async (req, res, next) => {
       return isAdmin ? converted : publicProduct(converted)
     }))
 
-    res.json({ 
-      count: formattedProducts.length, 
+    if (!isAdmin) await enrichProductsWithBadges(formattedProducts)
+
+    res.json({
+      count: formattedProducts.length,
       total,
       page: pageNum,
       totalPages: Math.ceil(total / limitNum),
       limit: limitNum,
-      products: formattedProducts 
+      products: formattedProducts
     })
   } catch (err) { next(err) }
 })
@@ -543,6 +546,9 @@ router.get('/:id', async (req, res, next) => {
     }
 
     const converted = await withCurrency(product, currency)
+    if (!isAdmin) {
+      converted.cardBadge = await getProductBadge(converted.id, converted.cardBadge)
+    }
 
     const related = await prisma.product.findMany({
       where: {
@@ -554,7 +560,7 @@ router.get('/:id', async (req, res, next) => {
       include: { variants: true }
     })
 
-    const formattedRelated = await Promise.all(related.map(async (r) => {
+    let formattedRelated = await Promise.all(related.map(async (r) => {
       const minPrice = r.variants.length > 0 ? Math.min(...r.variants.map(rv => rv.price)) : 0
       return {
         ...publicProduct(r),
@@ -562,6 +568,7 @@ router.get('/:id', async (req, res, next) => {
         currency
       }
     }))
+    if (!isAdmin) formattedRelated = await enrichProductsWithBadges(formattedRelated)
 
     res.json({
       ...(isAdmin ? converted : publicProduct(converted)),
@@ -842,6 +849,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), v
       }
     })
 
+    invalidateBadgeCache()
     res.status(201).json(product)
   } catch (err) {
     console.error('[POST /api/products] Error:', err);
@@ -1079,6 +1087,7 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
       })
     }
 
+    invalidateBadgeCache()
     res.json(product)
   } catch (err) {
     console.error('[PATCH /api/products/:id] Error:', err);

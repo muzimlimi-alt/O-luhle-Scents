@@ -48,6 +48,8 @@ const Reconciliation     = lazy(() => n(import('./pages/Reconciliation'),     'R
 const Expenses           = lazy(() => n(import('./pages/Expenses'),           'Expenses'));
 const AgedReports        = lazy(() => n(import('./pages/AgedReports'),        'AgedReports'));
 const Campaigns          = lazy(() => n(import('./pages/Campaigns'),          'Campaigns'));
+const Promotions         = lazy(() => n(import('./pages/Promotions'),         'Promotions'));
+const Marketing          = lazy(() => n(import('./pages/Marketing'),          'Marketing'));
 const Reviews            = lazy(() => n(import('./pages/Reviews'),            'Reviews'));
 const Wishlists          = lazy(() => n(import('./pages/Wishlists'),          'Wishlists'));
 const LegalPolicies      = lazy(() => n(import('./pages/LegalPolicies'),      'LegalPolicies'));
@@ -114,7 +116,6 @@ function App() {
               <Route path="orders" element={<Orders />} />
               <Route path="payments" element={<Payments />} />
               <Route path="customers" element={<Customers />} />
-              <Route path="coupons" element={<Coupons />} />
               <Route path="invoices" element={<Invoices />} />
               <Route path="quotes" element={<Quotes />} />
               <Route path="reports" element={<Reports />} />
@@ -138,7 +139,10 @@ function App() {
               <Route path="content" element={<Content />} />
               <Route path="homepage-builder" element={<HomepageBuilder />} />
               <Route path="scent-journal" element={<ScentJournal />} />
-              <Route path="campaigns" element={<Campaigns />} />
+              <Route path="marketing" element={<Marketing />} />
+              <Route path="campaigns" element={<Navigate to="/marketing#campaigns" replace />} />
+              <Route path="promotions" element={<Navigate to="/marketing#promotions" replace />} />
+              <Route path="coupons" element={<Navigate to="/marketing#coupons" replace />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="wishlists" element={<Wishlists />} />
               <Route path="legal-policies" element={<LegalPolicies />} />

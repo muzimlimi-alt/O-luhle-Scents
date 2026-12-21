@@ -1,12 +1,14 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
 import { convertPrice } from '../lib/currencyService.js'
+import { cartLimiter } from '../middleware/rateLimit.js'
+import { resolveProductPromotion } from '../lib/promotionEngine.js'
 
 const router = Router()
 
 // POST /api/cart/validate
 // Expects { items: [{ variantId: string, quantity: number }], currency: string }
-router.post('/validate', async (req, res, next) => {
+router.post('/validate', cartLimiter, async (req, res, next) => {
   try {
     const { items = [], currency = 'ZAR' } = req.body
 
@@ -36,6 +38,24 @@ router.post('/validate', async (req, res, next) => {
       const isStockSufficient = availableStock >= requestQty
       const currentPrice = await convertPrice(variant.price, currency)
 
+      // Resolve active promotion for this variant
+      let promoInfo = null
+      try {
+        const promo = await resolveProductPromotion(item.variantId)
+        if (promo) {
+          promoInfo = {
+            effectivePrice: await convertPrice(promo.effectivePrice, currency),
+            originalPrice: await convertPrice(promo.originalPrice, currency),
+            discount: promo.discount,
+            promotionName: promo.promotion.name,
+            promotionLabel: promo.promotion.publicLabel,
+            discountType: promo.promotion.discountType,
+            discountValue: promo.promotion.discountValue,
+            endsAt: promo.promotion.endsAt,
+          }
+        }
+      } catch (_) { /* promotions table may not exist yet */ }
+
       return {
         variantId: item.variantId,
         productId: variant.productId,
@@ -45,7 +65,8 @@ router.post('/validate', async (req, res, next) => {
         currency,
         stockStatus: isStockSufficient ? 'available' : 'insufficient',
         availableQuantity: availableStock,
-        valid: isStockSufficient
+        valid: isStockSufficient,
+        promotion: promoInfo,
       }
     }))
 

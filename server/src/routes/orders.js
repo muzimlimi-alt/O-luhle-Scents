@@ -6,15 +6,17 @@ import { requireAuth, requireAdmin } from '../middleware/auth.js'
 import { sendNewsletterConfirmation, sendOrderDispatched, sendOrderDelivered } from '../utils/email.js'
 import { recordConsent } from '../lib/consentService.js'
 
-import { calculateShipping } from '../lib/shippingService.js'
+import { calculateShippingForMethod, cartParcel } from '../lib/shippingEngine.js'
 import { reserveStock, InsufficientStockError } from '../lib/inventoryService.js'
 import { validateCoupon, incrementCouponUsage } from '../lib/couponService.js'
 import { resolveTaxRate, calculateTax } from '../lib/taxService.js'
+import { resolveCartPromotions, recordPromotionUsage } from '../lib/promotionEngine.js'
 import { nextOrderNumber } from '../lib/orderNumberService.js'
 import { uploadProofMiddleware } from '../lib/eftUpload.js'
 import { uploadProof } from '../lib/eftPaymentService.js'
 import { getPaymentProvider } from '../lib/paymentProviders/index.js'
 import { getPublicBankDetails, getDepositConfig, bankAccountToPublicShape } from '../lib/paymentProviders/manualEftProvider.js'
+import { orderCreationLimiter, cartLimiter } from '../middleware/rateLimit.js'
 
 const router = Router()
 
@@ -61,11 +63,20 @@ router.get('/eft/deposit-config', async (req, res, next) => {
   } catch (err) { next(err) }
 })
 
-// GET /api/shipping/estimate
+// GET /api/orders/shipping/estimate — the fee TOCA will charge for a
+// destination. Courier choice is internal, so only the cost is returned.
+// Has no cart, so weight-priced methods need weightGrams; checkout uses
+// POST /preview instead, which weighs the actual items.
 router.get('/shipping/estimate', async (req, res, next) => {
   try {
-    const { country = 'South Africa', postalCode, subtotal } = req.query
-    const cost = await calculateShipping(country, postalCode || '', subtotal || 0)
+    const { country = 'South Africa', province, postalCode, subtotal, weightGrams } = req.query
+    const { cost } = await calculateShippingForMethod({
+      country,
+      province: province || undefined,
+      postalCode: postalCode || '',
+      subtotal: parseFloat(subtotal) || 0,
+      weightGrams: parseInt(weightGrams) || 0,
+    })
     res.json({ cost })
   } catch (err) { next(err) }
 })
@@ -73,9 +84,9 @@ router.get('/shipping/estimate', async (req, res, next) => {
 // POST /api/orders/preview — public: live price breakdown for the checkout
 // summary (subtotal/discount/tax/shipping/total) before the customer commits
 // to a payment redirect. Reuses the same couponService/taxService/
-// shippingService the real order creation below uses, so the numbers shown
+// shippingEngine the real order creation below uses, so the numbers shown
 // here can never drift from what actually gets charged.
-router.post('/preview', async (req, res, next) => {
+router.post('/preview', cartLimiter, async (req, res, next) => {
   try {
     const { items, couponCode, shipping } = req.body
     if (!items?.length) return res.status(400).json({ error: 'Cart is empty' })
@@ -89,42 +100,68 @@ router.post('/preview', async (req, res, next) => {
       return res.status(400).json({ error: 'One or more items are no longer available.' })
     }
 
-    let subtotal = 0
+    // Resolve promotions (automatic discounts + promo codes)
+    const promoResult = await resolveCartPromotions(items, {
+      appliedCode: req.body.promoCode || null,
+    })
+    let subtotal = promoResult.subtotal
+    let promoDiscount = promoResult.totalDiscount
+
+    // Legacy coupon support (runs alongside promotions but doesn't stack)
+    let rawSubtotal = 0
     for (const cartItem of items) {
       const variant = variants.find(v => v.id === cartItem.variantId)
-      subtotal += Number(variant.price) * cartItem.quantity
+      rawSubtotal += Number(variant.price) * cartItem.quantity
     }
 
-    let discountAmount = 0
+    let couponDiscount = 0
     let couponError = null
     let appliedCouponCode = null
     if (couponCode) {
       try {
-        const result = await validateCoupon(couponCode, subtotal)
-        discountAmount = result?.discountAmount || 0
+        const result = await validateCoupon(couponCode, rawSubtotal)
+        couponDiscount = result?.discountAmount || 0
         appliedCouponCode = result?.coupon.code || null
       } catch (err) {
         couponError = err.message
       }
     }
 
+    // Total discount = promotion discounts + coupon discount (applied to raw subtotal)
+    const discountAmount = promoDiscount + couponDiscount
+    const taxableSubtotal = rawSubtotal - discountAmount
     const taxRate = await resolveTaxRate(shipping?.province)
-    const taxAmount = calculateTax(taxRate, subtotal - discountAmount)
-    const shippingCost = await calculateShipping(shipping?.country || 'South Africa', shipping?.postalCode || '', subtotal)
-    const totalAmount = subtotal - discountAmount + taxAmount + shippingCost
+    const taxAmount = calculateTax(taxRate, Math.max(0, taxableSubtotal))
+    const parcel = await cartParcel(items)
+    const { cost: shippingCost } = await calculateShippingForMethod({
+      country: shipping?.country || 'South Africa',
+      province: shipping?.province,
+      postalCode: shipping?.postalCode || '',
+      street: shipping?.street,
+      subtotal: rawSubtotal,
+      weightGrams: parcel.weightGrams,
+      itemDims: parcel.itemDims,
+    })
+    const totalAmount = Math.max(0, taxableSubtotal) + taxAmount + shippingCost
 
     res.json({
-      subtotal, discountAmount, taxAmount, shippingCost, totalAmount,
+      subtotal: rawSubtotal,
+      promoDiscount,
+      couponDiscount,
+      discountAmount,
+      taxAmount, shippingCost, totalAmount,
       couponCode: appliedCouponCode, couponError,
-      taxRateName: taxRate?.name || null
+      taxRateName: taxRate?.name || null,
+      promotionsApplied: promoResult.promotionsApplied,
+      items: promoResult.items,
     })
   } catch (err) { next(err) }
 })
 
 // POST /api/orders  — create order + return the chosen gateway's payment data
-router.post('/', async (req, res, next) => {
+router.post('/', orderCreationLimiter, async (req, res, next) => {
   try {
-    const { items, contact, shipping, shippingMethod, newsletterOptIn, paymentMethod = 'payfast', payDeposit } = req.body
+    const { items, contact, shipping, newsletterOptIn, paymentMethod = 'payfast', payDeposit } = req.body
 
     // 1. Basic validation
     if (!items?.length) return res.status(400).json({ error: 'Cart is empty' })
@@ -142,11 +179,17 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ error: 'One or more items are no longer available.' })
     }
 
+    // 2b. Resolve promotions server-side (authoritative pricing)
+    const promoResult = await resolveCartPromotions(items, {
+      appliedCode: req.body.promoCode || null,
+      customerId: null, // resolved below after customer lookup
+    })
+
     let subtotal = 0
     const finalItems = items.map(cartItem => {
       const variant = variants.find(v => v.id === cartItem.variantId)
       if (!variant) throw Object.assign(new Error('Variant not found'), { status: 400 })
-      
+
       // Stock check
       if ((variant.inventory?.quantity || 0) < cartItem.quantity) {
         throw Object.assign(new Error(`Insufficent stock for ${variant.product.name}`), { status: 400 })
@@ -155,12 +198,20 @@ router.post('/', async (req, res, next) => {
       const price = Number(variant.price)
       subtotal += price * cartItem.quantity
 
+      // Find promotion-enriched item from the engine
+      const promoItem = promoResult.items.find(pi => pi.variantId === cartItem.variantId)
+      const itemDiscount = promoItem?.discount || 0
+      const effectivePrice = promoItem?.effectivePrice || price
+
       return {
         variantId: variant.id,
         quantity: cartItem.quantity,
-        priceAtPurchase: price,
-        // Frozen at sale time — survives the product/variant being renamed
-        // or deleted later, so the order and its invoice stay historically correct.
+        priceAtPurchase: effectivePrice,
+        originalPrice: price,
+        discountAmount: itemDiscount * cartItem.quantity,
+        promotionId: promoItem?.promotion?.id || null,
+        promotionName: promoItem?.promotion?.name || null,
+        promotionCode: promoItem?.promotion?.code || null,
         productNameSnapshot: variant.product.name,
         variantLabelSnapshot: variant.size,
         skuSnapshot: variant.sku,
@@ -170,23 +221,36 @@ router.post('/', async (req, res, next) => {
       }
     })
 
-    // Coupon (optional) — validated against expiry/usage-limit, same logic
-    // the admin order-creation flow uses, so the two paths can't drift apart.
+    const promoDiscount = promoResult.totalDiscount
+
+    // Legacy coupon (optional) — runs alongside promotions
     let appliedCoupon = null
-    let discountAmount = 0
+    let couponDiscount = 0
     if (req.body.couponCode) {
       appliedCoupon = await validateCoupon(req.body.couponCode, subtotal)
-      discountAmount = appliedCoupon?.discountAmount || 0
+      couponDiscount = appliedCoupon?.discountAmount || 0
     }
 
-    // Tax — 0 unless an admin has configured an active/default TaxRate, so
-    // this preserves today's no-tax checkout until one exists.
-    const taxRate = await resolveTaxRate(shipping.province)
-    const taxAmount = calculateTax(taxRate, subtotal - discountAmount)
+    const discountAmount = promoDiscount + couponDiscount
 
-    // Dynamic Shipping
-    const shippingCost = await calculateShipping(shipping.country || 'South Africa', shipping.postalCode || '', subtotal)
-    const totalAmount = subtotal - discountAmount + taxAmount + shippingCost
+    // Tax — 0 unless an admin has configured an active/default TaxRate
+    const taxRate = await resolveTaxRate(shipping.province)
+    const taxAmount = calculateTax(taxRate, Math.max(0, subtotal - discountAmount))
+
+    // Shipping — TOCA picks the courier; any client-sent shippingMethod is
+    // ignored so a customer can't select a method outside their region.
+    const parcel = await cartParcel(items)
+    const shippingResult = await calculateShippingForMethod({
+      country: shipping.country || 'South Africa',
+      province: shipping.province,
+      postalCode: shipping.postalCode || '',
+      street: shipping.street,
+      subtotal,
+      weightGrams: parcel.weightGrams,
+      itemDims: parcel.itemDims,
+    })
+    const shippingCost = shippingResult.cost
+    const totalAmount = Math.max(0, subtotal - discountAmount) + taxAmount + shippingCost
 
     // 3. Create/Update Customer & Store Order in Transaction
     // Each provider decides its own hold length — manual EFT's is much
@@ -227,6 +291,8 @@ router.post('/', async (req, res, next) => {
           shippingAddressId: address.id,
           totalAmount: totalAmount,
           shippingCost: shippingCost,
+          shippingMethodId: shippingResult.methodId || null,
+          shippingSnapshot: shippingResult.snapshot || null,
           couponId: appliedCoupon?.coupon.id || null,
           discountAmount,
           taxRateId: taxRate?.id || null,
@@ -241,6 +307,15 @@ router.post('/', async (req, res, next) => {
       })
 
       if (appliedCoupon) await incrementCouponUsage(tx, appliedCoupon.coupon.id)
+
+      // Record promotion usage for each applied promotion
+      const recordedPromos = new Set()
+      for (const item of finalItems) {
+        if (item.promotionId && !recordedPromos.has(item.promotionId)) {
+          await recordPromotionUsage(tx, item.promotionId, newOrder.id, customer.id)
+          recordedPromos.add(item.promotionId)
+        }
+      }
 
       // Provider-specific setup at order-creation time — e.g. manual EFT
       // creates its Payment row immediately (unlike PayFast, whose Payment

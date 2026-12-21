@@ -32,6 +32,17 @@ const STATUS_OPTIONS = [
   { value: 'DRAFT', label: 'Draft' },
   { value: 'ARCHIVED', label: 'Archived' },
 ];
+const BADGE_OPTIONS = [
+  { value: '', label: 'Auto (based on sales & recency)' },
+  { value: 'NEW', label: 'New' },
+  { value: 'BESTSELLER', label: 'Bestseller' },
+  { value: 'POPULAR', label: 'Popular' },
+  { value: 'LIMITED', label: 'Limited' },
+  { value: 'EXCLUSIVE', label: 'Exclusive' },
+  { value: 'SALE', label: 'Sale' },
+  { value: 'BACK IN STOCK', label: 'Back in Stock' },
+  { value: '__custom__', label: '+ Add custom badge...' },
+];
 
 const EMPTY_FORM = {
   name: '', brand: 'TOCA', categoryId: '', description: '', status: 'DRAFT',
@@ -464,8 +475,31 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
                 <input id="pd-order" type="number" min="0" value={formData.featuredOrder} onChange={setField('featuredOrder')} />
               </FormField>
             )}
-            <FormField label="Card badge (optional)" id="pd-badge" hint="A short label shown on the product card, e.g. New, Limited">
-              <input id="pd-badge" type="text" value={formData.cardBadge} onChange={setField('cardBadge')} maxLength={20} />
+            <FormField label="Card badge" id="pd-badge" hint="Leave on Auto to let sales & recency decide, or pick a manual override">
+              <select
+                id="pd-badge"
+                value={BADGE_OPTIONS.some(o => o.value === formData.cardBadge) ? formData.cardBadge : '__custom__'}
+                onChange={e => {
+                  const v = e.target.value;
+                  if (v === '__custom__') {
+                    setFormData(prev => ({ ...prev, cardBadge: prev.cardBadge && !BADGE_OPTIONS.some(o => o.value === prev.cardBadge) ? prev.cardBadge : '' }));
+                  } else {
+                    setFormData(prev => ({ ...prev, cardBadge: v }));
+                  }
+                }}
+              >
+                {BADGE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              {(!BADGE_OPTIONS.some(o => o.value === formData.cardBadge) && formData.cardBadge !== '') && (
+                <input
+                  type="text"
+                  placeholder="Enter custom badge text"
+                  value={formData.cardBadge}
+                  onChange={e => setFormData(prev => ({ ...prev, cardBadge: e.target.value }))}
+                  maxLength={20}
+                  style={{ marginTop: '0.5rem' }}
+                />
+              )}
             </FormField>
           </WorkspaceCard>
 

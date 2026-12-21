@@ -40,6 +40,11 @@ import reviewRoutes from './routes/reviews.js'
 import wishlistRoutes from './routes/wishlist.js'
 import policyRoutes from './routes/policies.js'
 import adminPolicyRoutes from './routes/admin_policies.js'
+import backInStockRoutes from './routes/backInStock.js'
+import scentProfileRoutes from './routes/scentProfile.js'
+import bundleRoutes from './routes/bundles.js'
+import adminShippingRoutes from './routes/admin_shipping.js'
+import promotionRoutes from './routes/promotions.js'
 import { requireRole, requireAdmin } from './middleware/auth.js'
 
 import { errorHandler } from './middleware/errorHandler.js'
@@ -80,6 +85,32 @@ if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true')
   app.set('trust proxy', 1)
 }
 
+app.disable('x-powered-by')
+
+// Security headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  res.setHeader('Content-Security-Policy', [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://www.payfast.co.za https://sandbox.payfast.co.za",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://www.payfast.co.za https://sandbox.payfast.co.za " + (process.env.FRONTEND_URL || ''),
+    "frame-src 'self' https://www.payfast.co.za https://sandbox.payfast.co.za",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self' https://www.payfast.co.za https://sandbox.payfast.co.za",
+  ].join('; '))
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+  }
+  next()
+})
+
 // Enforce UTF-8 encoding
 app.use((req, res, next) => {
   res.charset = 'utf-8';
@@ -89,10 +120,10 @@ app.use((req, res, next) => {
 // PayFast ITN posts as application/x-www-form-urlencoded — must parse before JSON middleware
 app.use('/api/webhooks', express.urlencoded({ extended: false, limit: '10mb' }))
 
-app.use(express.json({ limit: '10mb' }))
-app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+app.use(express.json({ limit: '2mb' }))
+app.use(express.urlencoded({ extended: true, limit: '2mb' }))
 app.use(cors({
-  origin: process.env.FRONTEND_URL || '*',
+  origin: process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? false : '*'),
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }))
 
@@ -130,6 +161,7 @@ app.use('/api/collections', collectionsRoutes)
 // auditor is read-only. Mount gate is the broad "any valid admin role" check
 // so non-admin tokens never reach the per-route permission matrix.
 app.use('/api/admin/catalogue', requireAdmin, adminCatalogueRoutes)
+app.use('/api/admin/shipping', requireAdmin, adminShippingRoutes)
 app.use('/api/webhooks', webhookRoutes)
 app.use('/api/tracking', trackingRoutes)
 app.use('/api/quotes', quoteRoutes)
@@ -157,7 +189,14 @@ app.use('/api/wishlist', wishlistRoutes)
 app.use('/api/policies', policyRoutes)
 app.use('/api/admin/policies', requireAdmin, adminPolicyRoutes)
 
-
+// Back-in-stock alerts: public POST to subscribe, no auth needed
+app.use('/api/back-in-stock', backInStockRoutes)
+// Scent profile: customer-only
+app.use('/api/scent-profile', scentProfileRoutes)
+// Bundles: public GET, admin POST
+app.use('/api/bundles', bundleRoutes)
+// Promotions: public sale/validate-code, admin CRUD gated per-route
+app.use('/api/promotions', promotionRoutes)
 
 
 // 1. Static Assets & Environment Isolation
@@ -183,12 +222,13 @@ app.use('/images/newsletter', express.static(path.join(rootDir, 'images/newslett
 app.use('/images/collections', express.static(path.join(rootDir, 'images/collections')))
 app.use('/images/campaigns', express.static(path.join(rootDir, 'images/campaigns')))
 app.use('/assets', express.static(path.join(rootDir, 'assets')))
-app.use('/extra', express.static(path.join(rootDir, 'extra')))
+// /extra intentionally NOT served — contains business-sensitive documents
+// (price lists, catalogues, internal docs). Access via admin file management only.
 
 // Serve top-level web pages — also handles any *.html file in root dynamically
 import fs from 'fs'
 
-const webPages = ['cart.html', 'checkout.html', 'checkout-success.html', 'product-detail.html', 'shop.html', 'track.html', 'quotes.html', 'guide.html', 'discover.html', 'journal.html', 'robots.txt', 'sitemap.xml']
+const webPages = ['cart.html', 'checkout.html', 'checkout-success.html', 'product-detail.html', 'shop.html', 'sale.html', 'track.html', 'quotes.html', 'guide.html', 'discover.html', 'journal.html', 'robots.txt', 'sitemap.xml']
 webPages.forEach(file => {
   app.get(`/${file}`, (req, res) => res.sendFile(path.join(rootDir, file)))
 })
@@ -261,6 +301,30 @@ cron.schedule('0 * * * *', async () => {
 // have autoDelete on (admin-configurable from Privacy & POPIA > Retention
 // Policy). Daily at 03:00, off-peak for the same reason the other sweeps
 // run on their own schedules rather than per-request.
+// Every 5 minutes: update promotion statuses (SCHEDULED→ACTIVE, ACTIVE→EXPIRED).
+// The promotion engine validates dates in real-time regardless, but this keeps
+// the admin dashboard status column accurate.
+cron.schedule('*/5 * * * *', async () => {
+  try {
+    const now = new Date()
+    // Activate scheduled promotions whose start time has passed
+    const activated = await prisma.promotion.updateMany({
+      where: { status: 'SCHEDULED', startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+      data: { status: 'ACTIVE' },
+    })
+    // Expire active promotions whose end time has passed
+    const expired = await prisma.promotion.updateMany({
+      where: { status: 'ACTIVE', endsAt: { not: null, lte: now } },
+      data: { status: 'EXPIRED' },
+    })
+    if (activated.count || expired.count) {
+      console.log(`[PromotionCron] Activated: ${activated.count}, Expired: ${expired.count}`)
+    }
+  } catch (err) {
+    console.error('[PromotionCron] Error:', err.message)
+  }
+})
+
 cron.schedule('0 3 * * *', async () => {
   try {
     const results = await runRetentionSweep()

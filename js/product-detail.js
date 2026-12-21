@@ -68,15 +68,42 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     let selectedVariant = null;
     let productData = null;
+    let productPromo = null;
 
     try {
         productData = await getProduct(productId);
+        // Fetch promotion info for this product
+        try {
+            const promoRes = await fetch(`/api/promotions/product/${productId}`);
+            if (promoRes.ok) productPromo = await promoRes.json();
+        } catch (_) { /* promotions table may not exist yet */ }
         renderProduct(productData);
         renderRelated(productData.related);
         renderPairings(productId, currency);
         loadReviews(productId);
         initPdpWishlist(productId);
-        
+
+        // === New features ===
+        // Track recently viewed
+        if (typeof window.trackRecentlyViewed === 'function') {
+            window.trackRecentlyViewed(productData);
+        }
+        // Share buttons
+        if (typeof window.initShareProduct === 'function') {
+            window.initShareProduct(productData);
+        }
+        // Visual scent notes upgrade
+        if (typeof window.renderScentVisual === 'function') {
+            window.renderScentVisual(productData);
+        }
+        // Discovery set banner & bundle contents (for GIFT_SET products)
+        if (typeof window.renderDiscoveryBanner === 'function') {
+            window.renderDiscoveryBanner(productData);
+        }
+        if (typeof window.renderBundleContents === 'function') {
+            window.renderBundleContents(productData.id);
+        }
+
         // Trigger reveal animations for the newly rendered content
         if (typeof window.initScrollReveal === 'function') {
             window.initScrollReveal();
@@ -235,15 +262,46 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.querySelectorAll('.size-option').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
 
-        elements.price.textContent = `${variant.currency} ${parseFloat(variant.price).toLocaleString()}`;
+        const originalPrice = parseFloat(variant.price);
+        const symbol = variant.currency === 'ZAR' ? 'R' : variant.currency + ' ';
+        const fmtPrice = (n) => `${symbol}${Number(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+
+        // Check if promotion applies to this variant
+        let promoApplied = false;
+        if (productPromo && productPromo.effectivePrice != null && productPromo.effectivePrice < originalPrice) {
+            const pct = Math.round(((originalPrice - productPromo.effectivePrice) / originalPrice) * 100);
+            elements.price.innerHTML = `<span class="product-info__price--original">${fmtPrice(originalPrice)}</span> ${fmtPrice(productPromo.effectivePrice)} <span class="product-info__sale-badge">${pct}% OFF</span>`;
+            promoApplied = true;
+        } else {
+            elements.price.textContent = `${variant.currency} ${originalPrice.toLocaleString()}`;
+        }
+
+        // Show/hide promotion label
+        const promoLabel = document.getElementById('pdp-promo-label');
+        if (promoLabel) {
+            if (promoApplied && productPromo.promotionName) {
+                promoLabel.textContent = productPromo.publicLabel || productPromo.promotionName;
+                promoLabel.hidden = false;
+            } else {
+                promoLabel.hidden = true;
+            }
+        }
         
         const stock = variant.inventory?.quantity || 0;
         if (stock <= 0) {
             elements.addBtn.disabled = true;
             elements.addBtn.textContent = 'Out of Stock';
+            // Show back-in-stock alert form
+            if (typeof window.showNotifyMe === 'function') {
+                window.showNotifyMe(productData.id, variant.id);
+            }
         } else {
             elements.addBtn.disabled = false;
             elements.addBtn.textContent = 'Add to Cart';
+            // Hide notify-me if previously shown
+            if (typeof window.hideNotifyMe === 'function') {
+                window.hideNotifyMe();
+            }
         }
     }
 

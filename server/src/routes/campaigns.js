@@ -17,6 +17,7 @@ import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { storedUploadName } from '../lib/uploadNames.js'
+import { suggestPromotionsForCampaign, validateMarketingConsistency } from '../lib/marketingContext.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const campaignImageDir = path.join(__dirname, '../../../images/campaigns')
@@ -109,6 +110,15 @@ router.get('/', requirePerm('campaigns', 'read'), async (_req, res, next) => {
     const campaigns = await prisma.homepageCampaign.findMany({
       orderBy: [{ priority: 'desc' }, { startsAt: 'desc' }],
       take: 200,
+      include: {
+        promotions: {
+          select: {
+            id: true, name: true, status: true, promotionType: true,
+            discountType: true, discountValue: true, code: true,
+            startsAt: true, endsAt: true,
+          },
+        },
+      },
     })
     res.json(campaigns.map(enrichCampaign))
   } catch (err) { next(err) }
@@ -256,6 +266,22 @@ router.delete('/:id/image', requirePerm('campaigns', 'write'), async (req, res, 
     })
     await audit('CAMPAIGN_IMAGE_REMOVED', admin?.id, updated.id, { [slot]: existing[slot] }, { [slot]: null })
     res.json(enrichCampaign(updated))
+  } catch (err) { next(err) }
+})
+
+// ── admin: marketing context ──────────────────────────────────────────────
+
+router.get('/:id/context', requirePerm('campaigns', 'read'), async (req, res, next) => {
+  try {
+    const context = await suggestPromotionsForCampaign(req.params.id)
+    res.json(context)
+  } catch (err) { next(err) }
+})
+
+router.get('/:id/validate', requirePerm('campaigns', 'read'), async (req, res, next) => {
+  try {
+    const result = await validateMarketingConsistency(req.params.id)
+    res.json(result)
   } catch (err) { next(err) }
 })
 
