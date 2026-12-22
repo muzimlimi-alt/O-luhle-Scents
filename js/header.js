@@ -208,6 +208,59 @@
     if (content.footer_note) {
       document.querySelectorAll('[data-content="footer_note"]').forEach((el) => { el.textContent = content.footer_note; });
     }
+
+    // Site identity — override <title> and favicon from admin settings
+    const siteTitle = (content.site_title || '').trim();
+    const siteTagline = (content.site_tagline || '').trim();
+    if (siteTitle) {
+      const current = document.title;
+      const pipeIdx = current.indexOf('|');
+      if (pipeIdx > -1) {
+        // "Cart | TOCA" → "Cart | <siteTitle>"
+        const pageLabel = current.substring(0, pipeIdx).trim();
+        document.title = pageLabel + ' | ' + siteTitle;
+      } else if (current.includes(siteTitle) || /toca/i.test(current)) {
+        // Homepage: "TOCA | Luxury Fragrances" → "<siteTitle> | <tagline>"
+        document.title = siteTitle + (siteTagline ? ' | ' + siteTagline : '');
+      }
+    }
+
+    const metaDesc = (content.site_meta_description || '').trim();
+    if (metaDesc) {
+      let meta = document.querySelector('meta[name="description"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute('name', 'description');
+        document.head.appendChild(meta);
+      }
+      if (!meta.getAttribute('content')) meta.setAttribute('content', metaDesc);
+    }
+
+    const faviconUrl = (content.site_favicon_url || '').trim();
+    if (faviconUrl) {
+      let link = document.querySelector('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = faviconUrl;
+      link.type = /\.svg/i.test(faviconUrl) ? 'image/svg+xml'
+        : /\.png/i.test(faviconUrl) ? 'image/png'
+        : /\.ico/i.test(faviconUrl) ? 'image/x-icon'
+        : 'image/png';
+    }
+
+    const ogUrl = (content.site_og_image_url || '').trim();
+    if (ogUrl) {
+      let ogMeta = document.querySelector('meta[property="og:image"]');
+      if (!ogMeta) {
+        ogMeta = document.createElement('meta');
+        ogMeta.setAttribute('property', 'og:image');
+        document.head.appendChild(ogMeta);
+      }
+      ogMeta.setAttribute('content', ogUrl);
+    }
   }
 
   function updateAccountPrompts() {

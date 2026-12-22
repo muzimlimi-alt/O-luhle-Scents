@@ -23,6 +23,9 @@ import {
   Layout,
   Table,
   RotateCcw,
+  Globe,
+  Upload,
+  Image,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -43,6 +46,19 @@ import { AppearancePanel } from '../components/AppearancePanel';
 // Keep this list in sync with the JSX below — adding a field to a card
 // without listing its key here means the field edits never persist.
 const SECTIONS = [
+  {
+    id: 'store_identity',
+    title: 'Store Identity',
+    icon: Globe,
+    group: 'store',
+    keys: [
+      'site_title',
+      'site_tagline',
+      'site_meta_description',
+      'site_favicon_url',
+      'site_og_image_url',
+    ],
+  },
   {
     id: 'business',
     title: 'Business Identity',
@@ -138,6 +154,7 @@ const SECTIONS = [
 // no matching cards yet, so it is deliberately omitted — adding it would
 // create an empty tab.
 const TABS = [
+  { id: 'store', label: 'Store Identity', icon: Globe, sectionIds: ['store_identity'] },
   { id: 'business', label: 'Business Profile', icon: Briefcase, sectionIds: ['business'] },
   { id: 'tax', label: 'Tax & Compliance', icon: Percent, sectionIds: ['tax'] },
   { id: 'payments', label: 'Payments & Finance', icon: CreditCard, sectionIds: ['eft', 'reminders'] },
@@ -179,6 +196,21 @@ export function Settings() {
   // surfaced. Landing on Settings now shows every card collapsed so the
   // page opens as a scannable index rather than a wall of forms — admins
   // choose what they want to configure, then open that card.
+  const [faviconUploading, setFaviconUploading] = useState(false);
+  const [ogImageUploading, setOgImageUploading] = useState(false);
+
+  const handleImageUpload = async (file, settingKey, setUploading) => {
+    setUploading(true);
+    try {
+      const { url } = await settingsApi.uploadImage(file);
+      handleChange(settingKey, url, 'store');
+    } catch (err) {
+      showMessage('error', 'Upload Failed', err.message || 'Could not upload the image.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const [collapsedCards, setCollapsedCards] = useState(() => new Set([
     ...SECTIONS.map((s) => s.id),
     'pref-appearance',
@@ -397,6 +429,66 @@ export function Settings() {
         id={`settings-panel-${activeTab}`}
         aria-labelledby={`ws-tab-${activeTab}`}
       >
+        {inActiveTab('store_identity') && <SectionCard section={section('store_identity')}>
+          <FormField label="Site Title" hint="The brand name shown in browser tabs and search results. Each page prepends its own label, e.g. 'Cart | TOCA'.">
+            <input type="text" value={val('site_title')} onChange={(e) => handleChange('site_title', e.target.value, 'store')} placeholder="TOCA" />
+          </FormField>
+          <FormField label="Tagline" hint="Short brand description shown beside the site title on the homepage tab and in search engine snippets.">
+            <input type="text" value={val('site_tagline')} onChange={(e) => handleChange('site_tagline', e.target.value, 'store')} placeholder="Luxury Fragrances" />
+          </FormField>
+          <FormField label="Meta Description" hint="Default description for search engines when a page doesn't define its own. Keep it under 160 characters.">
+            <textarea rows={3} value={val('site_meta_description')} onChange={(e) => handleChange('site_meta_description', e.target.value, 'store')} placeholder="Luxury fragrances, scented candles and bath products crafted in South Africa." maxLength={300} />
+          </FormField>
+          <FormField label="Favicon" hint="Small icon shown in browser tabs and bookmarks. Upload a square image — 32x32 or larger PNG/ICO recommended.">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {val('site_favicon_url') && (
+                <img src={val('site_favicon_url')} alt="Current favicon" style={{ width: 32, height: 32, borderRadius: 4, border: '1px solid var(--ws-border)' }} />
+              )}
+              <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {faviconUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                <span>{val('site_favicon_url') ? 'Replace' : 'Upload'}</span>
+                <input type="file" accept="image/png,image/x-icon,image/svg+xml,image/jpeg,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                  if (e.target.files[0]) handleImageUpload(e.target.files[0], 'site_favicon_url', setFaviconUploading);
+                }} />
+              </label>
+              {val('site_favicon_url') && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleChange('site_favicon_url', '', 'store')}>Remove</button>
+              )}
+            </div>
+          </FormField>
+          <FormField label="Social Share Image (OG Image)" hint="Default image shown when your site is shared on social media. Recommended: 1200x630px.">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {val('site_og_image_url') && (
+                <img src={val('site_og_image_url')} alt="Current OG image" style={{ width: 120, height: 63, borderRadius: 4, border: '1px solid var(--ws-border)', objectFit: 'cover' }} />
+              )}
+              <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {ogImageUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                <span>{val('site_og_image_url') ? 'Replace' : 'Upload'}</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                  if (e.target.files[0]) handleImageUpload(e.target.files[0], 'site_og_image_url', setOgImageUploading);
+                }} />
+              </label>
+              {val('site_og_image_url') && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleChange('site_og_image_url', '', 'store')}>Remove</button>
+              )}
+            </div>
+          </FormField>
+
+          {/* Live preview */}
+          {(val('site_title') || val('site_tagline')) && (
+            <div className="ws-info-box">
+              <Monitor size={14} />
+              <div>
+                <strong>Browser tab preview:</strong>
+                <br />
+                <span style={{ fontFamily: 'system-ui', fontSize: '13px' }}>
+                  {val('site_title') || 'TOCA'} | {val('site_tagline') || 'Luxury Fragrances'}
+                </span>
+              </div>
+            </div>
+          )}
+        </SectionCard>}
+
         {inActiveTab('business') && <SectionCard section={section('business')}>
           <FormField label="Trading Name">
             <input type="text" value={val('company_trading_name')} onChange={(e) => handleChange('company_trading_name', e.target.value, 'tax')} placeholder="TOCA" />

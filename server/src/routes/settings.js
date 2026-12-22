@@ -62,7 +62,7 @@ const SANITIZE_OPTS = {
 router.get('/public', async (req, res, next) => {
   try {
     const rows = await prisma.globalSetting.findMany({
-      where: { group: 'content' },
+      where: { group: { in: ['content', 'store'] } },
       select: { key: true, value: true },
     })
     const map = Object.fromEntries(rows.map(r => [r.key, r.value]))

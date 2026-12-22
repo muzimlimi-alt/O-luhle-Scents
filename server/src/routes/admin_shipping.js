@@ -2,7 +2,7 @@
  * Admin Shipping Routes — /api/admin/shipping
  *
  * Mounted at /api/admin/shipping in index.js.
- * All routes require admin role.
+ * Mount requires any admin role; each route checks the shipping:* permission.
  *
  * Resources:
  *   /methods          - ShippingMethod CRUD
@@ -62,19 +62,19 @@ function eligibilityData(body) {
 
 // ── Provinces (static lookup) ─────────────────────────────────────────────────
 
-router.get('/provinces', requirePerm('settings:read'), (req, res) => {
+router.get('/provinces', requirePerm('shipping', 'read'), (req, res) => {
   res.json(SA_PROVINCES)
 })
 
 // ── Service Levels enum ───────────────────────────────────────────────────────
 
-router.get('/enums', requirePerm('settings:read'), (req, res) => {
+router.get('/enums', requirePerm('shipping', 'read'), (req, res) => {
   res.json({ SERVICE_LEVELS, CARRIERS, PRICING_MODELS, SCOPES })
 })
 
 // ── Shipping Methods ──────────────────────────────────────────────────────────
 
-router.get('/methods', requirePerm('settings:read'), async (req, res, next) => {
+router.get('/methods', requirePerm('shipping', 'read'), async (req, res, next) => {
   try {
     const methods = await prisma.shippingMethod.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -83,7 +83,7 @@ router.get('/methods', requirePerm('settings:read'), async (req, res, next) => {
   } catch (err) { next(err) }
 })
 
-router.post('/methods', requirePerm('settings:write'), async (req, res, next) => {
+router.post('/methods', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const {
       key, name, description, serviceLevel = 'STANDARD', carrier = 'MANUAL',
@@ -134,7 +134,7 @@ router.post('/methods', requirePerm('settings:write'), async (req, res, next) =>
   }
 })
 
-router.patch('/methods/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.patch('/methods/:id', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const {
       name, description, serviceLevel, carrier, pricingModel,
@@ -191,7 +191,7 @@ router.patch('/methods/:id', requirePerm('settings:write'), async (req, res, nex
   }
 })
 
-router.delete('/methods/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.delete('/methods/:id', requirePerm('shipping', 'delete'), async (req, res, next) => {
   try {
     // Soft-delete: set active = false (preserves historical order references)
     const method = await prisma.shippingMethod.update({
@@ -216,14 +216,14 @@ router.delete('/methods/:id', requirePerm('settings:write'), async (req, res, ne
 
 // ── Shipping Zones ────────────────────────────────────────────────────────────
 
-router.get('/zones', requirePerm('settings:read'), async (req, res, next) => {
+router.get('/zones', requirePerm('shipping', 'read'), async (req, res, next) => {
   try {
     const zones = await prisma.shippingZone.findMany({ orderBy: { name: 'asc' } })
     res.json(zones)
   } catch (err) { next(err) }
 })
 
-router.post('/zones', requirePerm('settings:write'), async (req, res, next) => {
+router.post('/zones', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const { name, country, postalPattern, provinces, baseRate, freeAbove, surcharge = 0 } = req.body
     if (!name) return res.status(400).json({ error: 'name is required' })
@@ -249,7 +249,7 @@ router.post('/zones', requirePerm('settings:write'), async (req, res, next) => {
   }
 })
 
-router.patch('/zones/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.patch('/zones/:id', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const { name, country, postalPattern, provinces, baseRate, freeAbove, surcharge } = req.body
     const data = {}
@@ -272,7 +272,7 @@ router.patch('/zones/:id', requirePerm('settings:write'), async (req, res, next)
   }
 })
 
-router.delete('/zones/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.delete('/zones/:id', requirePerm('shipping', 'delete'), async (req, res, next) => {
   try {
     await prisma.shippingZone.delete({ where: { id: req.params.id } })
     res.json({ ok: true })
@@ -284,14 +284,14 @@ router.delete('/zones/:id', requirePerm('settings:write'), async (req, res, next
 
 // ── Collection Points ─────────────────────────────────────────────────────────
 
-router.get('/collection-points', requirePerm('settings:read'), async (req, res, next) => {
+router.get('/collection-points', requirePerm('shipping', 'read'), async (req, res, next) => {
   try {
     const points = await prisma.collectionPoint.findMany({ orderBy: { name: 'asc' } })
     res.json(points)
   } catch (err) { next(err) }
 })
 
-router.post('/collection-points', requirePerm('settings:write'), async (req, res, next) => {
+router.post('/collection-points', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const { name, addressLine1, addressLine2, city, province, postalCode, phone, openingHours, instructions, active = true } = req.body
     if (!name || !addressLine1 || !city || !province || !postalCode) {
@@ -307,7 +307,7 @@ router.post('/collection-points', requirePerm('settings:write'), async (req, res
   } catch (err) { next(err) }
 })
 
-router.patch('/collection-points/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.patch('/collection-points/:id', requirePerm('shipping', 'write'), async (req, res, next) => {
   try {
     const { name, addressLine1, addressLine2, city, province, postalCode, phone, openingHours, instructions, active } = req.body
     const data = {}
@@ -330,7 +330,7 @@ router.patch('/collection-points/:id', requirePerm('settings:write'), async (req
   }
 })
 
-router.delete('/collection-points/:id', requirePerm('settings:write'), async (req, res, next) => {
+router.delete('/collection-points/:id', requirePerm('shipping', 'delete'), async (req, res, next) => {
   try {
     await prisma.collectionPoint.update({ where: { id: req.params.id }, data: { active: false } })
     res.json({ ok: true })
@@ -342,7 +342,7 @@ router.delete('/collection-points/:id', requirePerm('settings:write'), async (re
 
 // ── Admin price calculator (preview tool) ────────────────────────────────────
 
-router.post('/calculate', requirePerm('settings:read'), async (req, res, next) => {
+router.post('/calculate', requirePerm('shipping', 'read'), async (req, res, next) => {
   try {
     const { country = 'South Africa', province, postalCode, subtotal = 0, weightGrams = 0, methodKey } = req.body
     const { getAvailableShippingMethods, calculateShippingForMethod } = await import('../lib/shippingEngine.js')
