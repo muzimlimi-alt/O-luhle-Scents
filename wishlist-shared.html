@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, follow">
   <title>Shared Favourites | TOCA</title>
-      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
-    <link rel="stylesheet" href="css/bootstrap-bridge.css">
-    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <style>
-    .shared-page { padding-top: 140px; padding-bottom: 80px; min-height: 70vh; }
+    .shared-page { padding-top: 80px; padding-bottom: 60px; min-height: 70vh; }
+    @media (min-width: 768px) { .shared-page { padding-top: 140px; padding-bottom: 80px; } }
     .shared-header { text-align: center; margin-bottom: 40px; }
     .shared-header h1 { font-size: 1.6rem; margin-bottom: 8px; }
     .shared-header p { color: var(--color-text-light); font-size: 0.88rem; }
@@ -54,6 +55,8 @@
   </footer>
 
   <script src="js/footer.js"></script>
+  <script src="js/cookie-consent.js"></script>
+  <script src="js/header.js"></script>
   <script>
     (async function () {
       document.querySelector('.page-loader')?.classList.add('hidden');

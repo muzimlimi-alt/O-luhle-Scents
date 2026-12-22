@@ -20,6 +20,7 @@ import {
   applyHead, escapeHtml, removeJsonLd, rewriteOrigin, setElementText, setMeta, truncate, plainText,
 } from './html.js'
 import * as ld from './structuredData.js'
+import { socialProfileUrls } from './social.js'
 import {
   buildOffers, categoryPath, collectionPath, findActiveCategory, findActiveCollection, listingProducts,
   loadProductForSeo, productImageUrls, productPath,
@@ -72,9 +73,9 @@ export function createSeoRouter({ rootDir }) {
   }
 
   // ── Homepage ────────────────────────────────────────────────────────────
-  const renderHome = render('index.html', (html) => {
+  const renderHome = render('index.html', async (html) => {
     let out = removeJsonLd(html, ['Organization', 'OnlineStore', 'WebSite'])
-    out = applyHead(out, { jsonLd: [ld.organization(), ld.website()] })
+    out = applyHead(out, { jsonLd: [ld.organization({ sameAs: await socialProfileUrls() }), ld.website()] })
     const { meta } = searchConsoleVerification()
     if (meta) out = setMeta(out, 'name', 'google-site-verification', meta)
     return out

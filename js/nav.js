@@ -30,7 +30,7 @@
         { divider: true },
         { href: 'sale.html', label: 'Sale' },
         { href: 'shop.html?sort=favourites', label: 'Favourites' },
-        { href: 'shop.html?sort=newest', label: 'New Arrivals' },
+        { href: 'shop.html?family=new', label: 'New Arrivals' },
       ]
     },
     { href: 'sale.html', label: 'Sale', match: ['sale.html'] },

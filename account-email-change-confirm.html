@@ -5,29 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, follow">
   <title>Confirm Email | TOCA</title>
-      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
-    <link rel="stylesheet" href="css/bootstrap-bridge.css">
-    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
-  <style>
-    .account-page { padding-top: 120px; padding-bottom: 96px; min-height: 72vh; display: flex; align-items: flex-start; }
-    .account-form-card {
-      max-width: 420px;
-      margin: 32px auto 0;
-      background: var(--color-surface);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-sm);
-      padding: 40px 36px;
-      text-align: center;
-    }
-    .account-form-card .section-label { text-align: center; }
-    .account-form-card h2 { text-align: center; margin: 0 0 12px; font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
-    .account-form-card__subtitle { color: var(--color-text-light); font-size: 0.88rem; margin: 0 0 24px; line-height: 1.6; }
-    @media (max-width: 480px) { .account-form-card { padding: 32px 24px; margin: 16px auto 0; } }
-  </style>
+  <!-- Auth styles in css/style.css (.account-page--auth, .account-form-card) -->
 </head>
 <body>
 
@@ -43,9 +27,9 @@
     </nav>
   </header>
 
-  <section class="section account-page">
+  <section class="section account-page--auth">
     <div class="container">
-      <div class="account-form-card">
+      <div class="account-form-card" style="text-align:center;">
         <p class="section-label">Email Change</p>
         <h2 id="status-title">Confirming…</h2>
         <p class="account-form-card__subtitle" id="status-body">One moment while we verify your link.</p>
@@ -59,6 +43,7 @@
 
   <script src="js/footer.js"></script>
   <script src="js/cookie-consent.js"></script>
+  <script src="js/header.js"></script>
   <script>
     (async function () {
       document.querySelector('.page-loader')?.classList.add('hidden');

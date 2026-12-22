@@ -13,6 +13,96 @@
   var ICON_INSTAGRAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg>';
   var ICON_FACEBOOK  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/></svg>';
   var ICON_TIKTOK    = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><path d="M9 12a4 4 0 104 4V4a5 5 0 005 5"/></svg>';
+  var ICON_X         = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><path d="M4 4h4.5L20 20h-4.5z"/><path d="M4 20l6.6-6.6M13.4 10.6L20 4"/></svg>';
+  var ICON_YOUTUBE   = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><path d="M2.5 17a24 24 0 010-10 2 2 0 011.4-1.4 49.6 49.6 0 0116.2 0A2 2 0 0121.5 7a24 24 0 010 10 2 2 0 01-1.4 1.4 49.6 49.6 0 01-16.2 0A2 2 0 012.5 17"/><path d="M10 15l5-3-5-3z"/></svg>';
+  var ICON_PINTEREST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><circle cx="12" cy="12" r="10"/><path d="M9.6 20.5l1.9-8"/><path d="M10.3 14.6c.6.6 1.4.9 2.3.9 2.3 0 3.9-2 3.9-4.6 0-2.5-2.1-4.3-4.6-4.3-2.8 0-4.6 2-4.6 4.2 0 .9.3 1.7.9 2.1"/></svg>';
+  var ICON_LINKEDIN  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="22" height="22"><path d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-4 0v7h-4v-7a6 6 0 016-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>';
+
+  // ── Social profiles ────────────────────────────────────────────────────────
+  // Edited in the admin (Site Content → Footprint → Social media) as
+  // social_<id>_url and social_<id>_handle. A blank link hides that network.
+  // Until the card has been saved (no social_* setting exists), the built-in
+  // profiles below stand. The server gives search engines the same links
+  // (server/src/seo/social.js).
+  var SOCIAL_NETWORKS = [
+    { id: 'instagram', name: 'Instagram', aria: 'Follow us on Instagram', icon: ICON_INSTAGRAM },
+    { id: 'facebook',  name: 'Facebook',  aria: 'Like our Facebook page', icon: ICON_FACEBOOK },
+    { id: 'tiktok',    name: 'TikTok',    aria: 'Follow us on TikTok',    icon: ICON_TIKTOK },
+    { id: 'x',         name: 'X',         aria: 'Follow us on X',         icon: ICON_X },
+    { id: 'youtube',   name: 'YouTube',   aria: 'Watch us on YouTube',    icon: ICON_YOUTUBE },
+    { id: 'pinterest', name: 'Pinterest', aria: 'Follow us on Pinterest', icon: ICON_PINTEREST },
+    { id: 'linkedin',  name: 'LinkedIn',  aria: 'Follow us on LinkedIn',  icon: ICON_LINKEDIN }
+  ];
+  var SOCIAL_DEFAULTS = {
+    instagram: { url: 'https://www.instagram.com/tocascents', handle: '@tocascents' },
+    facebook:  { url: 'https://www.facebook.com/tocascents',  handle: 'TOCA Scents' },
+    tiktok:    { url: 'https://www.tiktok.com/@tocascents',   handle: '@tocascents' }
+  };
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  // settings: the public content settings, or null to use the built-in profiles.
+  function socialLinks(settings) {
+    var configured = !!settings && Object.keys(settings).some(function (k) { return k.indexOf('social_') === 0; });
+    return SOCIAL_NETWORKS.map(function (n) {
+      var d = SOCIAL_DEFAULTS[n.id] || {};
+      var url = String(configured ? settings['social_' + n.id + '_url'] || '' : d.url || '').trim();
+      var handle = String(configured ? settings['social_' + n.id + '_handle'] || '' : d.handle || '').trim();
+      return /^https?:\/\/\S+$/i.test(url) ? { network: n, url: url, handle: handle } : null;
+    }).filter(Boolean);
+  }
+
+  function socialIconsHtml(links) {
+    return links.map(function (l) {
+      return '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + l.network.aria + '">' + l.network.icon + '</a>';
+    }).join('');
+  }
+
+  function socialListHtml(links) {
+    return links.map(function (l) {
+      return '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener noreferrer" class="legal-social__item" aria-label="' + l.network.name + '">' +
+        '<span class="legal-social__icon">' + l.network.icon + '</span>' +
+        '<span class="legal-social__label"><strong>' + l.network.name + '</strong>' +
+          (l.handle ? '<small>' + escapeHtml(l.handle) + '</small>' : '') + '</span>' +
+      '</a>';
+    }).join('');
+  }
+
+  // Re-render both places once the saved profiles are known.
+  function applySocialLinks(links) {
+    var icons = document.querySelector('.footer__social');
+    if (icons) {
+      icons.innerHTML = socialIconsHtml(links);
+      icons.style.display = links.length ? '' : 'none';
+    }
+    var list = document.querySelector('.legal-social');
+    if (list) list.innerHTML = socialListHtml(links);
+    // No profiles at all: drop the Connect tab and open on the next one.
+    var tab = document.getElementById('tab-social');
+    var panel = document.getElementById('panel-social');
+    if (tab && panel) {
+      tab.hidden = !links.length;
+      if (!links.length && tab.classList.contains('active')) {
+        var next = document.querySelector('.legal-tab:not([hidden])');
+        if (next) next.click();
+        panel.hidden = true;
+      }
+    }
+  }
+
+  function loadSocialLinks() {
+    // content.js shares its settings request on the pages that load it.
+    var request = window.TOCA_CONTENT || fetch('/api/admin/settings/public')
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .catch(function () { return null; });
+    request.then(function (settings) {
+      if (settings && typeof settings === 'object') applySocialLinks(socialLinks(settings));
+    });
+  }
 
   // ── Footer HTML ────────────────────────────────────────────────────────────
   function buildFooter() {
@@ -22,11 +112,7 @@
           '<div class="footer__brand reveal">' +
             '<div class="footer__brand-name">TOCA</div>' +
             '<p data-content="footer_note">Luxury fragrances from Officina Del Toca. Extrait de parfum crafted for those who appreciate the finer things.</p>' +
-            '<div class="footer__social">' +
-              '<a href="https://www.instagram.com/tocascents" target="_blank" rel="noopener noreferrer" aria-label="Follow us on Instagram">' + ICON_INSTAGRAM + '</a>' +
-              '<a href="https://www.facebook.com/tocascents" target="_blank" rel="noopener noreferrer" aria-label="Like our Facebook page">' + ICON_FACEBOOK + '</a>' +
-              '<a href="https://www.tiktok.com/@tocascents" target="_blank" rel="noopener noreferrer" aria-label="Follow us on TikTok">' + ICON_TIKTOK + '</a>' +
-            '</div>' +
+            '<div class="footer__social">' + socialIconsHtml(socialLinks(null)) + '</div>' +
           '</div>' +
           '<div class="reveal reveal-delay-1">' +
             '<h4>Shop</h4>' +
@@ -44,7 +130,7 @@
               '<a href="discover.html" aria-label="Find your scent">Find Your Scent</a><br>' +
               '<a href="guide.html" aria-label="Fragrance Guide">Fragrance Guide</a><br>' +
               '<a href="journal.html" aria-label="Scent Journal">Scent Journal</a><br>' +
-              '<a href="shop.html?sort=newest" aria-label="New arrivals">New Arrivals</a><br>' +
+              '<a href="shop.html?family=new" aria-label="New arrivals">New Arrivals</a><br>' +
             '</div>' +
           '</div>' +
           '<div class="reveal reveal-delay-3">' +
@@ -134,20 +220,7 @@
 '      <section class="legal-panel active" id="panel-social" role="tabpanel" aria-labelledby="tab-social">' +
 '        <h2 class="legal-panel__title" id="legal-modal-title">Follow Us</h2>' +
 '        <p class="legal-panel__lead">Stay in the world of TOCA — new arrivals, stories, and exclusive offers.</p>' +
-'        <div class="legal-social">' +
-'          <a href="https://www.instagram.com/tocascents" target="_blank" rel="noopener noreferrer" class="legal-social__item" aria-label="Instagram">' +
-'            <span class="legal-social__icon">' + ICON_INSTAGRAM + '</span>' +
-'            <span class="legal-social__label"><strong>Instagram</strong><small>@tocascents</small></span>' +
-'          </a>' +
-'          <a href="https://www.facebook.com/tocascents" target="_blank" rel="noopener noreferrer" class="legal-social__item" aria-label="Facebook">' +
-'            <span class="legal-social__icon">' + ICON_FACEBOOK + '</span>' +
-'            <span class="legal-social__label"><strong>Facebook</strong><small>TOCA Scents</small></span>' +
-'          </a>' +
-'          <a href="https://www.tiktok.com/@tocascents" target="_blank" rel="noopener noreferrer" class="legal-social__item" aria-label="TikTok">' +
-'            <span class="legal-social__icon">' + ICON_TIKTOK + '</span>' +
-'            <span class="legal-social__label"><strong>TikTok</strong><small>@tocascents</small></span>' +
-'          </a>' +
-'        </div>' +
+'        <div class="legal-social">' + socialListHtml(socialLinks(null)) + '</div>' +
 '      </section>' +
 '' +
 '      <section class="legal-panel" id="panel-refund" role="tabpanel" aria-labelledby="tab-refund" hidden>' +
@@ -287,9 +360,10 @@
     function openModal(startTab) {
       overlay.hidden = false;
       document.body.style.overflow = 'hidden';
-      var requestedTab = startTab && document.querySelector('.legal-tab[data-tab="' + startTab + '"]');
+      var requestedTab = startTab && document.querySelector('.legal-tab[data-tab="' + startTab + '"]:not([hidden])');
+      var firstTab = document.querySelector('.legal-tab:not([hidden])');
       if (requestedTab) { requestedTab.click(); requestedTab.focus(); }
-      else if (tabs.length) { tabs[0].focus(); }
+      else if (firstTab) { firstTab.focus(); }
     }
 
     function closeModal() {
@@ -302,6 +376,7 @@
   function init() {
     injectFooter();
     initModal();
+    loadSocialLinks();
   }
 
   if (document.readyState === 'loading') {

@@ -7,7 +7,8 @@ import { plainText } from './html.js'
 
 const CONTEXT = 'https://schema.org'
 
-export function organization() {
+// sameAs: the social profile URLs (seo/social.js); defaults to the built-in list.
+export function organization({ sameAs = BRAND.sameAs } = {}) {
   const logo = BRAND.logo()
   return {
     '@context': CONTEXT,
@@ -28,7 +29,7 @@ export function organization() {
       areaServed: BRAND.country,
       availableLanguage: 'English',
     },
-    sameAs: BRAND.sameAs,
+    ...(sameAs.length ? { sameAs } : {}),
   }
 }
 

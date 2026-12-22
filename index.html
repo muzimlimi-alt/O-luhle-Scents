@@ -25,9 +25,9 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <!-- Apply saved theme before first paint to prevent flash -->
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
-      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
-    <link rel="stylesheet" href="css/bootstrap-bridge.css">
-    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
 
   <!-- Structured data (Organization, WebSite) is generated server-side from
@@ -62,7 +62,7 @@
       <p class="hero__subtitle" data-content="hero_subtitle">Discover extrait de parfum crafted with rare ingredients and timeless artistry. Each fragrance tells a story worth wearing.</p>
       <div class="hero__cta">
         <a href="shop.html" class="btn btn--primary btn--lg" data-content="hero_cta_primary_label" data-content-href="hero_cta_primary_href">Explore the Collection</a>
-        <a href="shop.html?sort=newest" class="btn btn--outline btn--lg" data-content="hero_cta_secondary_label" data-content-href="hero_cta_secondary_href">New Arrivals</a>
+        <a href="shop.html?family=new" class="btn btn--outline btn--lg" data-content="hero_cta_secondary_label" data-content-href="hero_cta_secondary_href">New Arrivals</a>
       </div>
     </div>
     <div class="hero__scroll">
@@ -163,7 +163,7 @@
       </div>
       <div class="row g-3 justify-content-center" id="new-arrival-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html?sort=newest" class="btn btn--dark" data-content="new_arrivals_cta_label" data-content-href="new_arrivals_cta_href">Shop Newest First</a>
+        <a href="shop.html?family=new" class="btn btn--dark" data-content="new_arrivals_cta_label" data-content-href="new_arrivals_cta_href">Shop New Arrivals</a>
       </div>
     </div>
   </section>
@@ -440,7 +440,7 @@
 
   <!-- Cart Overlay & Panel -->
   <div class="cart-overlay"></div>
-  <div class="cart-panel">
+  <div class="cart-panel" aria-label="Shopping cart" role="dialog">
     <div class="cart-panel__header">
       <h3>Your Selection</h3>
       <button class="cart-panel__close" aria-label="Close cart">

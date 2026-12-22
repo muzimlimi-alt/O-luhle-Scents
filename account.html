@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, follow">
   <title>My Account | TOCA</title>
-      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
-    <link rel="stylesheet" href="css/bootstrap-bridge.css">
-    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
   <style>
-    .account-page { padding-top: 120px; padding-bottom: 96px; min-height: 72vh; }
+    .account-page { padding-top: 80px; padding-bottom: 60px; min-height: 72vh; }
+    @media (min-width: 768px) { .account-page { padding-top: 120px; padding-bottom: 96px; } }
     .account-page__hero { text-align: center; margin-bottom: 48px; }
     .account-page__hero .section-label { margin-bottom: 8px; }
     .account-page__hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); margin: 0; }
@@ -425,7 +426,7 @@
   <!-- Cart overlay + panel — js/app.js wires the open/close handlers; the
        header's cart icon (added by js/header.js) uses .js-open-cart. -->
   <div class="cart-overlay"></div>
-  <div class="cart-panel">
+  <div class="cart-panel" aria-label="Shopping cart" role="dialog">
     <div class="cart-panel__header">
       <h3>Your Selection</h3>
       <button class="cart-panel__close" aria-label="Close cart">

@@ -37,7 +37,9 @@ export const BRAND = {
   locale: 'en_ZA',
   language: 'en-ZA',
   currency: 'ZAR',
-  // Linked from the site footer (js/footer.js).
+  // Built-in social profiles, used until the admin saves Site Content →
+  // Social media (seo/social.js). Keep in step with SOCIAL_DEFAULTS in
+  // js/footer.js and admin-dashboard/src/pages/Content.jsx.
   sameAs: [
     'https://www.instagram.com/tocascents',
     'https://www.facebook.com/tocascents',

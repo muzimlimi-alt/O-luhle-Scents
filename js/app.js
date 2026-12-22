@@ -644,14 +644,19 @@ const SHOP_PRICE_LABELS = {
   '1000-2000': 'R1,000 – R2,000',
   '2000-': 'R2,000 and over',
 };
-// Category entries besides the real categories: gift views that span every
-// category. A category named like one of them ("Gift Sets") would be listed
-// twice, so the list shows the view only (it holds every gift set, whatever
-// its category) and links to that category open the view.
+// Category entries besides the real categories: views that span every
+// category (new arrivals, gifts), opened with shop.html?family=<view>. A
+// category named like one of them ("Gift Sets") would be listed twice, so
+// the list shows the view only (it holds every gift set, whatever its
+// category) and links to that category open the view.
 const SHOP_VIEW_OPTIONS = [
+  { value: 'view:new', label: 'New Arrivals' },
   { value: 'view:gift_set', label: 'Gift Sets' },
   { value: 'view:gifts', label: 'All Gifts' },
 ];
+const SHOP_VIEWS = SHOP_VIEW_OPTIONS.map((v) => v.value.slice('view:'.length));
+// Set when the New Arrivals view had nothing new and shows everything instead.
+let shopNewFallback = false;
 const viewNamedLike = (category) => SHOP_VIEW_OPTIONS.find((v) => v.label.toLowerCase() === String(category?.name || '').trim().toLowerCase());
 let shopState = null;
 let shopFacets = null;
@@ -680,11 +685,11 @@ function readShopState() {
   state.scentFamily = splitList(params.get('scentFamily'));
   state.price = splitList(params.get('price')).filter((id) => SHOP_PRICE_LABELS[id]);
   state.onSale = params.get('onSale') === '1';
-  // Listing views: gift sets only, or every gift (gift sets + products
-  // ticked for "Gifted by TOCA").
+  // Listing views: new arrivals (the homepage section's 30-day rule), gift
+  // sets only, or every gift (gift sets + products ticked for "Gifted by TOCA").
   const view = (params.get('family') || '').toLowerCase();
-  state.family = ['gift_set', 'gifts'].includes(view) ? view : '';
-  if (state.family) state.cat = 'all'; // gift views span every category
+  state.family = SHOP_VIEWS.includes(view) ? view : '';
+  if (state.family) state.cat = 'all'; // views span every category
   for (const [key, value] of params.entries()) {
     if (key.startsWith('attr_')) {
       const values = splitList(value);
@@ -755,6 +760,12 @@ async function updateShopBanner() {
   let description = site.shop_text || '';
   let heroImage = null;
   try {
+    if (shopState.family === 'new') {
+      heading = site.new_arrivals_heading || 'New Arrivals';
+      description = shopNewFallback
+        ? 'Nothing new has launched in the last 30 days, so here is the whole collection, newest first.'
+        : site.new_arrivals_text || 'The newest additions to the TOCA collection. Be among the first to discover them.';
+    }
     if (shopState.family === 'gift_set') {
       heading = 'Gift Sets';
       description = 'Curated sets, ready to give. See what is inside each one and what it would cost bought separately.';
@@ -976,8 +987,9 @@ function sortShopProducts(products) {
   };
   const sorted = [...products];
   if (SERVER_SORTS.includes(shopState.sort)) return sorted;
-  // The gifts view keeps the server's gift order unless a sort is chosen.
-  if (shopState.family === 'gifts' && !['price-low', 'price-high', 'name'].includes(shopState.sort)) return sorted;
+  // The gifts and new-arrivals views keep the server's order (gift order,
+  // newest first) unless a sort is chosen.
+  if (['gifts', 'new'].includes(shopState.family) && !['price-low', 'price-high', 'name'].includes(shopState.sort)) return sorted;
   switch (shopState.sort) {
     case 'price-low': sorted.sort((a, b) => minPrice(a) - minPrice(b)); break;
     case 'price-high': sorted.sort((a, b) => minPrice(b) - minPrice(a)); break;
@@ -1008,6 +1020,9 @@ async function refreshShopProducts() {
   if (s.family === 'gifts') {
     params.gifts = 'true';
     params.sort = 'gifts'; // the shop's own sorts below take over when chosen
+  } else if (s.family === 'new') {
+    params.newArrivals = 'true';
+    params.sort = 'newest';
   } else if (s.family) {
     params.family = s.family;
   }
@@ -1023,6 +1038,21 @@ async function refreshShopProducts() {
 
   let products = await fetchProducts(params);
   if (seq !== shopRequestSeq) return; // a newer request superseded this one
+
+  // New Arrivals with nothing launched in the last 30 days: show the whole
+  // collection newest first rather than an empty page (the menu, footer and
+  // hero all link here). With filters chosen, an empty result is real.
+  const fallback = s.family === 'new' && !products.length && !activeShopFilterCount();
+  if (fallback) {
+    const { newArrivals, ...everything } = params;
+    products = await fetchProducts(everything);
+    if (seq !== shopRequestSeq) return;
+  }
+  if (fallback !== shopNewFallback) {
+    shopNewFallback = fallback;
+    updateShopBanner();
+  }
+
   products = await enrichWithPromotions(products);
   if (seq !== shopRequestSeq) return;
 
@@ -1058,9 +1088,7 @@ async function renderShop() {
   await Promise.all([updateShopBanner(), refreshShopProducts()]);
 }
 
-const SHOP_VIEWS = ['gift_set', 'gifts'];
-
-// `family` switches to a gift view (which spans every category).
+// `family` switches to a view (new arrivals or gifts — they span every category).
 async function setShopCategory(slug, { scroll = false, family = '' } = {}) {
   const view = SHOP_VIEWS.includes(family) ? family : '';
   shopState = { ...shopState, ...emptyShopFilters(), cat: view ? 'all' : slug, family: view };

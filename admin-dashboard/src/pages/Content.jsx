@@ -27,6 +27,7 @@ import {
   Percent,
   Truck,
   Files,
+  Share2,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -37,6 +38,28 @@ import { useDirtyKeys } from '../hooks/useDirtyKeys';
 import { useHashTab } from '../hooks/useHashTab';
 import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
+
+// ─── Social media profiles ───────────────────────────────────────────────────
+// Shown in the storefront footer and its Follow Us panel (js/footer.js) and
+// given to search engines (server/src/seo/social.js), all from
+// social_<id>_url / social_<id>_handle. A blank link hides that network.
+// Until the card is first saved the site uses SOCIAL_DEFAULTS, so they're
+// filled in here to start with. Keep the defaults in step with footer.js.
+const SOCIAL_NETWORKS = [
+  { id: 'instagram', label: 'Instagram', example: 'https://www.instagram.com/yourpage', handleExample: '@yourpage' },
+  { id: 'facebook', label: 'Facebook', example: 'https://www.facebook.com/yourpage', handleExample: 'Your Page Name' },
+  { id: 'tiktok', label: 'TikTok', example: 'https://www.tiktok.com/@yourpage', handleExample: '@yourpage' },
+  { id: 'x', label: 'X (Twitter)', example: 'https://x.com/yourpage', handleExample: '@yourpage' },
+  { id: 'youtube', label: 'YouTube', example: 'https://www.youtube.com/@yourchannel', handleExample: '@yourchannel' },
+  { id: 'pinterest', label: 'Pinterest', example: 'https://www.pinterest.com/yourpage', handleExample: '@yourpage' },
+  { id: 'linkedin', label: 'LinkedIn', example: 'https://www.linkedin.com/company/yourcompany', handleExample: 'Your Company' },
+];
+const SOCIAL_DEFAULTS = {
+  instagram: { url: 'https://www.instagram.com/tocascents', handle: '@tocascents' },
+  facebook: { url: 'https://www.facebook.com/tocascents', handle: 'TOCA Scents' },
+  tiktok: { url: 'https://www.tiktok.com/@tocascents', handle: '@tocascents' },
+};
+const SOCIAL_KEYS = SOCIAL_NETWORKS.flatMap((n) => [`social_${n.id}_url`, `social_${n.id}_handle`]);
 
 // ─── Per-card key ownership ──────────────────────────────────────────────────
 // Every section declares the exact keys it owns. The save handler filters
@@ -164,6 +187,12 @@ const SECTIONS = [
     ],
   },
   {
+    id: 'social',
+    title: 'Social media',
+    icon: Share2,
+    keys: SOCIAL_KEYS,
+  },
+  {
     id: 'footer',
     title: 'Footer',
     icon: AlignCenter,
@@ -197,7 +226,7 @@ const TABS = [
   // Storefront = homepage sections, in the order they appear on the page.
   { id: 'storefront', label: 'Homepage',   icon: Home,        sectionIds: ['hero', 'features', 'collections', 'new_arrivals', 'featured', 'mood', 'story', 'testimonials'] },
   { id: 'growth',     label: 'Growth',     icon: TrendingUp,  sectionIds: ['newsletter', 'announcement'] },
-  { id: 'footprint',  label: 'Footprint',  icon: MapPin,      sectionIds: ['contact', 'footer'] },
+  { id: 'footprint',  label: 'Footprint',  icon: MapPin,      sectionIds: ['contact', 'social', 'footer'] },
   { id: 'pages',      label: 'Pages',      icon: Files,       sectionIds: ['page_shop', 'page_sale', 'page_discover', 'page_guide', 'page_journal', 'page_track'] },
 ];
 
@@ -241,6 +270,15 @@ export function Content() {
           flat[s.key] = { value: s.value, group: s.group };
         });
       });
+      // Social media never saved: show the profiles the site is using now,
+      // so the first save keeps them (a blank link would hide the network).
+      if (!SOCIAL_KEYS.some((k) => k in flat)) {
+        for (const n of SOCIAL_NETWORKS) {
+          const d = SOCIAL_DEFAULTS[n.id] || {};
+          flat[`social_${n.id}_url`] = { value: d.url || '', group: 'content' };
+          flat[`social_${n.id}_handle`] = { value: d.handle || '', group: 'content' };
+        }
+      }
       setSettings(flat);
       const base = {};
       Object.keys(flat).forEach((k) => { base[k] = flat[k].value; });
@@ -572,8 +610,8 @@ export function Content() {
             <Field label="Section Label" k="new_arrivals_label" placeholder="Recently Discovered" />
             <Field label="Section Heading" k="new_arrivals_heading" placeholder="New Arrivals" />
             <CharCountField label="Intro line" k="new_arrivals_text" max={200} placeholder={'The newest additions to the TOCA collection. Be among the first to discover them.'} />
-            <Field label="Button Label" k="new_arrivals_cta_label" placeholder="Shop Newest First" />
-            <Field label="Button Link" k="new_arrivals_cta_href" placeholder="shop.html?sort=newest" />
+            <Field label="Button Label" k="new_arrivals_cta_label" placeholder="Shop New Arrivals" />
+            <Field label="Button Link" k="new_arrivals_cta_href" placeholder="shop.html?family=new" />
           </SectionCard>
         )}
 
@@ -661,6 +699,30 @@ export function Content() {
             <CharCountField label="Quote Text" k="contact_quote_text" max={200} />
             <Field label="Quote Author" k="contact_quote_author" />
             <Field label="“Reach Us” Card Heading" k="contact_reach_heading" />
+          </SectionCard>
+        )}
+
+        {inActiveTab('social') && (
+          <SectionCard section={section('social')}>
+            <p className="content-note">
+              Shown as icons in the footer of every page and in its Follow Us panel, and given to search engines.
+              Add a link to show a network; clear its link to hide it. The name under each link is shown in the Follow Us panel.
+            </p>
+            {SOCIAL_NETWORKS.map((n) => {
+              const url = val(`social_${n.id}_url`).trim();
+              const badUrl = url && !/^https?:\/\/\S+$/i.test(url);
+              return (
+                <div className="ws-row" key={n.id}>
+                  <Field
+                    label={`${n.label} link`}
+                    k={`social_${n.id}_url`}
+                    placeholder={n.example}
+                    warning={badUrl ? 'Use the full address, starting with https:// — until then it stays hidden.' : undefined}
+                  />
+                  <Field label={`${n.label} name shown`} k={`social_${n.id}_handle`} placeholder={n.handleExample} />
+                </div>
+              );
+            })}
           </SectionCard>
         )}
 

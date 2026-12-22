@@ -22,9 +22,9 @@
   <meta name="twitter:description" content="A definitive guide to understanding perfume concentrations, scent families, and how to choose the perfect fragrance for every occasion.">
   <meta name="twitter:image" content="https://www.toca.co.za/images/Here_s_an_enhanced_Banana_2_pr_2.jpg">
 
-      <link rel="stylesheet" href="css/bootstrap-grid.min.css">
-    <link rel="stylesheet" href="css/bootstrap-bridge.css">
-    <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
 
@@ -172,6 +172,7 @@
       gap: 16px;
       justify-content: center;
       flex-wrap: wrap;
+      margin-bottom: 80px;
     }
 
     .btn--glass {
@@ -930,20 +931,6 @@
       flex-wrap: wrap;
     }
 
-    /* ── FOOTER ──────────────────────────────────────────── */
-    .guide-footer {
-      background: #111;
-      padding: 40px 24px;
-      text-align: center;
-      border-top: 1px solid rgba(255,255,255,0.06);
-    }
-
-    .guide-footer p {
-      font-size: 0.75rem;
-      color: rgba(255,255,255,0.2);
-      letter-spacing: 0.08em;
-    }
-
     /* ── REVEAL ──────────────────────────────────────────── */
     .g-reveal {
       opacity: 0;
@@ -1009,7 +996,7 @@
       <div class="guide-hero__cta">
         <a href="#concentration" class="btn--gold-outline" data-content="guide_cta_1_label">The Concentrations</a>
         <a href="#families" class="btn--glass" data-content="guide_cta_2_label">Scent Families</a>
-      </div><br><br><br><br>
+      </div>
     </div>
     <div class="guide-hero__scroll">
       <span>Explore</span>
@@ -1695,23 +1682,19 @@
   </section>
 
 
-  <!-- ══════════════════════════════════════════════════════
-       FOOTER
-  ══════════════════════════════════════════════════════ -->
-  <footer class="guide-footer">
-    <p>© 2026 TOCA (Pty) Ltd · Authorized retailer of Officina Del Toca · South Africa</p>
-  </footer>
+  <!-- Footer -->
+  <footer class="footer"></footer>
 
-
-  <!-- Cart Overlay & Panel -->
+  <!-- Cart overlay + panel -->
   <div class="cart-overlay"></div>
-  <div class="cart-panel">
+  <div class="cart-panel" aria-label="Shopping cart" role="dialog">
     <div class="cart-panel__header">
       <h3>Your Selection</h3>
       <button class="cart-panel__close" aria-label="Close cart">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    <div class="js-cart-nudge"></div>
     <div class="cart-panel__items"></div>
     <div class="cart-panel__footer">
       <div class="cart-panel__total">
@@ -1723,7 +1706,12 @@
     </div>
   </div>
 
+  <button class="back-to-top" aria-label="Back to top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+  </button>
+
   <script src="js/app.js"></script>
+  <script src="js/features.js"></script>
   <script>
     // ── Scroll Reveal ──────────────────────────────────────────────────────────
     (function () {
@@ -1777,6 +1765,8 @@
       document.querySelector('.header')?.classList.toggle('scrolled', window.scrollY > 20);
     }, { passive: true });
   </script>
+  <script src="js/footer.js"></script>
+  <script src="js/cookie-consent.js"></script>
   <script src="js/content.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
