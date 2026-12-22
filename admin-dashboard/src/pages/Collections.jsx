@@ -24,7 +24,7 @@ import {
 // are permission-gated (canWrite / canDelete) and disappear entirely for
 // read-only admins.
 
-const EMPTY_FORM = { name: '', description: '', displayOrder: '0', isActive: true };
+const EMPTY_FORM = { name: '', description: '', displayOrder: '0', isActive: true, featuredOnHomepage: false, homepageTagline: '' };
 
 const TABS = [
   { id: 'all', label: 'All collections', icon: Layers },
@@ -35,13 +35,15 @@ const pickFields = (c) => ({
   description: c.description || '',
   displayOrder: String(c.displayOrder ?? 0),
   isActive: c.isActive ?? true,
+  featuredOnHomepage: c.featuredOnHomepage ?? false,
+  homepageTagline: c.homepageTagline || '',
 });
 
 const flatten = (formsById) => {
   const out = {};
   for (const id of Object.keys(formsById || {})) {
     const f = formsById[id] || {};
-    for (const k of ['name', 'description', 'displayOrder', 'isActive']) {
+    for (const k of ['name', 'description', 'displayOrder', 'isActive', 'featuredOnHomepage', 'homepageTagline']) {
       out[`${id}.${k}`] = typeof f[k] === 'boolean' ? String(f[k]) : (f[k] || '');
     }
   }
@@ -105,7 +107,7 @@ export function Collections() {
   const { isDirty: isKeyDirty, anyDirty } = useDirtyKeys(currentFlat, baselineFlat);
 
   const isCollectionDirty = (id) =>
-    ['name', 'description', 'displayOrder', 'isActive']
+    ['name', 'description', 'displayOrder', 'isActive', 'featuredOnHomepage', 'homepageTagline']
       .some((k) => isKeyDirty(`${id}.${k}`));
 
   useBeforeUnloadDirty(anyDirty || !!newDraft);
@@ -137,6 +139,8 @@ export function Collections() {
       description: form.description,
       displayOrder: parseInt(form.displayOrder, 10) || 0,
       isActive: form.isActive,
+      featuredOnHomepage: form.featuredOnHomepage,
+      homepageTagline: form.homepageTagline,
     };
     try {
       const updated = await collectionsApi.update(id, snapshot);
@@ -212,6 +216,8 @@ export function Collections() {
         description: newDraft.form.description,
         displayOrder: parseInt(newDraft.form.displayOrder, 10) || 0,
         isActive: newDraft.form.isActive,
+        featuredOnHomepage: newDraft.form.featuredOnHomepage,
+        homepageTagline: newDraft.form.homepageTagline,
       });
       showMessage('success', 'Collection Created', `${newDraft.form.name} is now available.`);
       setNewDraft(null);
@@ -380,6 +386,20 @@ export function Collections() {
                     />
                     Visible on the storefront
                   </label>
+                  <label className="collection-active-check">
+                    <input
+                      type="checkbox"
+                      checked={!!form.featuredOnHomepage}
+                      onChange={setField(c.id, 'featuredOnHomepage')}
+                      disabled={!canWrite}
+                    />
+                    Featured in "Shop by Mood" on homepage
+                  </label>
+                  {form.featuredOnHomepage && (
+                    <FormField label="Homepage tagline" hint="Short description shown on the mood card (max 200 chars)">
+                      <input type="text" value={form.homepageTagline} onChange={setField(c.id, 'homepageTagline')} maxLength={200} placeholder="e.g. Understated elegance for the refined spirit" disabled={!canWrite} />
+                    </FormField>
+                  )}
                   <FormField
                     label="Hero image"
                     hint={`Shown on /shop.html?collection=${c.slug}. Portrait storefront crop is 3:4 on mobile, 2:3 on desktop.`}
@@ -498,6 +518,15 @@ function NewCollectionCard({ form, onField, onCancel, onSave, saving }) {
           <input type="checkbox" checked={!!form.isActive} onChange={onField('isActive')} />
           Visible on the storefront
         </label>
+        <label className="collection-active-check">
+          <input type="checkbox" checked={!!form.featuredOnHomepage} onChange={onField('featuredOnHomepage')} />
+          Featured in "Shop by Mood" on homepage
+        </label>
+        {form.featuredOnHomepage && (
+          <FormField label="Homepage tagline" hint="Short description shown on the mood card">
+            <input type="text" value={form.homepageTagline} onChange={onField('homepageTagline')} maxLength={200} placeholder="e.g. Understated elegance for the refined spirit" />
+          </FormField>
+        )}
         <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
           Hero image can be uploaded after creation — save first, then open the card.
         </p>

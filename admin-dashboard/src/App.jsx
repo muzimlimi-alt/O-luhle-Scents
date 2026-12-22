@@ -51,6 +51,7 @@ const Campaigns          = lazy(() => n(import('./pages/Campaigns'),          'C
 const Promotions         = lazy(() => n(import('./pages/Promotions'),         'Promotions'));
 const Marketing          = lazy(() => n(import('./pages/Marketing'),          'Marketing'));
 const Reviews            = lazy(() => n(import('./pages/Reviews'),            'Reviews'));
+const SocialProof        = lazy(() => import('./pages/SocialProof'));
 const Wishlists          = lazy(() => n(import('./pages/Wishlists'),          'Wishlists'));
 const LegalPolicies      = lazy(() => n(import('./pages/LegalPolicies'),      'LegalPolicies'));
 const GiftSets           = lazy(() => n(import('./pages/GiftSets'),           'GiftSets'));
@@ -124,7 +125,7 @@ function App() {
               <Route path="purchases" element={<Purchases />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="newsletters" element={<Newsletters />} />
-              <Route path="testimonials" element={<Testimonials />} />
+              <Route path="testimonials" element={<Navigate to="/social-proof#testimonials" replace />} />
               <Route path="admin-users" element={<AdminUsers />} />
               <Route path="audit-logs" element={<AuditLogs />} />
               <Route path="privacy" element={<Privacy />} />
@@ -143,7 +144,8 @@ function App() {
               <Route path="campaigns" element={<Navigate to="/marketing#campaigns" replace />} />
               <Route path="promotions" element={<Navigate to="/marketing#promotions" replace />} />
               <Route path="coupons" element={<Navigate to="/marketing#coupons" replace />} />
-              <Route path="reviews" element={<Reviews />} />
+              <Route path="reviews" element={<Navigate to="/social-proof#reviews" replace />} />
+              <Route path="social-proof" element={<SocialProof />} />
               <Route path="wishlists" element={<Wishlists />} />
               <Route path="legal-policies" element={<LegalPolicies />} />
               <Route path="shipping-methods" element={<ShippingMethods />} />

@@ -154,10 +154,12 @@ model Collection {
   slug         String   @unique @db.VarChar(140)
   description  String?
   image        String?
-  displayOrder Int      @default(0) @map("display_order")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  displayOrder       Int      @default(0) @map("display_order")
+  isActive           Boolean  @default(true) @map("is_active")
+  featuredOnHomepage Boolean  @default(false) @map("featured_on_homepage")
+  homepageTagline    String?  @map("homepage_tagline") @db.VarChar(200)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
 
   products   ProductCollection[]
   promotions PromotionCollection[]

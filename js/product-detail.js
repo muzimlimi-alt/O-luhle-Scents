@@ -490,8 +490,181 @@ document.addEventListener('DOMContentLoaded', async () => {
             }).join('');
 
             section.hidden = false;
+
+            // Review form logic
+            initReviewForm(pid);
         } catch (err) {
             console.warn('[product] reviews unavailable', err);
+        }
+    }
+
+    async function initReviewForm(productId) {
+        var formSection = document.getElementById('review-form-section');
+        var signinPrompt = document.getElementById('review-signin-prompt');
+        if (!formSection || !signinPrompt) return;
+
+        var token = localStorage.getItem('toca_token');
+        if (!token) {
+            signinPrompt.style.display = 'block';
+            formSection.style.display = 'none';
+            return;
+        }
+
+        // Check if user has a delivered order with this product
+        try {
+            var ordersRes = await fetch('/api/customers/me/orders', {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            if (!ordersRes.ok) { signinPrompt.style.display = 'block'; return; }
+            var orders = await ordersRes.json();
+            var deliveredOrders = (Array.isArray(orders) ? orders : orders.orders || [])
+                .filter(function(o) { return o.status === 'delivered'; });
+
+            // Find order items for this product that haven't been reviewed yet
+            var reviewableItems = [];
+            for (var i = 0; i < deliveredOrders.length; i++) {
+                var o = deliveredOrders[i];
+                var items = o.items || o.orderItems || [];
+                for (var j = 0; j < items.length; j++) {
+                    var item = items[j];
+                    if ((item.variant && item.variant.productId === productId) || item.productId === productId) {
+                        reviewableItems.push({ orderItemId: item.id, orderId: o.id, orderDate: o.createdAt });
+                    }
+                }
+            }
+
+            if (reviewableItems.length === 0) {
+                // Customer hasn't purchased or hasn't received this product
+                signinPrompt.style.display = 'none';
+                formSection.style.display = 'none';
+                return;
+            }
+
+            // Check which items are already reviewed
+            var unreviewedItems = [];
+            for (var k = 0; k < reviewableItems.length; k++) {
+                var ri = reviewableItems[k];
+                try {
+                    var checkRes = await fetch('/api/reviews/product/' + productId + '?checkItem=' + ri.orderItemId, {
+                        headers: { 'Authorization': 'Bearer ' + token }
+                    });
+                    // If we can't check individually, we'll just allow submission and let the backend reject duplicates
+                    unreviewedItems.push(ri);
+                } catch (e) {
+                    unreviewedItems.push(ri);
+                }
+            }
+
+            if (unreviewedItems.length === 0) {
+                formSection.style.display = 'none';
+                signinPrompt.style.display = 'none';
+                return;
+            }
+
+            // Show the review form
+            signinPrompt.style.display = 'none';
+            formSection.style.display = 'block';
+
+            // Star rating interaction
+            var starContainer = document.getElementById('review-star-select');
+            var ratingInput = document.getElementById('review-rating');
+            var selectedRating = 0;
+
+            function highlightStars(n) {
+                var spans = starContainer.querySelectorAll('[data-star]');
+                for (var s = 0; s < spans.length; s++) {
+                    spans[s].style.color = (s + 1) <= n ? 'var(--color-gold)' : 'var(--color-border)';
+                }
+            }
+
+            starContainer.addEventListener('mouseover', function(e) {
+                var star = e.target.closest('[data-star]');
+                if (star) highlightStars(parseInt(star.dataset.star));
+            });
+            starContainer.addEventListener('mouseout', function() {
+                highlightStars(selectedRating);
+            });
+            starContainer.addEventListener('click', function(e) {
+                var star = e.target.closest('[data-star]');
+                if (star) {
+                    selectedRating = parseInt(star.dataset.star);
+                    ratingInput.value = selectedRating;
+                    highlightStars(selectedRating);
+                    star.setAttribute('aria-checked', 'true');
+                }
+            });
+            starContainer.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    var star = e.target.closest('[data-star]');
+                    if (star) {
+                        selectedRating = parseInt(star.dataset.star);
+                        ratingInput.value = selectedRating;
+                        highlightStars(selectedRating);
+                    }
+                }
+            });
+
+            // Form submission
+            var form = document.getElementById('review-form');
+            var submitBtn = document.getElementById('review-submit-btn');
+            var errorEl = document.getElementById('review-error');
+            var successEl = document.getElementById('review-success');
+
+            form.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                errorEl.style.display = 'none';
+
+                var rating = parseInt(ratingInput.value);
+                if (!rating || rating < 1 || rating > 5) {
+                    errorEl.textContent = 'Please select a star rating.';
+                    errorEl.style.display = 'block';
+                    return;
+                }
+
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Submitting…';
+
+                try {
+                    var payload = {
+                        productId: productId,
+                        orderItemId: unreviewedItems[0].orderItemId,
+                        rating: rating,
+                        title: document.getElementById('review-title').value.trim() || null,
+                        body: document.getElementById('review-body').value.trim() || null,
+                    };
+
+                    var res = await fetch('/api/reviews', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + token,
+                        },
+                        body: JSON.stringify(payload),
+                    });
+
+                    if (!res.ok) {
+                        var err = await res.json();
+                        throw new Error(err.error || 'Failed to submit review');
+                    }
+
+                    // Success
+                    form.querySelector('[style*="margin-bottom:14px"]')?.parentElement;
+                    submitBtn.style.display = 'none';
+                    successEl.style.display = 'block';
+                    document.getElementById('review-title').disabled = true;
+                    document.getElementById('review-body').disabled = true;
+                    starContainer.style.pointerEvents = 'none';
+                } catch (err) {
+                    errorEl.textContent = err.message;
+                    errorEl.style.display = 'block';
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Submit Review';
+                }
+            });
+
+        } catch (err) {
+            console.warn('[product] review form init failed', err);
         }
     }
 

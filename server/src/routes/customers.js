@@ -484,7 +484,7 @@ router.get('/me/orders', requireCustomer, async (req, res, next) => {
     const orders = await prisma.order.findMany({
       where: { customerId: req.customerId },
       orderBy: { createdAt: 'desc' },
-      include: { items: true, payments: { select: { paymentMethod: true, eftVerificationStatus: true } } }
+      include: { items: { include: { variant: { select: { productId: true } } } }, payments: { select: { paymentMethod: true, eftVerificationStatus: true } } }
     })
     res.json(orders)
   } catch (err) { next(err) }

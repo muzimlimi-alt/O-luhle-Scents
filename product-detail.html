@@ -177,6 +177,52 @@
         <p>No reviews yet. Be the first to share your experience.</p>
       </div>
       <div class="reviews-list"></div>
+
+      <!-- Write a Review -->
+      <div id="review-form-section" style="display:none; margin-top:48px; padding-top:32px; border-top:1px solid var(--color-border-light);">
+        <h3 style="font-family:var(--font-display); font-size:1.2rem; margin-bottom:16px; text-align:center;">Write a Review</h3>
+        <form id="review-form" style="max-width:480px; margin:0 auto;">
+          <div class="review-stars-input" style="text-align:center; margin-bottom:20px;">
+            <p style="font-size:0.82rem; color:var(--color-text-light); margin-bottom:8px;">Tap a star to rate</p>
+            <div id="review-star-select" style="font-size:2rem; cursor:pointer; display:inline-flex; gap:4px;" role="radiogroup" aria-label="Rating">
+              <span data-star="1" role="radio" tabindex="0" aria-label="1 star" style="color:var(--color-border);">&#9733;</span>
+              <span data-star="2" role="radio" tabindex="0" aria-label="2 stars" style="color:var(--color-border);">&#9733;</span>
+              <span data-star="3" role="radio" tabindex="0" aria-label="3 stars" style="color:var(--color-border);">&#9733;</span>
+              <span data-star="4" role="radio" tabindex="0" aria-label="4 stars" style="color:var(--color-border);">&#9733;</span>
+              <span data-star="5" role="radio" tabindex="0" aria-label="5 stars" style="color:var(--color-border);">&#9733;</span>
+            </div>
+            <input type="hidden" id="review-rating" value="0">
+          </div>
+          <div style="margin-bottom:14px;">
+            <label for="review-title" style="display:block; font-size:0.82rem; color:var(--color-text-light); margin-bottom:4px;">Title (optional)</label>
+            <input type="text" id="review-title" maxlength="200" placeholder="Summarise your experience" style="width:100%; padding:10px 14px; border:1px solid var(--color-border); border-radius:4px; background:var(--color-surface); color:var(--color-text); font-size:0.9rem;">
+          </div>
+          <div style="margin-bottom:14px;">
+            <label for="review-body" style="display:block; font-size:0.82rem; color:var(--color-text-light); margin-bottom:4px;">Your review</label>
+            <textarea id="review-body" rows="4" maxlength="2000" placeholder="What did you love about this product?" style="width:100%; padding:10px 14px; border:1px solid var(--color-border); border-radius:4px; background:var(--color-surface); color:var(--color-text); font-size:0.9rem; resize:vertical;"></textarea>
+          </div>
+          <div id="review-error" style="display:none; color:#c0392b; font-size:0.82rem; margin-bottom:10px; text-align:center;"></div>
+          <div id="review-success" style="display:none; color:var(--color-gold); font-size:0.9rem; text-align:center; padding:16px 0;">
+            Thank you for your review! It will appear once approved.
+          </div>
+          <button type="submit" id="review-submit-btn" class="btn btn--primary" style="width:100%; padding:12px;">Submit Review</button>
+        </form>
+      </div>
+
+      <!-- Sign in prompt for non-logged-in visitors -->
+      <div id="review-signin-prompt" style="display:none; margin-top:40px; text-align:center; padding:24px; border:1px dashed var(--color-border); border-radius:8px;">
+        <p style="color:var(--color-text-light); font-size:0.88rem; margin-bottom:12px;">Have you tried this product? Sign in to leave a review.</p>
+        <a href="account-login.html" class="btn btn--outline" style="font-size:0.85rem;">Sign In</a>
+      </div>
+
+      <!-- Google Reviews badge -->
+      <div class="google-reviews-badge" style="margin-top:48px; padding-top:32px; border-top:1px solid var(--color-border-light); text-align:center;">
+        <p style="font-size:0.78rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--color-text-light); margin-bottom:12px;">Also find us on</p>
+        <a href="https://g.page/r/YOUR_PLACE_ID/review" target="_blank" rel="noopener noreferrer" id="google-review-link" class="google-reviews-badge__link">
+          <svg viewBox="0 0 24 24" width="20" height="20" style="vertical-align:middle; margin-right:6px;"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18A10.96 10.96 0 0 0 1 12c0 1.77.42 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          <span style="font-weight:500;">Review us on Google</span>
+        </a>
+      </div>
     </div>
   </section>
 

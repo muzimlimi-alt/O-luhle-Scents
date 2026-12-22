@@ -87,7 +87,7 @@
     var html = '<div class="cart-nudge' + (isComplete ? ' cart-nudge--complete' : '') + '">' +
       '<p class="cart-nudge__text">' +
       (isComplete
-        ? '🎉 You qualify for <strong>free delivery!</strong>'
+        ? 'You qualify for <strong>free delivery</strong>'
         : 'You\'re <strong>R' + remaining.toLocaleString() + '</strong> away from free delivery') +
       '</p>' +
       '<div class="cart-nudge__bar"><div class="cart-nudge__fill" style="width:' + pct + '%"></div></div>' +
@@ -286,19 +286,21 @@
       { name: 'Fresh & Everyday', desc: 'Light, invigorating fragrances for any occasion', href: 'shop.html?scentFamily=Fresh,Citrus', gradient: 'linear-gradient(135deg, #1a2e1a, #1e3a1e)' }
     ];
 
-    // Try to load mood-tagged collections from API
     try {
       var res = await fetch('/api/collections');
       if (res.ok) {
         var collections = await res.json();
-        var moodCollections = collections.filter(function (c) { return c.isActive; }).slice(0, 6);
-        if (moodCollections.length >= 3) {
-          moods = moodCollections.slice(0, 3).map(function (c) {
+        var featured = collections.filter(function (c) { return c.isActive && c.featuredOnHomepage; });
+        if (featured.length === 0) {
+          featured = collections.filter(function (c) { return c.isActive && c.image; }).slice(0, 3);
+        }
+        if (featured.length >= 1) {
+          moods = featured.slice(0, 6).map(function (c) {
             return {
               name: c.name,
-              desc: c.description || '',
+              desc: c.homepageTagline || c.description || '',
               href: 'shop.html?collection=' + encodeURIComponent(c.slug || c.id),
-              image: c.heroImage ? '/images/collections/' + c.heroImage : null,
+              image: c.image ? '/images/collections/' + c.image : null,
               gradient: 'linear-gradient(135deg, #2d2520, #1a1612)'
             };
           });

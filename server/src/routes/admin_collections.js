@@ -79,6 +79,8 @@ router.get('/', async (req, res, next) => {
         image: true,
         displayOrder: true,
         isActive: true,
+        featuredOnHomepage: true,
+        homepageTagline: true,
         _count: isAdmin ? { select: { products: true } } : undefined,
       },
     })
@@ -152,7 +154,7 @@ router.post('/', requirePerm('collections', 'write'), async (req, res, next) => 
 // ─── PATCH /api/collections/:id (collections:write) ───────────────────────
 router.patch('/:id', requirePerm('collections', 'write'), async (req, res, next) => {
   try {
-    const { name, description, image, displayOrder, isActive } = req.body
+    const { name, description, image, displayOrder, isActive, featuredOnHomepage, homepageTagline } = req.body
     const collection = await prisma.collection.update({
       where: { id: req.params.id },
       data: {
@@ -161,6 +163,8 @@ router.patch('/:id', requirePerm('collections', 'write'), async (req, res, next)
         image: image !== undefined ? image || null : undefined,
         displayOrder: displayOrder !== undefined ? parseInt(displayOrder) : undefined,
         isActive: isActive !== undefined ? Boolean(isActive) : undefined,
+        featuredOnHomepage: featuredOnHomepage !== undefined ? Boolean(featuredOnHomepage) : undefined,
+        homepageTagline: homepageTagline !== undefined ? (homepageTagline || null) : undefined,
       },
     })
     await audit(req, { action: 'COLLECTION_UPDATE', entity: 'Collection', entityId: collection.id, details: { changes: req.body } })

@@ -304,12 +304,16 @@ function addToCart(productId, variantId, qty = 1) {
   if (existing) {
     existing.qty += qty;
   } else {
+    const volStr = variant.volume && variant.uom ? variant.volume + variant.uom : '';
+    const sizeLabel = volStr && !variant.size.includes(String(variant.volume))
+      ? variant.size + ' (' + volStr + ')'
+      : volStr || variant.size;
     cart.push({
       id: productId,
       variantId: variantId,
       name: product.name,
-      size: variant.size,
-      price: Number(variant.price), // This is the converted price from API
+      size: sizeLabel,
+      price: Number(variant.price),
       qty: qty,
       image: imagePath,
       currency: currentCurrency
