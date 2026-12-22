@@ -67,7 +67,8 @@ export function Products() {
   const [selectedStatus, setSelectedStatus] = useState('all');
 
   const [collapsed, setCollapsed] = useState({});
-  const toggle = (id) => setCollapsed((p) => ({ ...p, [id]: !p[id] }));
+  // Cards start collapsed (undefined = collapsed), so the first click must open.
+  const toggle = (id) => setCollapsed((p) => ({ ...p, [id]: !(p[id] ?? true) }));
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);

@@ -5,6 +5,7 @@
 import prisma from '../lib/prisma.js'
 import { getActivePromotions, resolveProductPromotion } from '../lib/promotionEngine.js'
 import { absoluteUrl } from './config.js'
+import { applyDerivedStock, isGiftSet, scheduleState } from '../lib/giftSets.js'
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -24,7 +25,7 @@ export function productImageUrls(p) {
 
 export async function loadProductForSeo(id) {
   if (!UUID_RE.test(id || '')) return null
-  return prisma.product.findUnique({
+  const product = await prisma.product.findUnique({
     where: { id },
     include: {
       category: { select: { name: true, slug: true, isActive: true } },
@@ -32,6 +33,13 @@ export async function loadProductForSeo(id) {
       variants: { include: { inventory: true }, orderBy: { price: 'asc' } },
     },
   })
+  // Gift sets: stock comes from their contents; outside the sale window
+  // they're treated as not public (same as the storefront API).
+  if (product && isGiftSet(product)) {
+    if (scheduleState(product) !== 'live') product.status = 'DRAFT'
+    await applyDerivedStock([product])
+  }
+  return product
 }
 
 // Same availability rule as checkout's reservation system: units on hand

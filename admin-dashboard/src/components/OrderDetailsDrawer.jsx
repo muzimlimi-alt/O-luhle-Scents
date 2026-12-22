@@ -175,7 +175,17 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
                 <tbody>
                   {order.items.map(item => (
                     <tr key={item.id}>
-                      <td>{item.productNameSnapshot || item.variant?.product?.name} {item.variantLabelSnapshot ? `(${item.variantLabelSnapshot})` : ''}</td>
+                      <td>
+                        {item.productNameSnapshot || item.variant?.product?.name} {item.variantLabelSnapshot ? `(${item.variantLabelSnapshot})` : ''}
+                        {/* Gift set: what was inside when it was bought (per set). */}
+                        {Array.isArray(item.bundleSnapshot) && item.bundleSnapshot.length > 0 && (
+                          <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: '.78rem', color: 'var(--text-muted)' }}>
+                            {item.bundleSnapshot.map((c) => (
+                              <li key={c.variantId}>{c.quantity}× {c.name}{c.size ? ` (${c.size})` : ''}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
                       <td>{item.quantity}</td>
                       <td>{formatMoney(item.priceAtPurchase)}</td>
                       <td>{formatMoney(Number(item.priceAtPurchase) * item.quantity)}</td>

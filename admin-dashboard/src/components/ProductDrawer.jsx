@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
+import { BadgeField } from './BadgeField';
 import { WorkspaceCard } from './WorkspaceCard';
 import { ImageSlot } from './ImageSlot';
 import { useMessaging } from '../context/MessagingContext';
@@ -32,24 +33,13 @@ const STATUS_OPTIONS = [
   { value: 'DRAFT', label: 'Draft' },
   { value: 'ARCHIVED', label: 'Archived' },
 ];
-const BADGE_OPTIONS = [
-  { value: '', label: 'Auto (based on sales & recency)' },
-  { value: 'NEW', label: 'New' },
-  { value: 'BESTSELLER', label: 'Bestseller' },
-  { value: 'POPULAR', label: 'Popular' },
-  { value: 'LIMITED', label: 'Limited' },
-  { value: 'EXCLUSIVE', label: 'Exclusive' },
-  { value: 'SALE', label: 'Sale' },
-  { value: 'BACK IN STOCK', label: 'Back in Stock' },
-  { value: '__custom__', label: '+ Add custom badge...' },
-];
-
 const EMPTY_FORM = {
   name: '', brand: 'TOCA', categoryId: '', description: '', status: 'DRAFT',
   family: 'PERFUME', cardBadge: '', type: 'Extrait de Parfum',
   oilConcentration: '20–40%', longevity: '10–24 hours',
   scentFamily: '', characteristic: '',
   isFeatured: false, featuredOrder: '0',
+  isGiftPick: false, giftOrder: '0',
 };
 
 const EMPTY_VARIANT = {
@@ -106,6 +96,8 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
         characteristic: product.characteristic || '',
         isFeatured: !!product.isFeatured,
         featuredOrder: String(product.featuredOrder ?? '0'),
+        isGiftPick: !!product.isGiftPick,
+        giftOrder: String(product.giftOrder ?? '0'),
       });
 
       const vars = (product.variants || []).map((v) => ({
@@ -460,7 +452,7 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
             id="pd-visibility"
             icon={Eye}
             title="Visibility"
-            subtitle="Featured placement and card badge"
+            subtitle="Featured, gifts and card badge"
             nested
             as="section"
             collapsed={collapsed['visibility'] ?? false}
@@ -468,39 +460,29 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
           >
             <label className="pd-check">
               <input type="checkbox" checked={formData.isFeatured} onChange={setField('isFeatured')} />
-              <span>Feature on homepage &amp; collection pages</span>
+              <span>Featured: show first in the shop and in Favourites</span>
             </label>
             {formData.isFeatured && (
               <FormField label="Featured order" id="pd-order" hint="Lower numbers appear first">
                 <input id="pd-order" type="number" min="0" value={formData.featuredOrder} onChange={setField('featuredOrder')} />
               </FormField>
             )}
-            <FormField label="Card badge" id="pd-badge" hint="Leave on Auto to let sales & recency decide, or pick a manual override">
-              <select
-                id="pd-badge"
-                value={BADGE_OPTIONS.some(o => o.value === formData.cardBadge) ? formData.cardBadge : '__custom__'}
-                onChange={e => {
-                  const v = e.target.value;
-                  if (v === '__custom__') {
-                    setFormData(prev => ({ ...prev, cardBadge: prev.cardBadge && !BADGE_OPTIONS.some(o => o.value === prev.cardBadge) ? prev.cardBadge : '' }));
-                  } else {
-                    setFormData(prev => ({ ...prev, cardBadge: v }));
-                  }
-                }}
-              >
-                {BADGE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              {(!BADGE_OPTIONS.some(o => o.value === formData.cardBadge) && formData.cardBadge !== '') && (
-                <input
-                  type="text"
-                  placeholder="Enter custom badge text"
-                  value={formData.cardBadge}
-                  onChange={e => setFormData(prev => ({ ...prev, cardBadge: e.target.value }))}
-                  maxLength={20}
-                  style={{ marginTop: '0.5rem' }}
-                />
-              )}
-            </FormField>
+            <label className="pd-check">
+              <input type="checkbox" checked={formData.isGiftPick} onChange={setField('isGiftPick')} />
+              <span>Show in &ldquo;Gifted by TOCA&rdquo; on the homepage</span>
+            </label>
+            {formData.isGiftPick && (
+              <FormField label="Gift position" id="pd-gift-order" hint="Lower numbers appear first">
+                <input id="pd-gift-order" type="number" min="0" value={formData.giftOrder} onChange={setField('giftOrder')} />
+              </FormField>
+            )}
+            <BadgeField
+              idPrefix="pd"
+              resetKey={product?.id}
+              hint="Leave on Auto to let sales & recency decide, or pick a manual override"
+              value={formData.cardBadge}
+              onChange={v => setFormData(prev => ({ ...prev, cardBadge: v }))}
+            />
           </WorkspaceCard>
 
           {isEdit && onOpenAdvanced && (

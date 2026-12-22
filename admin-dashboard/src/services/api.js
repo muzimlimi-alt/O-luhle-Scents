@@ -90,6 +90,24 @@ export async function downloadReport(path, params, format, filename) {
 
 /* ─── Endpoints ───────────────────────────────────────────────────────────── */
 
+// Gift sets: products in the GIFT_SET family plus their contents.
+export const giftSetsApi = {
+  list: () => api.get('/bundles/admin/sets'),
+  get: (id) => api.get(`/bundles/admin/sets/${id}`),
+  create: (data) => api.post('/bundles/admin/sets', data),
+  update: (id, data) => api.patch(`/bundles/admin/sets/${id}`, data),
+  setStatus: (id, status) => api.patch(`/bundles/admin/sets/${id}/status`, { status }),
+  duplicate: (id) => api.post(`/bundles/admin/sets/${id}/duplicate`),
+  uploadImage: (id, file) => {
+    const formData = new FormData();
+    if (file) formData.append('images', file);
+    return api.post(`/bundles/admin/sets/${id}/image`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  searchCatalogue: (search) => api.get('/bundles/admin/catalogue', { params: { search } }),
+};
+
 export const productsApi = {
   list: (params) => api.get('/products', { params }),
   create: (data) => api.post('/products', data, { 

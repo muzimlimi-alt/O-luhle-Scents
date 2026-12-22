@@ -1,5 +1,6 @@
 import prisma from './prisma.js'
 import { adjustStock } from './inventoryService.js'
+import { isGiftSet, loadContents, giftSetProblem, bundleSnapshot, stockLines } from './giftSets.js'
 import { validateCoupon, incrementCouponUsage } from './couponService.js'
 import { resolveTaxRate, calculateTax } from './taxService.js'
 import { nextOrderNumber } from './orderNumberService.js'
@@ -45,6 +46,8 @@ export async function createAdminOrder({
     throw Object.assign(new Error('One or more selected variants no longer exist'), { status: 400 })
   }
 
+  const setContents = await loadContents([...new Set(variants.filter(v => isGiftSet(v.product)).map(v => v.productId))])
+
   let subtotal = 0
   const finalItems = items.map(cartItem => {
     const variant = variants.find(v => v.id === cartItem.variantId)
@@ -52,7 +55,11 @@ export async function createAdminOrder({
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw Object.assign(new Error(`Invalid quantity for ${variant.product.name}`), { status: 400 })
     }
-    if ((variant.inventory?.quantity || 0) - (variant.inventory?.reserved || 0) < quantity) {
+    const contents = isGiftSet(variant.product) ? setContents.get(variant.productId) : null
+    if (isGiftSet(variant.product)) {
+      const problem = giftSetProblem(variant.product, contents, quantity)
+      if (problem) throw Object.assign(new Error(problem), { status: 400 })
+    } else if ((variant.inventory?.quantity || 0) - (variant.inventory?.reserved || 0) < quantity) {
       throw Object.assign(new Error(`Insufficient stock for ${variant.product.name} (${variant.size})`), { status: 400 })
     }
 
@@ -67,7 +74,8 @@ export async function createAdminOrder({
       skuSnapshot: variant.sku,
       costAtPurchase: variant.costPrice,
       packagingCostAtPurchase: variant.packagingCost,
-      labellingCostAtPurchase: variant.labellingCost
+      labellingCostAtPurchase: variant.labellingCost,
+      bundleSnapshot: contents ? bundleSnapshot(contents) : undefined
     }
   })
 
@@ -118,16 +126,19 @@ export async function createAdminOrder({
     if (appliedCoupon) await incrementCouponUsage(tx, appliedCoupon.coupon.id)
 
     // 3. Decrement stock now — this is a confirmed sale, not a held cart.
+    // Gift set lines take their components off the shelf (stockLines).
     for (const item of finalItems) {
-      await adjustStock(tx, {
-        variantId: item.variantId,
-        delta: -item.quantity,
-        changeType: 'SALE',
-        reason: `Admin-created order ${order.id.split('-')[0].toUpperCase()}`,
-        referenceId: order.id,
-        productName: item.productNameSnapshot,
-        variantSize: item.variantLabelSnapshot
-      })
+      for (const line of stockLines(item)) {
+        await adjustStock(tx, {
+          variantId: line.variantId,
+          delta: -line.quantity,
+          changeType: 'SALE',
+          reason: `Admin-created order ${order.id.split('-')[0].toUpperCase()}`,
+          referenceId: order.id,
+          productName: line.name,
+          variantSize: line.size
+        })
+      }
     }
 
     // 4. Record payment or set up the installment schedule

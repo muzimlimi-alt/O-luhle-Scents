@@ -112,9 +112,14 @@ model Product {
   metaTitle       String? @map("meta_title") @db.VarChar(70)
   metaDescription String? @map("meta_description") @db.VarChar(180)
 
-  // Merchandising: hand-picked for "The TOCA Favourites" (lower order first).
+  // Merchandising: hand-picked Favourites — first in the shop and its
+  // Favourites sort, and the homepage fallback (lower order first).
   isFeatured    Boolean @default(false) @map("is_featured")
   featuredOrder Int     @default(0) @map("featured_order")
+  // "Gifted by TOCA" on the homepage: live gift sets are always included;
+  // any other product joins when ticked. Lower order first.
+  isGiftPick Boolean @default(false) @map("is_gift_pick")
+  giftOrder  Int     @default(0) @map("gift_order")
 
   attributeValues      ProductAttributeValue[]
   alternativeSuppliers ProductSupplier[]
@@ -563,6 +568,10 @@ model OrderItem {
   promotion            Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   promotionName        String?    @map("promotion_name") @db.VarChar(150)
   promotionCode        String?    @map("promotion_code") @db.VarChar(50)
+
+  // Gift set lines: what was inside the set when it was bought
+  // ([{ productId, variantId, name, size, sku, quantity, unitPrice }]).
+  bundleSnapshot       Json?      @map("bundle_snapshot")
 
   @@index([orderId])
   @@index([variantId])

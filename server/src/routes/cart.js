@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { cartLimiter } from '../middleware/rateLimit.js'
 import { resolveProductPromotion } from '../lib/promotionEngine.js'
+import { isGiftSet, loadContents, giftSetProblem, buildableSets } from '../lib/giftSets.js'
 
 const router = Router()
 
@@ -34,8 +35,16 @@ router.post('/validate', cartLimiter, async (req, res, next) => {
       }
 
       const requestQty = item.quantity || item.qty || 0
-      const availableStock = variant.inventory?.quantity || 0
-      const isStockSufficient = availableStock >= requestQty
+      let availableStock = variant.inventory?.quantity || 0
+      let isStockSufficient = availableStock >= requestQty
+      let reason
+      // Gift sets: stock comes from their contents; schedule and status apply.
+      if (isGiftSet(variant.product)) {
+        const contents = (await loadContents([variant.productId])).get(variant.productId)
+        availableStock = buildableSets(contents)
+        reason = giftSetProblem(variant.product, contents, requestQty) || undefined
+        isStockSufficient = !reason
+      }
       const currentPrice = await convertPrice(variant.price, currency)
 
       // Resolve active promotion for this variant
@@ -66,6 +75,7 @@ router.post('/validate', cartLimiter, async (req, res, next) => {
         stockStatus: isStockSufficient ? 'available' : 'insufficient',
         availableQuantity: availableStock,
         valid: isStockSufficient,
+        reason,
         promotion: promoInfo,
       }
     }))

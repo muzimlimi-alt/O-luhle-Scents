@@ -1,4 +1,5 @@
 import prisma from './prisma.js'
+import { newArrivalWhere } from './merchandising.js'
 
 const BADGE_CACHE_TTL = 5 * 60 * 1000
 let badgeCache = null
@@ -8,7 +9,6 @@ async function computeAutoBadges() {
   const now = Date.now()
   if (badgeCache && now - badgeCacheTime < BADGE_CACHE_TTL) return badgeCache
 
-  const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000)
   const ninetyDaysAgo = new Date(now - 90 * 24 * 60 * 60 * 1000)
 
   // Sales per product WITH its family, so we can rank within each category
@@ -33,9 +33,9 @@ async function computeAutoBadges() {
     ORDER BY "saves" DESC
   `
 
-  // New products (created in last 30 days)
+  // New products — same rule as the homepage New Arrivals section
   const newProducts = await prisma.product.findMany({
-    where: { createdAt: { gte: thirtyDaysAgo }, status: 'ACTIVE' },
+    where: { status: 'ACTIVE', ...newArrivalWhere(new Date(now)) },
     select: { id: true },
   })
 
@@ -86,7 +86,7 @@ async function computeAutoBadges() {
     }
   }
 
-  // New: created in last 30 days (overrides popular, not bestseller)
+  // New: launched in the last 30 days (overrides popular, not bestseller)
   for (const id of newSet) {
     if (!badges.has(id) || badges.get(id) === 'POPULAR') {
       badges.set(id, 'NEW')

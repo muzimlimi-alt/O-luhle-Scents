@@ -1,5 +1,6 @@
 import prisma from './prisma.js'
 import { adjustStock } from './inventoryService.js'
+import { stockLines } from './giftSets.js'
 
 export const RETURN_CONDITIONS = ['GOOD', 'DAMAGED']
 
@@ -27,15 +28,19 @@ export async function processReturn({ orderItemId, quantity, condition, note, ad
 
     const restocked = condition === 'GOOD'
     if (restocked && orderItem.variantId) {
-      await adjustStock(tx, {
-        variantId: orderItem.variantId,
-        delta: quantity,
-        changeType: 'RETURN',
-        reason: `Returned from Order ${orderItem.orderId.split('-')[0].toUpperCase()} — good condition`,
-        referenceId: orderItem.orderId,
-        productName: orderItem.variant?.product?.name,
-        variantSize: orderItem.variant?.size
-      })
+      // A returned gift set goes back on the shelf as its contents.
+      const lines = stockLines({ ...orderItem, quantity })
+      for (const line of lines) {
+        await adjustStock(tx, {
+          variantId: line.variantId,
+          delta: line.quantity,
+          changeType: 'RETURN',
+          reason: `Returned from Order ${orderItem.orderId.split('-')[0].toUpperCase()} — good condition`,
+          referenceId: orderItem.orderId,
+          productName: orderItem.bundleSnapshot ? line.name : orderItem.variant?.product?.name,
+          variantSize: orderItem.bundleSnapshot ? line.size : orderItem.variant?.size
+        })
+      }
     }
 
     const returnItem = await tx.returnItem.create({

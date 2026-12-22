@@ -3,6 +3,7 @@ import prisma from '../lib/prisma.js'
 import { generateInvoice, sendWhatsAppNotification } from '../lib/invoiceService.js'
 import { sendOrderConfirmation } from '../utils/email.js'
 import { consumeReservation, reserveStock, InsufficientStockError } from '../lib/inventoryService.js'
+import { stockLines } from '../lib/giftSets.js'
 import { confirmOrderPaid } from '../lib/paymentConfirmation.js'
 import { logWebhookAttempt } from '../lib/webhookLogService.js'
 
@@ -125,26 +126,33 @@ export async function processPayfastPayment(pfData) {
     // payment is real and already recorded above regardless of what
     // happens here — a stock shortfall becomes a fulfillment problem for
     // an admin to resolve (backorder/refund), never a reason to oversell.
-    for (const item of order.items) {
-      if (!item.variantId || reservedVariantIds.has(item.variantId)) continue
+    // Gift set lines claim their components (stockLines), never the set's
+    // own variant — same as checkout reserved them.
+    const pending = order.items.flatMap(item => (item.variantId ? stockLines(item) : []).map(line => ({
+      ...line,
+      name: item.bundleSnapshot ? line.name : (item.variant?.product?.name || line.name),
+      size: item.bundleSnapshot ? line.size : (item.variant?.size || line.size),
+    })))
+    for (const line of pending) {
+      if (!line.variantId || reservedVariantIds.has(line.variantId)) continue
 
-      const productName = item.variant?.product?.name || 'Aromatic Formulation'
+      const productName = line.name || 'Aromatic Formulation'
 
       try {
         const freshReservation = await reserveStock(tx, {
-          variantId: item.variantId,
-          quantity: item.quantity,
+          variantId: line.variantId,
+          quantity: line.quantity,
           orderId: order.id,
           expiresAt: new Date(Date.now() + 60 * 60 * 1000)
         })
-        await consumeReservation(tx, freshReservation, { productName, variantSize: item.variant?.size })
+        await consumeReservation(tx, freshReservation, { productName, variantSize: line.size })
 
-        const updatedInv = await tx.inventory.findUnique({ where: { variantId: item.variantId } })
+        const updatedInv = await tx.inventory.findUnique({ where: { variantId: line.variantId } })
         if (updatedInv.quantity <= updatedInv.lowStockThreshold) {
           await tx.notification.create({
             data: {
               type: 'LOW_STOCK',
-              message: `Critically Low: ${productName} (${item.variant?.size}) stock is now at ${updatedInv.quantity} units.`
+              message: `Critically Low: ${productName} (${line.size}) stock is now at ${updatedInv.quantity} units.`
             }
           })
         }
@@ -154,7 +162,7 @@ export async function processPayfastPayment(pfData) {
         await tx.notification.create({
           data: {
             type: 'STOCK_UNAVAILABLE_AFTER_PAYMENT',
-            message: `Order ${order.orderNumber}: payment confirmed but insufficient stock remains for ${productName} (needed ${item.quantity}). Manual action needed — backorder or refund.`
+            message: `Order ${order.orderNumber}: payment confirmed but insufficient stock remains for ${productName} (needed ${line.quantity}). Manual action needed — backorder or refund.`
           }
         })
       }

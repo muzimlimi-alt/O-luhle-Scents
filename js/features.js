@@ -336,28 +336,41 @@
     if (!container) return;
 
     try {
-      var currency = localStorage.getItem('toca_currency') || 'ZAR';
-      var res = await fetch('/api/bundles/' + encodeURIComponent(productId) + '?currency=' + encodeURIComponent(currency));
+      var res = await fetch('/api/bundles/' + encodeURIComponent(productId) + '?currency=ZAR');
       if (!res.ok) return;
       var data = await res.json();
       if (!data.items || !data.items.length) return;
 
+      var money = function (n) { return 'R' + Number(n || 0).toLocaleString('en-ZA', { maximumFractionDigits: 2 }); };
+      var count = data.items.reduce(function (sum, i) { return sum + i.quantity; }, 0);
+
       container.innerHTML =
-        '<div class="bundle-contents">' +
-          '<div class="bundle-contents__title">What\'s Inside This Set</div>' +
+        '<section class="bundle-contents" aria-labelledby="bundle-contents-title">' +
+          '<h2 class="bundle-contents__title" id="bundle-contents-title">What\'s inside · ' + count + ' item' + (count === 1 ? '' : 's') + '</h2>' +
+          '<ul class="bundle-contents__list">' +
           data.items.map(function (item) {
             var img = item.product.primaryImage ? 'images/products/' + item.product.primaryImage : 'images/placeholder.jpg';
-            var size = item.variant ? (item.variant.volume + item.variant.uom) : '';
-            return '<div class="bundle-item">' +
-              '<img class="bundle-item__img" src="' + esc(img) + '" alt="' + esc(item.product.name) + '" loading="lazy">' +
-              '<div class="bundle-item__info">' +
-                '<span class="bundle-item__name">' + esc(item.product.name) + '</span>' +
-                (size ? '<span class="bundle-item__detail">' + esc(size) + '</span>' : '') +
+            var size = item.variant ? (item.variant.size || (item.variant.volume ? item.variant.volume + item.variant.uom : '')) : '';
+            var name = esc(item.product.name);
+            // Only link to products a visitor can open.
+            var title = item.product.linkable
+              ? '<a class="bundle-item__name" href="product-detail.html?id=' + encodeURIComponent(item.product.id) + '">' + name + '</a>'
+              : '<span class="bundle-item__name">' + name + '</span>';
+            return '<li class="bundle-item">' +
+              '<img class="bundle-item__img" src="' + esc(img) + '" alt="" loading="lazy">' +
+              '<div class="bundle-item__info">' + title +
+                (size ? '<span class="bundle-item__detail">' + esc(size) + (item.variant ? ' · ' + money(item.variant.price) + ' on its own' : '') + '</span>' : '') +
               '</div>' +
-              (item.quantity > 1 ? '<span class="bundle-item__qty">×' + item.quantity + '</span>' : '') +
-            '</div>';
+              (item.quantity > 1 ? '<span class="bundle-item__qty" aria-label="Quantity ' + item.quantity + '">×' + item.quantity + '</span>' : '') +
+            '</li>';
           }).join('') +
-        '</div>';
+          '</ul>' +
+          (data.contentsValue > 0
+            ? '<p class="bundle-contents__value">Bought separately <s>' + money(data.contentsValue) + '</s>' +
+                (data.saving > 0 ? ' · <strong>you save ' + money(data.saving) + '</strong>' : '') + '</p>'
+            : '') +
+          (data.inStock ? '' : '<p class="bundle-contents__stock">Currently out of stock</p>') +
+        '</section>';
 
       container.style.display = 'block';
     } catch {}
@@ -368,7 +381,7 @@
      ================================================================ */
   window.renderDiscoveryBanner = function (product) {
     var container = document.getElementById('discovery-banner');
-    if (!container || !product || product.family !== 'GIFT_SET') return;
+    if (!container || !product || product.family !== 'GIFT_SET' || !/discovery/i.test(product.type || '')) return;
 
     container.innerHTML =
       '<div class="discovery-banner">' +
@@ -377,7 +390,7 @@
         '</div>' +
         '<div class="discovery-banner__text">' +
           '<h3>Discovery Set</h3>' +
-          '<p>Try before you commit. This set includes sample vials of our finest fragrances — perfect for finding your signature scent. The set price is credited toward your first full bottle purchase.</p>' +
+          '<p>Try before you commit. This set includes sample vials of our finest fragrances — perfect for finding your signature scent.</p>' +
         '</div>' +
       '</div>';
     container.style.display = 'block';

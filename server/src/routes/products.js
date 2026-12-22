@@ -7,11 +7,29 @@ import prisma from '../lib/prisma.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { adjustStock } from '../lib/inventoryService.js'
+import { applyDerivedStock, isGiftSet, scheduleState } from '../lib/giftSets.js'
+
 import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
 import { enrichProductsWithBadges, getProductBadge, invalidateBadgeCache } from '../lib/autoBadges.js'
+import { giftWhere, newArrivalWhere } from '../lib/merchandising.js'
+
+// Visitors only see gift sets inside their launch/retirement window.
+function giftSetWindow(now = new Date()) {
+  return {
+    OR: [
+      { family: { not: 'GIFT_SET' } },
+      {
+        AND: [
+          { OR: [{ launchDate: null }, { launchDate: { lte: now } }] },
+          { OR: [{ retirementDate: null }, { retirementDate: { gt: now } }] },
+        ],
+      },
+    ],
+  }
+}
 
 const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'ARCHIVED']
 
@@ -27,7 +45,7 @@ const inBucket = (price, b) => price >= b.min && (b.max == null || price < b.max
 
 // Orders that count as a sale — same rule as REVENUE_STATUSES in lib/financeService.js.
 const SALES_STATUSES = ['paid', 'shipped', 'delivered']
-const RANKED_SORTS = ['price-low', 'price-high', 'bestselling', 'newest', 'favourites']
+const RANKED_SORTS = ['price-low', 'price-high', 'bestselling', 'newest', 'favourites', 'gifts']
 const PAIRING_LIMIT = 4
 
 async function unitsSoldByProduct(productIds) {
@@ -176,6 +194,8 @@ router.get('/', async (req, res, next) => {
       maxPrice,
       priceRanges,
       featured,
+      gifts,
+      newArrivals,
       tags,
       currency = 'ZAR',
       page = 1,
@@ -188,8 +208,11 @@ router.get('/', async (req, res, next) => {
 
     // Signed-in admins see every status by default; everyone else only sees active.
     const isAdmin = !!(await getAdminFromRequest(req))
-    const where = isAdmin ? {} : { status: 'ACTIVE' }
+    const where = isAdmin ? {} : { status: 'ACTIVE', AND: [giftSetWindow()] }
     if (featured === 'true') where.isFeatured = true
+    // Homepage sections: "Gifted by TOCA" and "New Arrivals".
+    if (gifts === 'true') where.AND = [...(where.AND || []), giftWhere()]
+    if (newArrivals === 'true') where.AND = [...(where.AND || []), newArrivalWhere()]
 
     // If admin explicitly requests a status
     if (isAdmin && status && status !== 'all') {
@@ -312,9 +335,13 @@ router.get('/', async (req, res, next) => {
     if (RANKED_SORTS.includes(sort)) {
       const matching = await prisma.product.findMany({
         where,
-        select: { id: true, createdAt: true, launchDate: true, isFeatured: true, featuredOrder: true, variants: { select: { price: true } } },
+        select: {
+          id: true, family: true, createdAt: true, launchDate: true,
+          isFeatured: true, featuredOrder: true, giftOrder: true,
+          variants: { select: { price: true } },
+        },
       })
-      const sold = sort === 'bestselling' || sort === 'favourites' ? await unitsSoldByProduct(matching.map((p) => p.id)) : new Map()
+      const sold = ['bestselling', 'favourites', 'gifts'].includes(sort) ? await unitsSoldByProduct(matching.map((p) => p.id)) : new Map()
       const ranked = matching.map((p) => {
         const prices = p.variants.map((v) => Number(v.price)).filter(Number.isFinite)
         return {
@@ -324,6 +351,8 @@ router.get('/', async (req, res, next) => {
           sold: sold.get(p.id) || 0,
           featured: p.isFeatured,
           featuredOrder: p.featuredOrder,
+          giftOrder: p.giftOrder,
+          giftSet: p.family === 'GIFT_SET',
         }
       })
       const byNewest = (a, b) => b.newness - a.newness
@@ -335,6 +364,8 @@ router.get('/', async (req, res, next) => {
         bestselling: bySales,
         // Hand-picked favourites first (in their set order), then best sellers.
         favourites: (a, b) => (b.featured - a.featured) || (a.featured && b.featured ? a.featuredOrder - b.featuredOrder : 0) || bySales(a, b),
+        // Gift order first, then gift sets ahead of single products, then best sellers.
+        gifts: (a, b) => (a.giftOrder - b.giftOrder) || (b.giftSet - a.giftSet) || bySales(a, b),
       }
       const list = sort.startsWith('price') ? ranked.filter((p) => p.minPrice !== null) : ranked
       list.sort(comparators[sort])
@@ -367,6 +398,8 @@ router.get('/', async (req, res, next) => {
       products.length = 0
       products.push(...reordered)
     }
+
+    if (!isAdmin) await applyDerivedStock(products)
 
     const formattedProducts = await Promise.all(products.map(async (p) => {
       const converted = await withCurrency(p, currency)
@@ -544,6 +577,11 @@ router.get('/:id', async (req, res, next) => {
     if (!product || (product.status !== 'ACTIVE' && !isAdmin)) {
       return res.status(404).json({ error: 'Scent not found' })
     }
+    // A gift set outside its window isn't shown to visitors.
+    if (!isAdmin && isGiftSet(product) && scheduleState(product) !== 'live') {
+      return res.status(404).json({ error: 'Scent not found' })
+    }
+    if (!isAdmin) await applyDerivedStock([product])
 
     const converted = await withCurrency(product, currency)
     if (!isAdmin) {
@@ -703,7 +741,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), v
       internalName, family, brandId, tags, launchDate, retirementDate,
       shortDescription, marketingDescription, ingredients,
       usageInstructions, safetyWarnings, careInstructions,
-      metaTitle, metaDescription, attributes, isFeatured, featuredOrder
+      metaTitle, metaDescription, attributes, isFeatured, featuredOrder, isGiftPick, giftOrder
     } = req.body
 
     const { oilConcentration, longevity } = typeProfile(type)
@@ -752,6 +790,8 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), v
           baseNotes: normaliseNotes(baseNotes),
           isFeatured: parseBool(isFeatured) ?? false,
           featuredOrder: parseOrder(featuredOrder) ?? 0,
+          isGiftPick: parseBool(isGiftPick) ?? false,
+          giftOrder: parseOrder(giftOrder) ?? 0,
           slug,
           internalName: internalName || null,
           brandRef: safeBrandId ? { connect: { id: safeBrandId } } : undefined,
@@ -868,7 +908,7 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
       internalName, family, brandId, tags, launchDate, retirementDate,
       shortDescription, marketingDescription, ingredients,
       usageInstructions, safetyWarnings, careInstructions,
-      metaTitle, metaDescription, slug: requestedSlug, attributes, isFeatured, featuredOrder
+      metaTitle, metaDescription, slug: requestedSlug, attributes, isFeatured, featuredOrder, isGiftPick, giftOrder
     } = req.body
 
     const previous = await prisma.product.findUnique({ where: { id: req.params.id } })
@@ -940,6 +980,8 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
           baseNotes: normaliseNotes(baseNotes),
           isFeatured: parseBool(isFeatured),
           featuredOrder: parseOrder(featuredOrder),
+          isGiftPick: parseBool(isGiftPick),
+          giftOrder: parseOrder(giftOrder),
           slug: resolvedSlug,
           internalName: internalName !== undefined ? (internalName || null) : undefined,
           brandRef: brandId !== undefined ? (safeBrandId ? { connect: { id: safeBrandId } } : { disconnect: true }) : undefined,
@@ -1068,7 +1110,7 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
       })
     })
 
-    const TRACKED_FIELDS = ['name', 'brand', 'status', 'family', 'slug', 'categoryId', 'supplierId', 'brandId', 'isFeatured', 'featuredOrder']
+    const TRACKED_FIELDS = ['name', 'brand', 'status', 'family', 'slug', 'categoryId', 'supplierId', 'brandId', 'isFeatured', 'featuredOrder', 'isGiftPick', 'giftOrder']
     const changes = {}
     for (const field of TRACKED_FIELDS) {
       if (previous[field] !== product[field]) {
@@ -1115,5 +1157,8 @@ router.delete('/:id', requirePerm('products', 'delete'), async (req, res, next) 
     res.status(204).end()
   } catch (err) { next(err) }
 })
+
+// Shared with the gift set image upload (bundles.js): same storage and checks.
+export { upload as productImageUpload, validateProductImages }
 
 export default router

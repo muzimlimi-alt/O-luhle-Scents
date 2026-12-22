@@ -2,12 +2,13 @@ import { useState, useEffect, useRef } from 'react';
 import {
   Plus, Trash2, GripVertical, AlertCircle, Loader2,
   Sparkles, ImagePlus, Package, Info, Boxes, Truck, Star,
-  UploadCloud, Layers,
+  UploadCloud, Layers, Gift,
 } from 'lucide-react';
 import { ReactSortable } from 'react-sortablejs';
 import { adminOpsApi, productsApi } from '../services/api';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
+import { BadgeField } from './BadgeField';
 import { WorkspaceCard } from './WorkspaceCard';
 import { WorkspaceTabs } from './WorkspaceTabs';
 import { useMessaging } from '../context/MessagingContext';
@@ -75,7 +76,9 @@ const EMPTY_FORM = {
   heartNotes: [],
   baseNotes: [],
   isFeatured: false,
-  featuredOrder: '0'
+  featuredOrder: '0',
+  isGiftPick: false,
+  giftOrder: '0'
 };
 
 const AROMATIC_NOTES = [
@@ -188,7 +191,9 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
         heartNotes: safeParseNotes(product.heartNotes),
         baseNotes: safeParseNotes(product.baseNotes),
         isFeatured: !!product.isFeatured,
-        featuredOrder: String(product.featuredOrder ?? 0)
+        featuredOrder: String(product.featuredOrder ?? 0),
+        isGiftPick: !!product.isGiftPick,
+        giftOrder: String(product.giftOrder ?? 0)
       });
 
       const mediaByFilename = {};
@@ -526,37 +531,13 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                     {PRODUCT_FAMILIES.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
                   </select>
                 </FormField>
-                <FormField label="Card badge" id="pm-badge" hint="Auto = driven by sales & recency">
-                  <select
-                    id="pm-badge"
-                    value={['', 'NEW', 'BESTSELLER', 'POPULAR', 'LIMITED', 'EXCLUSIVE', 'SALE', 'BACK IN STOCK'].includes(formData.cardBadge) ? formData.cardBadge : '__custom__'}
-                    onChange={e => {
-                      const v = e.target.value;
-                      if (v === '__custom__') set('cardBadge', '');
-                      else set('cardBadge', v);
-                    }}
-                  >
-                    <option value="">Auto (based on sales &amp; recency)</option>
-                    <option value="NEW">New</option>
-                    <option value="BESTSELLER">Bestseller</option>
-                    <option value="POPULAR">Popular</option>
-                    <option value="LIMITED">Limited</option>
-                    <option value="EXCLUSIVE">Exclusive</option>
-                    <option value="SALE">Sale</option>
-                    <option value="BACK IN STOCK">Back in Stock</option>
-                    <option value="__custom__">+ Add custom badge...</option>
-                  </select>
-                  {formData.cardBadge !== '' && !['NEW', 'BESTSELLER', 'POPULAR', 'LIMITED', 'EXCLUSIVE', 'SALE', 'BACK IN STOCK'].includes(formData.cardBadge) && (
-                    <input
-                      type="text"
-                      placeholder="Enter custom badge text"
-                      value={formData.cardBadge === '__custom__' ? '' : formData.cardBadge}
-                      onChange={e => set('cardBadge', e.target.value)}
-                      maxLength={20}
-                      style={{ marginTop: '0.5rem' }}
-                    />
-                  )}
-                </FormField>
+                <BadgeField
+                  idPrefix="pm"
+                  resetKey={product?.id}
+                  hint="Auto = driven by sales & recency"
+                  value={formData.cardBadge}
+                  onChange={v => set('cardBadge', v)}
+                />
               </div>
               <FormField label="Description" id="pm-desc" hint="Shown on the storefront below the product title.">
                 <textarea
@@ -919,7 +900,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                   checked={formData.isFeatured}
                   onChange={e => set('isFeatured', e.target.checked)}
                 />
-                <span>Feature this product on the homepage and at the top of the shop</span>
+                <span>Feature this product at the top of the shop and in Favourites</span>
               </label>
               <FormField label="Featured position" hint="Lower numbers appear first among featured products." id="pm-feat-order">
                 <input
@@ -929,6 +910,27 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                   value={formData.featuredOrder}
                   disabled={!formData.isFeatured}
                   onChange={e => set('featuredOrder', e.target.value)}
+                />
+              </FormField>
+            </WorkspaceCard>
+
+            <WorkspaceCard id="pm-gift" icon={Gift} title="Gifted by TOCA" subtitle="Homepage gift selection" nested as="section" collapsed={collapsed['gift'] ?? false} onToggle={() => toggle('gift')}>
+              <label className="pm-check">
+                <input
+                  type="checkbox"
+                  checked={formData.isGiftPick}
+                  onChange={e => set('isGiftPick', e.target.checked)}
+                />
+                <span>Show this product in &ldquo;Gifted by TOCA&rdquo; on the homepage</span>
+              </label>
+              <FormField label="Gift position" hint="Lower numbers appear first. Live gift sets are included automatically." id="pm-gift-order">
+                <input
+                  id="pm-gift-order"
+                  type="number"
+                  min="0"
+                  value={formData.giftOrder}
+                  disabled={!formData.isGiftPick}
+                  onChange={e => set('giftOrder', e.target.value)}
                 />
               </FormField>
             </WorkspaceCard>

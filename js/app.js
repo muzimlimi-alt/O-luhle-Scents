@@ -670,6 +670,11 @@ function readShopState() {
   state.scentFamily = splitList(params.get('scentFamily'));
   state.price = splitList(params.get('price')).filter((id) => SHOP_PRICE_LABELS[id]);
   state.onSale = params.get('onSale') === '1';
+  // Listing views: gift sets only, or every gift (gift sets + products
+  // ticked for "Gifted by TOCA").
+  const view = (params.get('family') || '').toLowerCase();
+  state.family = ['gift_set', 'gifts'].includes(view) ? view : '';
+  if (state.family) state.cat = 'all'; // gift views span every category
   for (const [key, value] of params.entries()) {
     if (key.startsWith('attr_')) {
       const values = splitList(value);
@@ -683,6 +688,7 @@ function writeShopState({ push = false } = {}) {
   const s = shopState;
   const params = new URLSearchParams();
   if (s.cat !== 'all') params.set('cat', s.cat);
+  if (s.family) params.set('family', s.family);
   if (s.collection.length) params.set('collection', s.collection.join(','));
   if (s.scentFamily.length) params.set('scentFamily', s.scentFamily.join(','));
   for (const [key, values] of Object.entries(s.attributes)) {
@@ -734,6 +740,14 @@ async function updateShopBanner() {
   let description = '';
   let heroImage = null;
   try {
+    if (shopState.family === 'gift_set') {
+      heading = 'Gift Sets';
+      description = 'Curated sets, ready to give. See what is inside each one and what it would cost bought separately.';
+    }
+    if (shopState.family === 'gifts') {
+      heading = 'Gifted by TOCA';
+      description = 'Gift sets and hand-picked pieces, ready to give.';
+    }
     if (shopState.cat !== 'all') {
       const cat = (await getShopCategories()).find((c) => c.slug === shopState.cat);
       if (cat) {
@@ -777,8 +791,10 @@ function updateShopNav() {
   document.querySelectorAll('.nav-links a, .mobile-menu a').forEach((a) => {
     const href = a.getAttribute('href') || '';
     if (!href.startsWith('shop.html')) return;
-    const linkCat = new URLSearchParams(href.split('?')[1] || '').get('cat') || 'all';
-    a.classList.toggle('active', linkCat === shopState.cat);
+    const params = new URLSearchParams(href.split('?')[1] || '');
+    const linkCat = params.get('cat') || 'all';
+    const linkView = (params.get('family') || '').toLowerCase();
+    a.classList.toggle('active', linkView ? linkView === shopState.family : (!shopState.family && linkCat === shopState.cat));
   });
 }
 
@@ -810,9 +826,16 @@ function renderShopSidebar() {
   const { facets, categories, collectionOrder } = shopFacets;
   const groups = [];
 
+  // Gift views sit in the Category list as "view:<family>" values.
   groups.push({
-    key: 'category', label: 'Category', type: 'radio', selected: [shopState.cat],
-    options: [{ value: 'all', label: 'All products' }, ...categories.map((c) => ({ value: c.slug, label: c.name }))],
+    key: 'category', label: 'Category', type: 'radio',
+    selected: [shopState.family ? `view:${shopState.family}` : shopState.cat],
+    options: [
+      { value: 'all', label: 'All products' },
+      ...categories.map((c) => ({ value: c.slug, label: c.name })),
+      { value: 'view:gift_set', label: 'Gift Sets' },
+      { value: 'view:gifts', label: 'All Gifts' },
+    ],
   });
 
   groups.push({
@@ -929,6 +952,8 @@ function sortShopProducts(products) {
   };
   const sorted = [...products];
   if (SERVER_SORTS.includes(shopState.sort)) return sorted;
+  // The gifts view keeps the server's gift order unless a sort is chosen.
+  if (shopState.family === 'gifts' && !['price-low', 'price-high', 'name'].includes(shopState.sort)) return sorted;
   switch (shopState.sort) {
     case 'price-low': sorted.sort((a, b) => minPrice(a) - minPrice(b)); break;
     case 'price-high': sorted.sort((a, b) => minPrice(b) - minPrice(a)); break;
@@ -956,6 +981,12 @@ async function refreshShopProducts() {
 
   const s = shopState;
   const params = { category: s.cat };
+  if (s.family === 'gifts') {
+    params.gifts = 'true';
+    params.sort = 'gifts'; // the shop's own sorts below take over when chosen
+  } else if (s.family) {
+    params.family = s.family;
+  }
   if (SERVER_SORTS.includes(s.sort)) params.sort = s.sort;
   if (s.q) params.search = s.q;
   if (s.collection.length) params.collection = s.collection.join(',');
@@ -994,8 +1025,12 @@ async function renderShop() {
   await Promise.all([updateShopBanner(), refreshShopProducts()]);
 }
 
-async function setShopCategory(slug, { scroll = false } = {}) {
-  shopState = { ...shopState, ...emptyShopFilters(), cat: slug };
+const SHOP_VIEWS = ['gift_set', 'gifts'];
+
+// `family` switches to a gift view (which spans every category).
+async function setShopCategory(slug, { scroll = false, family = '' } = {}) {
+  const view = SHOP_VIEWS.includes(family) ? family : '';
+  shopState = { ...shopState, ...emptyShopFilters(), cat: view ? 'all' : slug, family: view };
   writeShopState({ push: true });
   if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   await renderShop();
@@ -1063,8 +1098,10 @@ function bindShopEvents() {
   facets?.addEventListener('change', (e) => {
     const input = e.target.closest('input[data-facet-key]');
     if (!input) return;
-    if (input.dataset.facetKey === 'category') setShopCategory(input.value);
-    else toggleShopValue(input.dataset.facetKey, input.value, input.checked);
+    if (input.dataset.facetKey === 'category') {
+      if (input.value.startsWith('view:')) setShopCategory('all', { family: input.value.slice(5) });
+      else setShopCategory(input.value);
+    } else toggleShopValue(input.dataset.facetKey, input.value, input.checked);
   });
   facets?.addEventListener('click', (e) => {
     const head = e.target.closest('.shop-facet__head');
@@ -1101,8 +1138,8 @@ function bindShopEvents() {
     a.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
-      const slug = new URLSearchParams(a.getAttribute('href').split('?')[1] || '').get('cat') || 'all';
-      setShopCategory(slug, { scroll: true });
+      const params = new URLSearchParams(a.getAttribute('href').split('?')[1] || '');
+      setShopCategory(params.get('cat') || 'all', { scroll: true, family: (params.get('family') || '').toLowerCase() });
     });
   });
 
@@ -1149,46 +1186,51 @@ function hydrateCategoryPriceHints(products) {
 
 // Homepage "Discover Our Favourites": tabs switch between hand-picked/best
 // sellers and the newest arrivals, both ordered by the server.
+// Homepage product sections. "Gifted by TOCA" shows gift sets plus products
+// ticked as gifts; until at least GIFTS_MIN are live it shows the Favourites
+// instead, so the homepage never has a near-empty grid. "New Arrivals" only
+// appears while something launched in the last 30 days.
+const GIFTS_MIN = 3;
 let featuredSeq = 0;
-let featuredTabsBound = false;
 async function initFeaturedProducts() {
+  const seq = ++featuredSeq;
+  await Promise.all([loadGiftedSection(seq), loadNewArrivals(seq)]);
+}
+
+async function loadGiftedSection(seq) {
   const grid = document.getElementById('featured-products');
   if (!grid) return;
-  const tabs = [...document.querySelectorAll('[data-featured-sort]')];
+  grid.classList.add('is-loading');
+
+  let products = await fetchProducts({ gifts: 'true', sort: 'gifts', limit: 8 });
+  const giftMode = products.length >= GIFTS_MIN;
+  if (!giftMode) products = await fetchProducts({ sort: 'favourites', limit: 8 });
+  if (seq !== featuredSeq) return;
+  products = await enrichWithPromotions(products);
+  if (seq !== featuredSeq) return;
+
+  document.querySelectorAll('#featured [data-featured-mode]').forEach((el) => {
+    el.hidden = el.dataset.featuredMode !== (giftMode ? 'gifts' : 'favourites');
+  });
   const allLink = document.querySelector('.js-featured-all');
-
-  const load = async (sort) => {
-    const seq = ++featuredSeq;
-    grid.classList.add('is-loading');
-    tabs.forEach((t) => {
-      const on = t.dataset.featuredSort === sort;
-      t.classList.toggle('is-active', on);
-      t.setAttribute('aria-selected', on);
-      t.tabIndex = on ? 0 : -1;
-    });
-    if (allLink) allLink.href = sort === 'newest' ? 'shop.html?sort=newest' : 'shop.html';
-    let products = await fetchProducts({ sort, limit: 8 });
-    if (seq !== featuredSeq) return;
-    products = await enrichWithPromotions(products);
-    if (seq !== featuredSeq) return;
-    renderProducts('featured-products', products);
-    grid.classList.remove('is-loading');
-  };
-
-  if (!featuredTabsBound) {
-    featuredTabsBound = true;
-    tabs.forEach((tab, i) => {
-      tab.addEventListener('click', () => load(tab.dataset.featuredSort));
-      tab.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-        next.focus();
-        load(next.dataset.featuredSort);
-      });
-    });
+  if (allLink) {
+    allLink.href = giftMode ? 'shop.html?family=gifts' : 'shop.html';
+    allLink.textContent = giftMode ? 'Shop All Gifts' : 'Explore the Collection';
   }
-  const active = tabs.find((t) => t.classList.contains('is-active'));
-  await load(active?.dataset.featuredSort || 'favourites');
+  renderProducts('featured-products', products);
+  grid.classList.remove('is-loading');
+}
+
+async function loadNewArrivals(seq) {
+  const section = document.getElementById('new-arrivals');
+  if (!section) return;
+  let products = await fetchProducts({ newArrivals: 'true', sort: 'newest', limit: 8 });
+  if (seq !== featuredSeq) return;
+  if (!products.length) { section.hidden = true; return; }
+  products = await enrichWithPromotions(products);
+  if (seq !== featuredSeq) return;
+  section.hidden = false; // before rendering, so the cards' scroll-reveal sees them
+  renderProducts('new-arrival-products', products);
 }
 
 function initScrollReveal() {

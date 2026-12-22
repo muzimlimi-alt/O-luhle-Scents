@@ -152,20 +152,31 @@
     </div>
   </section>
 
-  <!-- Featured Products -->
-  <section class="section" id="featured" style="background:var(--color-surface);">
+  <!-- New Arrivals: only shown while something launched in the last 30 days -->
+  <section class="section" id="new-arrivals" aria-labelledby="new-arrivals-heading" hidden>
+    <div class="container">
+      <div class="text-center reveal" style="margin-bottom:40px;">
+        <p class="section-label">Recently Discovered</p>
+        <h2 id="new-arrivals-heading" data-content="new_arrivals_heading">New Arrivals</h2>
+      </div>
+      <div class="row g-3" id="new-arrival-products"></div>
+      <div class="text-center mt-md reveal">
+        <a href="shop.html?sort=newest" class="btn btn--dark">Shop Newest First</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Gifted by TOCA (falls back to the Favourites while fewer than 3 gifts are live) -->
+  <section class="section" id="featured">
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:40px;">
         <p class="section-label">Curated for You</p>
-        <h2 data-content="featured_heading">Discover Our Favourites</h2>
-        <div class="featured-tabs" role="tablist" aria-label="Featured products">
-          <button type="button" role="tab" class="featured-tab is-active" aria-selected="true" aria-controls="featured-products" data-featured-sort="favourites">The TOCA Favourites</button>
-          <button type="button" role="tab" class="featured-tab" aria-selected="false" aria-controls="featured-products" data-featured-sort="newest" tabindex="-1">Recently Discovered</button>
-        </div>
+        <h2 data-featured-mode="gifts" data-content="gifts_heading">Gifted by TOCA</h2>
+        <h2 data-featured-mode="favourites" data-content="featured_heading" hidden>Discover Our Favourites</h2>
       </div>
-      <div class="row g-3" id="featured-products" role="tabpanel"></div>
+      <div class="row g-3" id="featured-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html" class="btn btn--dark js-featured-all">Explore the Collection</a>
+        <a href="shop.html?family=gifts" class="btn btn--dark js-featured-all">Shop All Gifts</a>
       </div>
     </div>
   </section>

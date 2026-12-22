@@ -2072,6 +2072,18 @@
 }
 
 /* ============================================================
+   HOMEPAGE PRODUCT SECTIONS — NEW ARRIVALS + GIFTED BY TOCA
+   New Arrivals only shows while something is new. When it does, it takes
+   the surface tone and the gifts section switches to the page tone, so
+   the two never run together as one block.
+   ============================================================ */
+#new-arrivals,
+#featured { background: var(--color-surface); }
+#new-arrivals:not([hidden]) + #featured { background: var(--color-bg); }
+#new-arrivals[hidden],
+#featured [data-featured-mode][hidden] { display: none; }
+
+/* ============================================================
    SHOP BY MOOD / OCCASION — HOMEPAGE SECTION
    ============================================================ */
 .mood-section { background: var(--color-bg); }
@@ -2103,7 +2115,8 @@
 .mood-card__overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.1) 60%);
+  /* Photos can be bright right where the text sits; keep the bottom half dark. */
+  background: linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.55) 40%, rgba(0,0,0,0.08) 75%);
 }
 .mood-card__content {
   position: relative;
@@ -2119,10 +2132,14 @@
   font-size: 1.3rem;
   font-weight: 400;
   margin-bottom: 4px;
+  color: #fff; /* the global h3 colour is dark */
+  text-shadow: 0 1px 12px rgba(0,0,0,0.45);
 }
 .mood-card__desc {
   font-size: 0.78rem;
-  opacity: 0.85;
+  color: #fff;
+  opacity: 0.92;
+  text-shadow: 0 1px 8px rgba(0,0,0,0.4);
   line-height: 1.4;
   margin-bottom: 12px;
 }
@@ -2221,6 +2238,19 @@
   color: var(--color-gold);
   font-weight: 500;
 }
+.bundle-contents__list { list-style: none; margin: 0; padding: 0; }
+.bundle-contents__title { font-family: inherit; line-height: 1.4; }
+a.bundle-item__name { text-decoration: underline; text-decoration-color: var(--color-border); text-underline-offset: 3px; }
+a.bundle-item__name:hover, a.bundle-item__name:focus-visible { color: var(--color-gold-dark); text-decoration-color: currentColor; }
+.bundle-contents__value {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-light);
+  font-size: 0.82rem;
+  color: var(--color-text-light);
+}
+.bundle-contents__value strong { color: var(--color-text); font-weight: 500; }
+.bundle-contents__stock { margin: 8px 0 0; font-size: 0.78rem; color: var(--color-error, #b3261e); }
 
 /* ============================================================
    SCENT PROFILE — ACCOUNT TAB

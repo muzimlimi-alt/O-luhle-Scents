@@ -42,7 +42,17 @@ export async function collectSitemapEntries() {
 
   const [products, categories, collections, policies, sale] = await Promise.all([
     prisma.product.findMany({
-      where: { status: 'ACTIVE' },
+      // Gift sets only inside their launch/retirement window.
+      where: {
+        status: 'ACTIVE',
+        OR: [
+          { family: { not: 'GIFT_SET' } },
+          { AND: [
+            { OR: [{ launchDate: null }, { launchDate: { lte: new Date() } }] },
+            { OR: [{ retirementDate: null }, { retirementDate: { gt: new Date() } }] },
+          ] },
+        ],
+      },
       select: {
         id: true, name: true, updatedAt: true, primaryImage: true, images: true, categoryId: true,
         collections: { select: { collectionId: true } },

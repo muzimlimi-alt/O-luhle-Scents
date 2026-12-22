@@ -12,6 +12,7 @@ import { validateCoupon, incrementCouponUsage } from '../lib/couponService.js'
 import { resolveTaxRate, calculateTax } from '../lib/taxService.js'
 import { resolveCartPromotions, recordPromotionUsage } from '../lib/promotionEngine.js'
 import { nextOrderNumber } from '../lib/orderNumberService.js'
+import { isGiftSet, loadContents, giftSetProblem, bundleSnapshot } from '../lib/giftSets.js'
 import { uploadProofMiddleware } from '../lib/eftUpload.js'
 import { uploadProof } from '../lib/eftPaymentService.js'
 import { getPaymentProvider } from '../lib/paymentProviders/index.js'
@@ -19,6 +20,39 @@ import { getPublicBankDetails, getDepositConfig, bankAccountToPublicShape } from
 import { orderCreationLimiter, cartLimiter } from '../middleware/rateLimit.js'
 
 const router = Router()
+
+// Gift sets in a cart: rejects any that can't be sold (status, schedule,
+// component stock) and returns what checkout needs. Shipping weighs the
+// contents rather than the set's own variant, and storewide coupons skip
+// gift sets (they're already bundle-priced) — see couponSubtotal.
+async function giftSetCart(items, variants) {
+  const setIds = [...new Set(variants.filter(v => isGiftSet(v.product)).map(v => v.productId))]
+  const contents = await loadContents(setIds)
+
+  // A set bought twice in one cart is checked against the combined quantity.
+  const wanted = new Map()
+  for (const item of items) {
+    const v = variants.find(x => x.id === item.variantId)
+    if (v && isGiftSet(v.product)) wanted.set(v.productId, (wanted.get(v.productId) || 0) + item.quantity)
+  }
+  for (const [productId, qty] of wanted) {
+    const product = variants.find(v => v.productId === productId).product
+    const problem = giftSetProblem(product, contents.get(productId), qty)
+    if (problem) throw Object.assign(new Error(problem), { status: 400 })
+  }
+
+  const parcelItems = items.flatMap(item => {
+    const v = variants.find(x => x.id === item.variantId)
+    const c = v && isGiftSet(v.product) ? contents.get(v.productId) : null
+    return c ? c.map(ci => ({ variantId: ci.variantId, quantity: ci.quantity * item.quantity })) : [item]
+  })
+  const couponSubtotal = items.reduce((sum, item) => {
+    const v = variants.find(x => x.id === item.variantId)
+    return v && !isGiftSet(v.product) ? sum + Number(v.price) * item.quantity : sum
+  }, 0)
+
+  return { contents, parcelItems, couponSubtotal }
+}
 
 // ── Checkout newsletter opt-in helper ─────────────────────────────────────────
 // Called fire-and-forget after order response is sent. Never throws.
@@ -100,6 +134,14 @@ router.post('/preview', cartLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'One or more items are no longer available.' })
     }
 
+    let giftSets
+    try {
+      giftSets = await giftSetCart(items, variants)
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message })
+      throw err
+    }
+
     // Resolve promotions (automatic discounts + promo codes)
     const promoResult = await resolveCartPromotions(items, {
       appliedCode: req.body.promoCode || null,
@@ -119,7 +161,7 @@ router.post('/preview', cartLimiter, async (req, res, next) => {
     let appliedCouponCode = null
     if (couponCode) {
       try {
-        const result = await validateCoupon(couponCode, rawSubtotal)
+        const result = await validateCoupon(couponCode, giftSets.couponSubtotal)
         couponDiscount = result?.discountAmount || 0
         appliedCouponCode = result?.coupon.code || null
       } catch (err) {
@@ -132,7 +174,7 @@ router.post('/preview', cartLimiter, async (req, res, next) => {
     const taxableSubtotal = rawSubtotal - discountAmount
     const taxRate = await resolveTaxRate(shipping?.province)
     const taxAmount = calculateTax(taxRate, Math.max(0, taxableSubtotal))
-    const parcel = await cartParcel(items)
+    const parcel = await cartParcel(giftSets.parcelItems)
     const { cost: shippingCost } = await calculateShippingForMethod({
       country: shipping?.country || 'South Africa',
       province: shipping?.province,
@@ -179,6 +221,9 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'One or more items are no longer available.' })
     }
 
+    // 2a. Gift sets: sellable now, enough component stock (throws 400)
+    const giftSets = await giftSetCart(items, variants)
+
     // 2b. Resolve promotions server-side (authoritative pricing)
     const promoResult = await resolveCartPromotions(items, {
       appliedCode: req.body.promoCode || null,
@@ -190,8 +235,9 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
       const variant = variants.find(v => v.id === cartItem.variantId)
       if (!variant) throw Object.assign(new Error('Variant not found'), { status: 400 })
 
-      // Stock check
-      if ((variant.inventory?.quantity || 0) < cartItem.quantity) {
+      // Stock check — a gift set's stock is its contents, checked in giftSetCart
+      const setContents = isGiftSet(variant.product) ? giftSets.contents.get(variant.productId) : null
+      if (!setContents && (variant.inventory?.quantity || 0) < cartItem.quantity) {
         throw Object.assign(new Error(`Insufficent stock for ${variant.product.name}`), { status: 400 })
       }
 
@@ -217,7 +263,8 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
         skuSnapshot: variant.sku,
         costAtPurchase: variant.costPrice,
         packagingCostAtPurchase: variant.packagingCost,
-        labellingCostAtPurchase: variant.labellingCost
+        labellingCostAtPurchase: variant.labellingCost,
+        bundleSnapshot: setContents ? bundleSnapshot(setContents) : undefined
       }
     })
 
@@ -227,7 +274,7 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
     let appliedCoupon = null
     let couponDiscount = 0
     if (req.body.couponCode) {
-      appliedCoupon = await validateCoupon(req.body.couponCode, subtotal)
+      appliedCoupon = await validateCoupon(req.body.couponCode, giftSets.couponSubtotal)
       couponDiscount = appliedCoupon?.discountAmount || 0
     }
 
@@ -239,7 +286,7 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
 
     // Shipping — TOCA picks the courier; any client-sent shippingMethod is
     // ignored so a customer can't select a method outside their region.
-    const parcel = await cartParcel(items)
+    const parcel = await cartParcel(giftSets.parcelItems)
     const shippingResult = await calculateShippingForMethod({
       country: shipping.country || 'South Africa',
       province: shipping.province,
@@ -328,13 +375,21 @@ router.post('/', orderCreationLimiter, async (req, res, next) => {
       // oversell race (the check above is just a fast, friendly rejection) —
       // an insufficient-stock failure here rolls back the order and any
       // earlier holds in this same request, atomically.
+      // A gift set line holds each of its components instead of its own
+      // variant, so payment, expiry and cancellation release/consume the
+      // real stock through the unchanged reservation paths.
       for (const item of finalItems) {
-        await reserveStock(tx, {
-          variantId: item.variantId,
-          quantity: item.quantity,
-          orderId: newOrder.id,
-          expiresAt: reservationExpiresAt
-        })
+        const lines = item.bundleSnapshot
+          ? item.bundleSnapshot.map(c => ({ variantId: c.variantId, quantity: c.quantity * item.quantity }))
+          : [{ variantId: item.variantId, quantity: item.quantity }]
+        for (const line of lines) {
+          await reserveStock(tx, {
+            variantId: line.variantId,
+            quantity: line.quantity,
+            orderId: newOrder.id,
+            expiresAt: reservationExpiresAt
+          })
+        }
       }
 
       return newOrder

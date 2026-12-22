@@ -32,8 +32,19 @@ async function getActivePromotions() {
   return promos.filter(p => isPromotionLive(p, now))
 }
 
-// Check if a promotion applies to a specific product
-function promotionAppliesToProduct(promo, productId, categoryId, collectionIds) {
+// Check if a promotion applies to a specific product.
+//
+// Rules:
+// - CART promotions are cart-level only (resolveCartPromotions). They used to
+//   also match every line here, which discounted each item and then the
+//   cart total again.
+// - Gift sets are already bundle-priced, so they only take a promotion that
+//   names them (product, category or collection target). Storewide CART
+//   promotions and untargeted codes skip them, and gift set lines don't
+//   count toward a CART promotion's subtotal or minimum spend.
+// - One promotion per line (best wins); nothing stacks on a line.
+function promotionAppliesToProduct(promo, productId, categoryId, collectionIds, family) {
+  const giftSet = family === 'GIFT_SET'
   switch (promo.promotionType) {
     case 'PRODUCT':
       return promo.products.some(pp => pp.productId === productId)
@@ -43,10 +54,10 @@ function promotionAppliesToProduct(promo, productId, categoryId, collectionIds) 
       return collectionIds?.length > 0 &&
         promo.collections.some(pc => collectionIds.includes(pc.collectionId))
     case 'CART':
-      return true
+      return false
     case 'CODE':
       return promo.products.length === 0 && promo.categories.length === 0 && promo.collections.length === 0
-        ? true
+        ? !giftSet
         : promo.products.some(pp => pp.productId === productId) ||
           (categoryId && promo.categories.some(pc => pc.categoryId === categoryId)) ||
           (collectionIds?.length > 0 && promo.collections.some(pc => collectionIds.includes(pc.collectionId)))
@@ -98,7 +109,7 @@ async function resolveProductPromotion(variantId, { promotions: cachedPromos, ap
     if (p.promotionType === 'CODE') {
       if (!appliedCode || p.code?.toUpperCase() !== appliedCode.toUpperCase()) return false
     }
-    return promotionAppliesToProduct(p, productId, categoryId, collectionIds)
+    return promotionAppliesToProduct(p, productId, categoryId, collectionIds, variant.product.family)
   })
 
   if (applicable.length === 0) return null
@@ -145,6 +156,7 @@ async function resolveCartPromotions(items, { appliedCode, customerId } = {}) {
   const enrichedItems = []
   let subtotal = 0
   let totalDiscount = 0
+  let giftSetTotal = 0 // excluded from CART promotions
 
   for (const item of items) {
     const result = await resolveProductPromotion(item.variantId, {
@@ -160,6 +172,7 @@ async function resolveCartPromotions(items, { appliedCode, customerId } = {}) {
 
     const originalPrice = Number(variant.price)
     const qty = item.quantity || 1
+    const lineStart = subtotal
 
     if (result) {
       const promo = result.promotion
@@ -181,6 +194,7 @@ async function resolveCartPromotions(items, { appliedCode, customerId } = {}) {
               promotion: null,
             })
             subtotal += originalPrice * qty
+            if (variant.product.family === 'GIFT_SET') giftSetTotal += originalPrice * qty
             continue
           }
         }
@@ -212,16 +226,29 @@ async function resolveCartPromotions(items, { appliedCode, customerId } = {}) {
       })
       subtotal += originalPrice * qty
     }
+    if (variant.product.family === 'GIFT_SET') giftSetTotal += subtotal - lineStart
   }
 
-  // Check cart-wide promotions (min spend)
-  const cartPromos = promos.filter(p =>
+  // Check cart-wide promotions (min spend) — on the non-gift-set subtotal
+  let cartPromos = promos.filter(p =>
     p.promotionType === 'CART' &&
     (!p.code || (appliedCode && p.code.toUpperCase() === appliedCode.toUpperCase()))
   )
+  // Stacking: unless every cart promotion allows stacking, only the one
+  // giving the biggest discount applies.
+  const cartBase = subtotal - giftSetTotal
+  cartPromos = cartPromos.filter(p => p.minSpend == null || cartBase >= Number(p.minSpend))
+  if (cartPromos.some(p => p.stackPolicy === 'NONE') && cartPromos.length > 1) {
+    const base = cartBase
+    cartPromos = [cartPromos.reduce((best, p) => (
+      calculateDiscount(p, base) > calculateDiscount(best, base) ? p : best
+    ))]
+  }
   for (const promo of cartPromos) {
-    if (promo.minSpend != null && subtotal < Number(promo.minSpend)) continue
-    const cartDiscount = calculateDiscount(promo, subtotal)
+    const eligible = subtotal - giftSetTotal
+    if (eligible <= 0) continue
+    if (promo.minSpend != null && eligible < Number(promo.minSpend)) continue
+    const cartDiscount = calculateDiscount(promo, eligible)
     if (cartDiscount > 0) {
       totalDiscount += cartDiscount
       subtotal -= cartDiscount
@@ -367,7 +394,7 @@ async function getSaleProducts({ page = 1, limit = 24, categoryId, sort = 'disco
     let bestDiscount = 0
     let bestPromo = null
     for (const promo of autoPromos) {
-      if (!promotionAppliesToProduct(promo, product.id, product.categoryId, collectionIds)) continue
+      if (!promotionAppliesToProduct(promo, product.id, product.categoryId, collectionIds, product.family)) continue
       const d = calculateDiscount(promo, originalPrice)
       if (d > bestDiscount) {
         bestDiscount = d

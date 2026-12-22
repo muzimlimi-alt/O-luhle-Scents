@@ -8,6 +8,7 @@ import { DateTime } from 'luxon'
 import { adjustStock } from '../lib/inventoryService.js'
 import { MANUAL_PAYMENT_METHODS } from '../lib/orderAdminService.js'
 import { nextOrderNumber } from '../lib/orderNumberService.js'
+import { isGiftSet, loadContents, bundleSnapshot, stockLines } from '../lib/giftSets.js'
 
 const router = Router()
 
@@ -129,6 +130,10 @@ router.post('/admin/:id/convert', requireAdmin, async (req, res, next) => {
        if (!quote) throw Object.assign(new Error('Quote not found'), { status: 404 })
        if (quote.status === 'converted') throw Object.assign(new Error('Quote already converted'), { status: 400 })
 
+       // Gift sets ship as their contents: snapshot them and move that stock.
+       const setContents = await loadContents(
+         [...new Set(quote.items.filter(i => isGiftSet(i.variant?.product)).map(i => i.variant.productId))], tx)
+
        // 1. Create Order
        const order = await tx.order.create({
          data: {
@@ -150,7 +155,8 @@ router.post('/admin/:id/convert', requireAdmin, async (req, res, next) => {
                productNameSnapshot: i.productNameSnapshot,
                variantLabelSnapshot: i.variantLabelSnapshot,
                skuSnapshot: i.skuSnapshot,
-               costAtPurchase: i.variant?.costPrice
+               costAtPurchase: i.variant?.costPrice,
+               bundleSnapshot: setContents.has(i.variant?.productId) ? bundleSnapshot(setContents.get(i.variant.productId)) : undefined
              }))
            }
          }
@@ -159,15 +165,21 @@ router.post('/admin/:id/convert', requireAdmin, async (req, res, next) => {
        // 2. Decrement stock — a confirmed B2B sale, same as any other order.
        for (const item of quote.items) {
          if (!item.variantId) continue
-         await adjustStock(tx, {
-           variantId: item.variantId,
-           delta: -item.quantity,
-           changeType: 'SALE',
-           reason: `Quote ${quote.quoteNumber} converted to Order ${order.id.split('-')[0].toUpperCase()}`,
-           referenceId: order.id,
-           productName: item.productNameSnapshot || item.variant?.product?.name,
-           variantSize: item.variantLabelSnapshot || item.variant?.size
-         })
+         const contents = setContents.get(item.variant?.productId)
+         const lines = contents
+           ? stockLines({ ...item, bundleSnapshot: bundleSnapshot(contents) })
+           : [{ variantId: item.variantId, quantity: item.quantity, name: item.productNameSnapshot || item.variant?.product?.name, size: item.variantLabelSnapshot || item.variant?.size }]
+         for (const line of lines) {
+           await adjustStock(tx, {
+             variantId: line.variantId,
+             delta: -line.quantity,
+             changeType: 'SALE',
+             reason: `Quote ${quote.quoteNumber} converted to Order ${order.id.split('-')[0].toUpperCase()}`,
+             referenceId: order.id,
+             productName: line.name,
+             variantSize: line.size
+           })
+         }
        }
 
        // 3. Record a real payment if one was provided at conversion time.

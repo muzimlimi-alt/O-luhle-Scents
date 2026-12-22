@@ -76,9 +76,9 @@ const SECTIONS = [
   },
   {
     id: 'featured',
-    title: 'Featured',
+    title: 'Homepage Products',
     icon: Star,
-    keys: ['featured_heading'],
+    keys: ['gifts_heading', 'featured_heading', 'new_arrivals_heading'],
   },
   {
     id: 'story',
@@ -483,7 +483,9 @@ export function Content() {
 
         {inActiveTab('featured') && (
           <SectionCard section={section('featured')}>
-            <Field label="Section Heading" k="featured_heading" />
+            <Field label="Gifts heading" k="gifts_heading" placeholder="Gifted by TOCA" />
+            <Field label="Favourites heading (shown instead while fewer than 3 gifts are live)" k="featured_heading" placeholder="Discover Our Favourites" />
+            <Field label="New Arrivals heading (section only shows while something is new)" k="new_arrivals_heading" placeholder="New Arrivals" />
           </SectionCard>
         )}
 
