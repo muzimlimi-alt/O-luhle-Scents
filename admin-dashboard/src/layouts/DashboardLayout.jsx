@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, Suspense, Component } from 'react';
 import { Outlet, useLocation, useNavigate, Link, NavLink } from 'react-router-dom';
 import { Sidebar, RAIL_KEY } from '../components/Sidebar';
+import { SectionTabs } from '../components/SectionTabs';
 import { Drawer } from '../components/Drawer';
 import { AppearancePanel } from '../components/AppearancePanel';
 import { Search, Menu, Palette, ChevronDown, Bell, CircleHelp, Sliders, UsersRound, LogOut, LayoutDashboard, ShoppingCart, Package, Users } from 'lucide-react';
@@ -193,6 +194,7 @@ export function DashboardLayout() {
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
       <main className="main" id="main" ref={mainRef} tabIndex={-1}>
+        <SectionTabs />
         <div className="page-container">
           <PageErrorBoundary>
             <Suspense fallback={<div className="page-fallback">Loading…</div>}>
