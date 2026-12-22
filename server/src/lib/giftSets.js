@@ -97,6 +97,28 @@ export function stockLines(item) {
 }
 
 /**
+ * For admin reads: each gift set gets `giftSet` with the figures the Gift
+ * Sets page uses — sets its contents can make, schedule state, unpublished
+ * contents. The variants keep their real (unused) inventory, so an edit form
+ * fed from the same response never saves a derived count.
+ * Mutates and returns the products array.
+ */
+export async function attachGiftSetStock(products) {
+  const sets = products.filter(isGiftSet)
+  if (!sets.length) return products
+  const contents = await loadContents(sets.map((p) => p.id))
+  for (const p of sets) {
+    const c = contents.get(p.id) || []
+    p.giftSet = {
+      buildable: buildableSets(c),
+      schedule: scheduleState(p),
+      inactiveItems: c.filter((i) => i.product?.status !== 'ACTIVE').length,
+    }
+  }
+  return products
+}
+
+/**
  * For storefront reads: give each gift set variant an inventory figure
  * derived from its contents, so stock badges and "add to cart" behave.
  * Mutates and returns the products array.

@@ -72,7 +72,7 @@
   </section>
 
   <!-- Features Strip -->
-  <section class="features-strip">
+  <section class="features-strip" data-section="features">
     <div class="container">
       <div class="row">
         <div class="col-6 col-md-3 feature-item reveal">
@@ -108,11 +108,12 @@
   </section>
 
   <!-- Category Banners -->
-  <section class="categories section">
+  <section class="categories section" data-section="collections">
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:48px;">
         <p class="section-label" data-content="collections_label">Our Collections</p>
         <h2 data-content="collections_heading">Find Your Signature</h2>
+        <p class="section-intro" data-content="collections_text">Extrait de parfum, scented candles and bath salts. Start with the collection that suits your ritual.</p>
       </div>
       <div class="row g-3">
         <div class="col-12 col-md-4">
@@ -153,48 +154,52 @@
   </section>
 
   <!-- New Arrivals: only shown while something launched in the last 30 days -->
-  <section class="section" id="new-arrivals" aria-labelledby="new-arrivals-heading" hidden>
+  <section class="section" id="new-arrivals" aria-labelledby="new-arrivals-heading" data-section="new_arrivals" hidden>
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:40px;">
-        <p class="section-label">Recently Discovered</p>
+        <p class="section-label" data-content="new_arrivals_label">Recently Discovered</p>
         <h2 id="new-arrivals-heading" data-content="new_arrivals_heading">New Arrivals</h2>
+        <p class="section-intro" data-content="new_arrivals_text">The newest additions to the TOCA collection. Be among the first to discover them.</p>
       </div>
-      <div class="row g-3" id="new-arrival-products"></div>
+      <div class="row g-3 justify-content-center" id="new-arrival-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html?sort=newest" class="btn btn--dark">Shop Newest First</a>
+        <a href="shop.html?sort=newest" class="btn btn--dark" data-content="new_arrivals_cta_label" data-content-href="new_arrivals_cta_href">Shop Newest First</a>
       </div>
     </div>
   </section>
 
   <!-- Gifted by TOCA (falls back to the Favourites while fewer than 3 gifts are live) -->
-  <section class="section" id="featured">
+  <section class="section" id="featured" data-section="gifts">
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:40px;">
-        <p class="section-label">Curated for You</p>
+        <p class="section-label" data-content="featured_label">Curated for You</p>
         <h2 data-featured-mode="gifts" data-content="gifts_heading">Gifted by TOCA</h2>
         <h2 data-featured-mode="favourites" data-content="featured_heading" hidden>Discover Our Favourites</h2>
+        <p class="section-intro" data-featured-mode="gifts" data-content="gifts_text">Gift sets and hand-picked pieces, beautifully presented and ready to give.</p>
+        <p class="section-intro" data-featured-mode="favourites" data-content="featured_text" hidden>The fragrances our customers return to, again and again.</p>
       </div>
-      <div class="row g-3" id="featured-products"></div>
+      <div class="row g-3 justify-content-center" id="featured-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html?family=gifts" class="btn btn--dark js-featured-all">Shop All Gifts</a>
+        <a href="shop.html?family=gifts" class="btn btn--dark" data-featured-mode="gifts" data-content="gifts_cta_label" data-content-href="gifts_cta_href">Shop All Gifts</a>
+        <a href="shop.html" class="btn btn--dark" data-featured-mode="favourites" data-content="featured_cta_label" data-content-href="featured_cta_href" hidden>Explore the Collection</a>
       </div>
     </div>
   </section>
 
   <!-- Shop by Mood / Occasion -->
-  <section class="mood-section section" hidden>
+  <section class="mood-section section" data-section="mood" hidden>
     <div class="container">
-      <div class="text-center reveal" style="margin-bottom:40px;">
-        <p class="section-label">Shop by Mood</p>
-        <h2>Find Your Moment</h2>
-        <p style="color:var(--color-text-light);max-width:480px;margin:8px auto 0;font-size:0.88rem;">Every mood deserves its own scent. Explore our curated edits.</p>
+      <div class="text-center reveal" style="margin-bottom:48px;">
+        <p class="section-label" data-content="mood_label">Shop by Mood</p>
+        <h2 data-content="mood_heading">Find Your Moment</h2>
+        <p class="section-intro" data-content="mood_text">Not sure where to begin? Choose a feeling or an occasion and let the scent follow.</p>
       </div>
       <div class="mood-grid" id="mood-grid"></div>
     </div>
   </section>
 
   <!-- Brand Story -->
-  <section class="brand-story section" id="about">
+  <section class="brand-story section" id="about" data-section="story">
     <div class="container">
       <div class="brand-story__inner">
         <div class="brand-story__image reveal">
@@ -218,11 +223,12 @@
   </section>
 
   <!-- Testimonials -->
-  <section class="testimonials section" id="testimonials">
+  <section class="testimonials section" id="testimonials" data-section="testimonials">
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:48px;">
-        <p class="section-label">Testimonials</p>
-        <h2>What Our Customers Say</h2>
+        <p class="section-label" data-content="testimonials_label">Testimonials</p>
+        <h2 data-content="testimonials_heading">What Our Customers Say</h2>
+        <p class="section-intro" data-content="testimonials_text">In their own words: how TOCA fits into the lives of the people who wear it.</p>
       </div>
 
       <div class="testimonials-spotlight" id="testimonialsSpotlight" style="display:none;">
@@ -247,7 +253,7 @@
 
       <div class="testimonials-cta">
         <p>Tried a TOCA fragrance? We'd love to hear about it.</p>
-        <button type="button" class="btn btn--primary js-testimonial-open" id="testimonialsToggleForm">Share Your Experience</button>
+        <button type="button" class="btn btn--primary js-testimonial-open" id="testimonialsToggleForm" data-content="testimonials_cta_label">Share Your Experience</button>
       </div>
     </div>
   </section>
@@ -275,7 +281,7 @@
               <label for="testimonialDesignation">You Are A… <span class="testimonial-form__optional">(optional)</span></label>
               <select id="testimonialDesignation">
                 <option value="">Prefer not to say</option>
-                <option value="Verified Customer">First-time Customer</option>
+                <option value="First-time Customer">First-time Customer</option>
                 <option value="Repeat Customer">Repeat Customer</option>
                 <option value="Event Attendee">Event Attendee</option>
                 <option value="Gift Recipient">Gift Recipient</option>
@@ -295,6 +301,13 @@
             <label for="testimonialPhoto">Photo <span class="testimonial-form__optional">(optional)</span></label>
             <input type="file" id="testimonialPhoto" accept="image/jpeg,image/png,image/webp">
           </div>
+          <!-- Signed-in customers: rate products they've received (filled by js/testimonials.js) -->
+          <fieldset class="testimonial-rate" id="testimonialRate" hidden>
+            <legend class="testimonial-rate__title">Rate what you've received <span class="testimonial-form__optional">(optional)</span></legend>
+            <p class="testimonial-rate__hint">Your stars are added as verified reviews on each product's page.</p>
+            <ul class="testimonial-rate__list" id="testimonialRateList"></ul>
+          </fieldset>
+          <p class="testimonial-rate__signin" id="testimonialRateSignin" hidden>Bought from us? <a href="account-login.html?redirect=index.html%23share-experience">Sign in</a> to also rate the products you ordered.</p>
           <label class="testimonial-form__consent">
             <input type="checkbox" id="testimonialConsent" required>
             <span>I agree this may be displayed publicly on this website.</span>
@@ -308,7 +321,7 @@
   </div>
 
   <!-- Newsletter -->
-  <section class="newsletter section">
+  <section class="newsletter section" data-section="newsletter">
     <div class="container container--narrow">
       <div class="reveal">
         <p class="section-label" style="color:var(--color-gold-light);" data-content="newsletter_label">Stay Connected</p>
@@ -334,7 +347,7 @@
   </section>
 
   <!-- Contact -->
-  <section class="contact-section section" id="contact">
+  <section class="contact-section section" id="contact" data-section="contact">
     <div class="container">
       <div class="text-center reveal" style="margin-bottom:48px;">
         <p class="section-label" data-content="contact_label">Get in Touch</p>
@@ -375,7 +388,7 @@
           </label>
           <div id="contact-feedback" class="newsletter__feedback" role="alert" aria-live="polite" hidden></div>
           <button type="submit" class="btn btn--primary btn--lg contact-form__submit" id="contact-submit">
-            <span class="contact-form__submit-text">Send Message</span>
+            <span class="contact-form__submit-text" data-content="contact_submit_label">Send Message</span>
             <span class="newsletter__btn-spinner contact-form__spinner" aria-hidden="true" hidden></span>
           </button>
         </form>

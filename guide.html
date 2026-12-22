@@ -998,17 +998,17 @@
     <div class="guide-hero__grid"></div>
     <div class="guide-hero__glow"></div>
     <div class="guide-hero__content">
-      <div class="guide-hero__eyebrow">The TOCA</div>
-      <h1 class="guide-hero__title">The Language<br>of <em>Scent</em></h1>
-      <p class="guide-hero__sub">A connoisseur's guide to choosing your signature fragrance</p>
-      <p class="guide-hero__intro">
+      <div class="guide-hero__eyebrow" data-content="guide_eyebrow">The TOCA</div>
+      <h1 class="guide-hero__title"><span data-content="guide_title">The Language<br>of</span> <em data-content="guide_title_em">Scent</em></h1>
+      <p class="guide-hero__sub" data-content="guide_subtitle">A connoisseur's guide to choosing your signature fragrance</p>
+      <p class="guide-hero__intro" data-content="guide_intro">
         Fragrance is the most intimate luxury. But with dozens of concentrations, scent families,
         and application rituals, it can be overwhelming. This guide distils everything you need
         to know — from the structure of a perfume to finding the one that becomes unmistakably yours.
       </p>
       <div class="guide-hero__cta">
-        <a href="#concentration" class="btn--gold-outline">The Concentrations</a>
-        <a href="#families" class="btn--glass">Scent Families</a>
+        <a href="#concentration" class="btn--gold-outline" data-content="guide_cta_1_label">The Concentrations</a>
+        <a href="#families" class="btn--glass" data-content="guide_cta_2_label">Scent Families</a>
       </div><br><br><br><br>
     </div>
     <div class="guide-hero__scroll">
@@ -1777,6 +1777,7 @@
       document.querySelector('.header')?.classList.toggle('scrolled', window.scrollY > 20);
     }, { passive: true });
   </script>
+  <script src="js/content.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
 </body>

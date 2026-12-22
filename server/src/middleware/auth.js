@@ -151,25 +151,8 @@ export function requireCustomer(req, res, next) {
       return res.status(403).json({ error: 'Customer access required' })
     }
     try {
-      // Raw SQL because the Prisma client hasn't been regenerated for the new
-      // column yet (Windows holds the Prisma DLL open while the server runs).
-      // The column exists in the DB — see migration 20261208000000_add_password_changed_at.
-      const rows = await prisma.$queryRaw`SELECT password_changed_at FROM customers WHERE id = ${req.user.id}::uuid LIMIT 1`
-      const row = rows?.[0]
-      if (!row) {
-        return res.status(401).json({ error: 'Account not found' })
-      }
-      // JWT `iat` is stored in seconds (floor'd), password_changed_at in
-      // milliseconds — comparing raw would reject a token signed in the same
-      // second as its own password update. Floor both to seconds first.
-      const changedAt = row.password_changed_at
-      if (changedAt) {
-        const iatSec = Math.floor((req.user.iat || 0))
-        const changedSec = Math.floor(new Date(changedAt).getTime() / 1000)
-        if (iatSec < changedSec) {
-          return res.status(401).json({ error: 'Session expired — please sign in again' })
-        }
-      }
+      const problem = await customerTokenProblem(req.user)
+      if (problem) return res.status(401).json({ error: problem })
     } catch (err) {
       console.error('[requireCustomer] passwordChangedAt check failed:', err?.message)
       return res.status(500).json({ error: 'Authentication check failed' })
@@ -177,4 +160,44 @@ export function requireCustomer(req, res, next) {
     req.customerId = req.user.id
     next()
   })
+}
+
+// Why a verified customer token should still be refused, or null if it's good.
+async function customerTokenProblem(decoded) {
+  // Raw SQL because the Prisma client hasn't been regenerated for the new
+  // column yet (Windows holds the Prisma DLL open while the server runs).
+  // The column exists in the DB — see migration 20261208000000_add_password_changed_at.
+  const rows = await prisma.$queryRaw`SELECT password_changed_at FROM customers WHERE id = ${decoded.id}::uuid LIMIT 1`
+  const row = rows?.[0]
+  if (!row) return 'Account not found'
+  // JWT `iat` is stored in seconds (floor'd), password_changed_at in
+  // milliseconds — comparing raw would reject a token signed in the same
+  // second as its own password update. Floor both to seconds first.
+  const changedAt = row.password_changed_at
+  if (changedAt) {
+    const iatSec = Math.floor((decoded.iat || 0))
+    const changedSec = Math.floor(new Date(changedAt).getTime() / 1000)
+    if (iatSec < changedSec) return 'Session expired — please sign in again'
+  }
+  return null
+}
+
+// For public routes that do a little more for a signed-in customer (e.g. the
+// testimonial form, which can carry product reviews). Sets req.customerId only
+// for a current customer token; anything else — no header, an admin token, an
+// expired or revoked one — carries on as an anonymous visitor, never a 401.
+export function optionalCustomer(req, res, next) {
+  const header = req.headers.authorization
+  if (!header?.startsWith('Bearer ')) return next()
+  let decoded
+  try {
+    decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] })
+  } catch {
+    return next()
+  }
+  if (decoded.type !== 'customer') return next()
+  customerTokenProblem(decoded)
+    .then((problem) => { if (!problem) req.customerId = decoded.id })
+    .catch((err) => console.error('[optionalCustomer] token check failed:', err?.message))
+    .finally(() => next())
 }

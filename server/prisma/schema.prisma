@@ -440,6 +440,7 @@ model Customer {
   consentRecords         ConsentRecord[]
   dataSubjectRequests    DataSubjectRequest[]
   reviews                ProductReview[]
+  testimonials           Testimonial[]
   wishlists              Wishlist[]
   scentProfile           ScentProfile?
   backInStockAlerts      BackInStockAlert[]
@@ -1411,10 +1412,17 @@ model Testimonial {
   status       String   @default("pending") @db.VarChar(20) // pending | approved | rejected
   submittedBy  String   @default("visitor") @map("submitted_by") @db.VarChar(20) // visitor | admin
   displayOrder Int      @default(0) @map("display_order")
+  // Set when a signed-in customer submits it: marks it as from a real buyer,
+  // and lets POPIA export/erasure find it. Null for anonymous visitors.
+  customerId   String?   @map("customer_id") @db.Uuid
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // Product reviews submitted together with this testimonial (either form).
+  reviews      ProductReview[]
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@index([status])
+  @@index([customerId])
   @@map("testimonials")
 }
 
@@ -1742,14 +1750,18 @@ model ProductReview {
   status      String   @default("pending") @db.VarChar(20)
   moderatedBy String?  @map("moderated_by") @db.Uuid
   moderatedAt DateTime? @map("moderated_at")
+  // The testimonial this review was submitted with, if any.
+  testimonialId String? @map("testimonial_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  testimonial Testimonial? @relation(fields: [testimonialId], references: [id], onDelete: SetNull)
 
   @@index([productId, status])
   @@index([customerId])
+  @@index([testimonialId])
   @@index([status, createdAt])
   @@map("product_reviews")
 }

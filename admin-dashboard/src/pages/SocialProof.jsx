@@ -61,8 +61,8 @@ const TAB_INFO = {
           <li>Delete reviews permanently</li>
           <li>Search by product name, customer or review content</li>
         </ul>
-        <p><strong>How it works:</strong> Only customers with a delivered order can submit a review. Reviews start as <em>pending</em> and must be approved before they appear on the storefront. Each review is tied to a specific product and purchase.</p>
-        <p><strong>Differs from Testimonials:</strong> Reviews are product-specific with star ratings and require a verified purchase. Testimonials are general brand endorsements from anyone.</p>
+        <p><strong>How it works:</strong> Only customers with a delivered order can submit a review, once per product — from the product page, or by rating products inside the homepage testimonial form. Reviews start as <em>pending</em> and must be approved before they appear on the storefront. Each review is tied to a specific product and purchase.</p>
+        <p><strong>Differs from Testimonials:</strong> Reviews are product-specific with star ratings and require a verified purchase. Testimonials are general brand endorsements from anyone. A review sent together with a testimonial is marked as such; each is still moderated on its own tab.</p>
       </>
     ),
   },
@@ -80,8 +80,8 @@ const TAB_INFO = {
           <li>Reorder the display sequence on the storefront</li>
           <li>Delete testimonials permanently</li>
         </ul>
-        <p><strong>How it works:</strong> Visitors can submit testimonials from the storefront (they start as <em>pending</em>). Admin-created testimonials are auto-approved. The display order on the storefront is controlled by the reorder function.</p>
-        <p><strong>Differs from Reviews:</strong> Testimonials have no star rating, no product link, and no purchase requirement. They represent general brand trust.</p>
+        <p><strong>How it works:</strong> Visitors can submit testimonials from the storefront (they start as <em>pending</em>). Signed-in customers can star-rate the products they've received in the same form, which files verified product reviews alongside the testimonial; customers reviewing on a product page can also opt to share it here. Admin-created testimonials are auto-approved. The display order on the storefront is controlled by the reorder function.</p>
+        <p><strong>Differs from Reviews:</strong> Testimonials have no star rating and no purchase requirement. They represent general brand trust. A testimonial from a signed-in customer shows as <em>Verified customer</em>, with any product reviews sent with it listed underneath.</p>
       </>
     ),
   },
@@ -259,7 +259,7 @@ function ReviewsTab() {
                 id={`rv-${id}`}
                 icon={MessageSquare}
                 title={r.product?.name || 'Unknown product'}
-                subtitle={[customerName, `${r.rating} star${r.rating === 1 ? '' : 's'}`, fmtDate(r.createdAt)].filter(Boolean).join(' · ')}
+                subtitle={[customerName, `${r.rating} star${r.rating === 1 ? '' : 's'}`, r.testimonial ? 'With testimonial' : null, fmtDate(r.createdAt)].filter(Boolean).join(' · ')}
                 collapsed={collapsed[id] !== false}
                 onToggle={() => toggle(id)}
                 headerRight={<StatusBadge tone={STATUS_TONE[r.status]} label={r.status[0].toUpperCase() + r.status.slice(1)} />}
@@ -312,6 +312,15 @@ function ReviewsTab() {
                   <div className="rv-body-block">
                     <span className="rv-meta__label">REVIEW</span>
                     <p className="rv-body-block__body">{r.body}</p>
+                  </div>
+                )}
+                {r.testimonial && (
+                  <div className="rv-body-block">
+                    <span className="rv-meta__label">SENT WITH A TESTIMONIAL</span>
+                    <p className="rv-body-block__body">
+                      The customer also left a testimonial ({r.testimonial.status}). It is moderated separately — see the{' '}
+                      <a href="#testimonials">Testimonials tab</a>.
+                    </p>
                   </div>
                 )}
               </WorkspaceCard>
@@ -492,12 +501,15 @@ function TestimonialsTab() {
     return items.filter(t =>
       (t.name || '').toLowerCase().includes(q) ||
       (t.designation || '').toLowerCase().includes(q) ||
-      (t.quote || '').toLowerCase().includes(q)
+      (t.quote || '').toLowerCase().includes(q) ||
+      (t.customer?.email || '').toLowerCase().includes(q)
     );
   }, [items, search]);
 
   const toggle = (id) => setCollapsed(prev => ({ ...prev, [id]: prev[id] === false ? true : false }));
   const approvedCount = items.filter(i => i.status === 'approved').length;
+  const sourceLabel = (t) => t.customer ? 'Verified customer'
+    : t.submittedBy ? t.submittedBy[0].toUpperCase() + t.submittedBy.slice(1) : 'Admin';
   const fmtDate = (d) => new Date(d).toLocaleDateString('en-ZA', { year: 'numeric', month: 'short', day: 'numeric' });
 
   const subTabsWithDirty = TEST_SUB_TABS.map(t => ({
@@ -559,7 +571,12 @@ function TestimonialsTab() {
                 id={`ts-${id}`}
                 icon={Quote}
                 title={t.name}
-                subtitle={[t.designation, t.submittedBy ? t.submittedBy[0].toUpperCase() + t.submittedBy.slice(1) : 'Admin', fmtDate(t.createdAt)].filter(Boolean).join(' · ')}
+                subtitle={[
+                  t.designation,
+                  sourceLabel(t),
+                  t.reviews?.length ? `${t.reviews.length} product review${t.reviews.length === 1 ? '' : 's'}` : null,
+                  fmtDate(t.createdAt),
+                ].filter(Boolean).join(' · ')}
                 collapsed={collapsed[id] !== false}
                 onToggle={() => toggle(id)}
                 headerRight={<StatusBadge tone={STATUS_TONE[t.status]} label={t.status[0].toUpperCase() + t.status.slice(1)} />}
@@ -589,9 +606,28 @@ function TestimonialsTab() {
                     <div className="ts-detail__meta">
                       <div className="ts-detail__field"><span className="ts-detail__label">NAME</span><span className="ts-detail__value">{t.name}</span></div>
                       {t.designation && <div className="ts-detail__field"><span className="ts-detail__label">DESIGNATION</span><span className="ts-detail__value">{t.designation}</span></div>}
-                      <div className="ts-detail__field"><span className="ts-detail__label">SOURCE</span><span className="ts-detail__value">{t.submittedBy ? t.submittedBy[0].toUpperCase() + t.submittedBy.slice(1) : 'Admin'}</span></div>
+                      <div className="ts-detail__field">
+                        <span className="ts-detail__label">SOURCE</span>
+                        <span className="ts-detail__value">{sourceLabel(t)}</span>
+                        {t.customer?.email && <span className="rv-meta__sub">{t.customer.email}</span>}
+                      </div>
                       <div className="ts-detail__field"><span className="ts-detail__label">SUBMITTED</span><span className="ts-detail__value">{fmtDate(t.createdAt)}</span></div>
                     </div>
+                    {t.reviews?.length > 0 && (
+                      <div className="ts-linked">
+                        <span className="ts-detail__label">PRODUCT REVIEWS SENT WITH THIS</span>
+                        <ul className="ts-linked__list">
+                          {t.reviews.map(rv => (
+                            <li key={rv.id} className="ts-linked__item">
+                              <span className="ts-linked__name">{rv.product?.name || 'Unknown product'}</span>
+                              <Stars rating={rv.rating} />
+                              <StatusBadge tone={STATUS_TONE[rv.status]} label={rv.status[0].toUpperCase() + rv.status.slice(1)} />
+                            </li>
+                          ))}
+                        </ul>
+                        <span className="rv-meta__sub">Reviews are moderated separately, in the <a href="#reviews">Product Reviews tab</a>.</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </WorkspaceCard>
@@ -664,7 +700,12 @@ function TestimonialsTab() {
       <ConfirmDelete
         isOpen={!!deleteTarget}
         title="Delete testimonial?"
-        body={<p>Permanently remove <strong>{deleteTarget?.name}</strong>'s testimonial?</p>}
+        body={
+          <p>
+            Permanently remove <strong>{deleteTarget?.name}</strong>'s testimonial?
+            {deleteTarget?.reviews?.length > 0 && ' The product reviews sent with it are kept.'}
+          </p>
+        }
         confirmLabel="Delete"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
@@ -957,6 +998,10 @@ export default function SocialProof() {
         .ts-detail__field { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border-default, rgba(253,248,241,.12)); border-radius: var(--r, 10px); background: var(--bg-elevated, rgba(0,0,0,.2)); }
         .ts-detail__label { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
         .ts-detail__value { font-size: 0.86rem; color: var(--text-primary); font-weight: 500; }
+        .ts-linked { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-default, rgba(253,248,241,.12)); border-radius: var(--r, 10px); background: var(--bg-elevated, rgba(0,0,0,.2)); }
+        .ts-linked__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        .ts-linked__item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .ts-linked__name { flex: 1; min-width: 140px; font-size: 0.86rem; color: var(--text-primary); }
 
         .ts-form { display: flex; flex-direction: column; gap: var(--sp-5, 20px); }
         .ts-form textarea { resize: vertical; min-height: 90px; }

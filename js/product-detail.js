@@ -455,6 +455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 section.querySelector('.reviews-summary').style.display = 'none';
                 section.querySelector('.reviews-list').innerHTML = '';
                 section.hidden = false;
+                initReviewForm(pid);
                 return;
             }
 
@@ -504,60 +505,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!formSection || !signinPrompt) return;
 
         var token = localStorage.getItem('toca_token');
-        if (!token) {
+        function showSigninPrompt() {
+            var link = signinPrompt.querySelector('a');
+            if (link) {
+                link.href = 'account-login.html?redirect=' +
+                    encodeURIComponent(location.pathname + location.search + '#reviews-section');
+            }
             signinPrompt.style.display = 'block';
             formSection.style.display = 'none';
-            return;
         }
+        if (!token) { showSigninPrompt(); return; }
 
-        // Check if user has a delivered order with this product
         try {
-            var ordersRes = await fetch('/api/customers/me/orders', {
+            // Delivered purchases of this product the customer hasn't reviewed yet.
+            var eligibleRes = await fetch('/api/reviews/reviewable?productId=' + encodeURIComponent(productId), {
                 headers: { 'Authorization': 'Bearer ' + token }
             });
-            if (!ordersRes.ok) { signinPrompt.style.display = 'block'; return; }
-            var orders = await ordersRes.json();
-            var deliveredOrders = (Array.isArray(orders) ? orders : orders.orders || [])
-                .filter(function(o) { return o.status === 'delivered'; });
+            if (eligibleRes.status === 401) { showSigninPrompt(); return; }
+            if (!eligibleRes.ok) return;
+            var unreviewedItems = await eligibleRes.json();
 
-            // Find order items for this product that haven't been reviewed yet
-            var reviewableItems = [];
-            for (var i = 0; i < deliveredOrders.length; i++) {
-                var o = deliveredOrders[i];
-                var items = o.items || o.orderItems || [];
-                for (var j = 0; j < items.length; j++) {
-                    var item = items[j];
-                    if ((item.variant && item.variant.productId === productId) || item.productId === productId) {
-                        reviewableItems.push({ orderItemId: item.id, orderId: o.id, orderDate: o.createdAt });
-                    }
-                }
-            }
-
-            if (reviewableItems.length === 0) {
-                // Customer hasn't purchased or hasn't received this product
+            if (!unreviewedItems.length) {
+                // Not bought, not delivered yet, or already reviewed
                 signinPrompt.style.display = 'none';
                 formSection.style.display = 'none';
-                return;
-            }
-
-            // Check which items are already reviewed
-            var unreviewedItems = [];
-            for (var k = 0; k < reviewableItems.length; k++) {
-                var ri = reviewableItems[k];
-                try {
-                    var checkRes = await fetch('/api/reviews/product/' + productId + '?checkItem=' + ri.orderItemId, {
-                        headers: { 'Authorization': 'Bearer ' + token }
-                    });
-                    // If we can't check individually, we'll just allow submission and let the backend reject duplicates
-                    unreviewedItems.push(ri);
-                } catch (e) {
-                    unreviewedItems.push(ri);
-                }
-            }
-
-            if (unreviewedItems.length === 0) {
-                formSection.style.display = 'none';
-                signinPrompt.style.display = 'none';
                 return;
             }
 
@@ -622,11 +593,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
 
+                var shareBox = document.getElementById('review-share-testimonial');
+                var share = !!(shareBox && shareBox.checked);
+                if (share && document.getElementById('review-body').value.trim().length < 10) {
+                    errorEl.textContent = 'Write a few words in your review to share it as a testimonial.';
+                    errorEl.style.display = 'block';
+                    return;
+                }
+
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Submitting…';
 
                 try {
                     var payload = {
+                        shareAsTestimonial: share,
                         productId: productId,
                         orderItemId: unreviewedItems[0].orderItemId,
                         rating: rating,
@@ -649,8 +629,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
 
                     // Success
-                    form.querySelector('[style*="margin-bottom:14px"]')?.parentElement;
                     submitBtn.style.display = 'none';
+                    if (share) {
+                        successEl.textContent = 'Thank you! Your review and testimonial will appear once approved.';
+                        shareBox.disabled = true;
+                    }
                     successEl.style.display = 'block';
                     document.getElementById('review-title').disabled = true;
                     document.getElementById('review-body').disabled = true;

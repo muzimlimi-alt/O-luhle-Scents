@@ -1,10 +1,16 @@
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
 import prisma from './prisma.js'
+
+const SITE_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 // POPIA §23 access/portability export — everything this platform holds about
 // one customer, in one machine-readable document. Deliberately excludes other
 // people's data even where a relation touches it (e.g. an order's courier
-// name is business data, not personal information, so it's kept; another
-// customer's testimonial never links to this customer at all).
+// name is business data, not personal information, so it's kept). Their own
+// product reviews and any testimonials they submitted while signed in are
+// included; anonymous testimonials can't be tied to anyone and aren't.
 export async function exportCustomerData(customerId) {
   const customer = await prisma.customer.findUniqueOrThrow({
     where: { id: customerId },
@@ -19,6 +25,14 @@ export async function exportCustomerData(customerId) {
       quotes: true,
       consentRecords: { orderBy: { createdAt: 'desc' } },
       dataSubjectRequests: { orderBy: { requestedAt: 'desc' } },
+      reviews: {
+        select: { rating: true, title: true, body: true, status: true, createdAt: true, product: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+      },
+      testimonials: {
+        select: { name: true, designation: true, quote: true, imagePath: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      },
     },
   })
 
@@ -38,6 +52,8 @@ export async function exportCustomerData(customerId) {
     quotes: customer.quotes,
     consentHistory: customer.consentRecords,
     dataSubjectRequests: customer.dataSubjectRequests,
+    productReviews: customer.reviews.map(({ product, ...r }) => ({ product: product?.name || null, ...r })),
+    testimonials: customer.testimonials,
   }
 }
 
@@ -47,8 +63,9 @@ export async function exportCustomerData(customerId) {
 // real, contactable person. login is disabled by clearing passwordHash.
 export async function anonymizeCustomer(customerId, { adminId } = {}) {
   const anonymizedEmail = `deleted-${customerId}@anonymised.toca.local`
+  const removedPhotos = []
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const customer = await tx.customer.update({
       where: { id: customerId },
       data: {
@@ -67,6 +84,13 @@ export async function anonymizeCustomer(customerId, { adminId } = {}) {
       data: { street: 'Redacted', city: null, province: null, postalCode: null },
     })
 
+    // Testimonials carry the person's name, words and photo and exist only for
+    // display, so they go entirely (their reviews stay, now credited to
+    // "Deleted Customer"). Photo files are removed once the transaction commits.
+    const testimonials = await tx.testimonial.findMany({ where: { customerId }, select: { imagePath: true } })
+    await tx.testimonial.deleteMany({ where: { customerId } })
+    removedPhotos.push(...testimonials.map((t) => t.imagePath).filter(Boolean))
+
     await tx.auditLog.create({
       data: {
         adminUserId: adminId || null,
@@ -79,6 +103,12 @@ export async function anonymizeCustomer(customerId, { adminId } = {}) {
 
     return customer
   })
+
+  for (const imagePath of removedPhotos) {
+    // imagePath is stored relative to the site root, e.g. images/testimonials/x.jpg
+    fs.unlink(path.join(SITE_ROOT, imagePath), () => {})
+  }
+  return result
 }
 
 const AUTO_RESOLVED_TYPES = new Set(['access', 'portability', 'objection'])

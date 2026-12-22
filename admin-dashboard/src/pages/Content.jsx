@@ -19,6 +19,14 @@ import {
   Home,
   TrendingUp,
   MapPin,
+  Compass,
+  Quote,
+  Sparkles,
+  Gift,
+  ShoppingBag,
+  Percent,
+  Truck,
+  Files,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -52,11 +60,15 @@ const SECTIONS = [
       'hero_cta_secondary_href',
     ],
   },
+  // `showKey` adds a "Show this section" switch to the card. The storefront
+  // hides the section (data-section="<id>") when it's set to 'false'.
   {
     id: 'features',
     title: 'Features Strip',
     icon: Layers,
+    showKey: 'show_features',
     keys: [
+      'show_features',
       'feature_1_title', 'feature_1_text',
       'feature_2_title', 'feature_2_text',
       'feature_3_title', 'feature_3_text',
@@ -67,24 +79,58 @@ const SECTIONS = [
     id: 'collections',
     title: 'Collections',
     icon: Grid3x3,
+    showKey: 'show_collections',
     keys: [
-      'collections_label', 'collections_heading',
+      'show_collections',
+      'collections_label', 'collections_heading', 'collections_text',
       'collection_1_name', 'collection_1_price_hint', 'collection_1_image_url',
       'collection_2_name', 'collection_2_price_hint', 'collection_2_image_url',
       'collection_3_name', 'collection_3_price_hint', 'collection_3_image_url',
     ],
   },
   {
+    id: 'new_arrivals',
+    title: 'New Arrivals',
+    icon: Sparkles,
+    showKey: 'show_new_arrivals',
+    keys: [
+      'show_new_arrivals',
+      'new_arrivals_label', 'new_arrivals_heading', 'new_arrivals_text',
+      'new_arrivals_cta_label', 'new_arrivals_cta_href',
+    ],
+  },
+  {
     id: 'featured',
-    title: 'Homepage Products',
-    icon: Star,
-    keys: ['gifts_heading', 'featured_heading', 'new_arrivals_heading'],
+    title: 'Gifted by TOCA',
+    icon: Gift,
+    showKey: 'show_gifts',
+    keys: [
+      'show_gifts', 'featured_label',
+      'gifts_heading', 'gifts_text', 'gifts_cta_label', 'gifts_cta_href',
+      'featured_heading', 'featured_text', 'featured_cta_label', 'featured_cta_href',
+    ],
+  },
+  {
+    id: 'mood',
+    title: 'Shop by Mood',
+    icon: Compass,
+    showKey: 'show_mood',
+    keys: ['show_mood', 'mood_label', 'mood_heading', 'mood_text'],
+  },
+  {
+    id: 'testimonials',
+    title: 'Testimonials',
+    icon: Quote,
+    showKey: 'show_testimonials',
+    keys: ['show_testimonials', 'testimonials_label', 'testimonials_heading', 'testimonials_text', 'testimonials_cta_label'],
   },
   {
     id: 'story',
     title: 'Brand Story',
     icon: BookOpen,
+    showKey: 'show_story',
     keys: [
+      'show_story',
       'story_label', 'story_heading', 'story_body',
       'story_cta_1_label', 'story_cta_1_href',
       'story_cta_2_label', 'story_cta_2_href',
@@ -94,7 +140,9 @@ const SECTIONS = [
     id: 'newsletter',
     title: 'Newsletter',
     icon: Mail,
+    showKey: 'show_newsletter',
     keys: [
+      'show_newsletter',
       'newsletter_label', 'newsletter_heading', 'newsletter_text', 'newsletter_button',
     ],
   },
@@ -106,9 +154,14 @@ const SECTIONS = [
   },
   {
     id: 'contact',
-    title: 'Contact — Side Panel Cards',
+    title: 'Contact',
     icon: MessageCircle,
-    keys: ['contact_quote_text', 'contact_quote_author', 'contact_reach_heading'],
+    showKey: 'show_contact',
+    keys: [
+      'show_contact',
+      'contact_label', 'contact_heading', 'contact_text', 'contact_submit_label',
+      'contact_quote_text', 'contact_quote_author', 'contact_reach_heading',
+    ],
   },
   {
     id: 'footer',
@@ -116,6 +169,18 @@ const SECTIONS = [
     icon: AlignCenter,
     keys: ['footer_note'],
   },
+  // ── Other storefront pages: banner heading, intro and buttons ──
+  { id: 'page_shop', title: 'Shop', icon: ShoppingBag, keys: ['shop_heading', 'shop_text'] },
+  { id: 'page_sale', title: 'Sale', icon: Percent, keys: ['sale_heading', 'sale_text'] },
+  { id: 'page_discover', title: 'Scent Discovery quiz', icon: Compass, keys: ['discover_label', 'discover_heading', 'discover_text'] },
+  {
+    id: 'page_guide',
+    title: 'Fragrance Guide',
+    icon: BookOpen,
+    keys: ['guide_eyebrow', 'guide_title', 'guide_title_em', 'guide_subtitle', 'guide_intro', 'guide_cta_1_label', 'guide_cta_2_label'],
+  },
+  { id: 'page_journal', title: 'The Scent Journal', icon: FileText, keys: ['journal_label', 'journal_heading', 'journal_text'] },
+  { id: 'page_track', title: 'Track Order', icon: Truck, keys: ['track_heading', 'track_text'] },
 ];
 
 // Dev-only safety net: assert no section secretly shares a key with another
@@ -129,9 +194,11 @@ if (import.meta.env?.DEV) {
 }
 
 const TABS = [
-  { id: 'storefront', label: 'Storefront', icon: Home,        sectionIds: ['hero', 'features', 'collections', 'featured', 'story'] },
+  // Storefront = homepage sections, in the order they appear on the page.
+  { id: 'storefront', label: 'Homepage',   icon: Home,        sectionIds: ['hero', 'features', 'collections', 'new_arrivals', 'featured', 'mood', 'story', 'testimonials'] },
   { id: 'growth',     label: 'Growth',     icon: TrendingUp,  sectionIds: ['newsletter', 'announcement'] },
   { id: 'footprint',  label: 'Footprint',  icon: MapPin,      sectionIds: ['contact', 'footer'] },
+  { id: 'pages',      label: 'Pages',      icon: Files,       sectionIds: ['page_shop', 'page_sale', 'page_discover', 'page_guide', 'page_journal', 'page_track'] },
 ];
 
 // Restricted to the three inline formats that won't break the site's
@@ -269,7 +336,7 @@ export function Content() {
     </FormField>
   );
 
-  const CharCountField = ({ label, k, max, warning }) => (
+  const CharCountField = ({ label, k, max, warning, placeholder }) => (
     <FormField
       label={(
         <>
@@ -281,7 +348,7 @@ export function Content() {
       )}
       hint={warning}
     >
-      <textarea rows="3" value={val(k)} onChange={(e) => handleChange(k, e.target.value)} />
+      <textarea rows="3" value={val(k)} placeholder={placeholder} onChange={(e) => handleChange(k, e.target.value)} />
     </FormField>
   );
 
@@ -338,6 +405,8 @@ export function Content() {
   const SectionCard = ({ section, children }) => {
     const isDirty = sectionDirty(section.id);
     const busy = !!sectionSaving[section.id];
+    // Missing = shown; only an explicit 'false' hides the section.
+    const shown = !section.showKey || val(section.showKey) !== 'false';
     return (
       <WorkspaceCard
         id={section.id}
@@ -346,7 +415,12 @@ export function Content() {
         title={section.title}
         collapsed={isCollapsed(section.id)}
         onToggle={() => toggleCollapsed(section.id)}
-        headerRight={isDirty ? <WorkspaceDirtyBadge /> : null}
+        headerRight={(!shown || isDirty) ? (
+          <>
+            {!shown && <span className="content-hidden-pill">Hidden</span>}
+            {isDirty && <WorkspaceDirtyBadge />}
+          </>
+        ) : null}
         as="form"
         onSubmit={(e) => { e.preventDefault(); handleSectionSave(section.id); }}
         footer={
@@ -361,6 +435,16 @@ export function Content() {
           </button>
         }
       >
+        {section.showKey && (
+          <label className="announcement-toggle">
+            <input
+              type="checkbox"
+              checked={shown}
+              onChange={(e) => handleChange(section.showKey, e.target.checked ? 'true' : 'false')}
+            />
+            Show this section on the homepage
+          </label>
+        )}
         {children}
       </WorkspaceCard>
     );
@@ -450,6 +534,7 @@ export function Content() {
           <SectionCard section={section('collections')}>
             <Field label="Section Label" k="collections_label" />
             <Field label="Section Heading" k="collections_heading" />
+            <CharCountField label="Intro line" k="collections_text" max={200} placeholder={'Extrait de parfum, scented candles and bath salts. Start with the collection that suits your ritual.'} />
             <Field label="Collection 1 Name" k="collection_1_name" />
             <Field
               label="Collection 1 Price Hint"
@@ -481,11 +566,46 @@ export function Content() {
           </SectionCard>
         )}
 
+        {inActiveTab('new_arrivals') && (
+          <SectionCard section={section('new_arrivals')}>
+            <p className="content-note">Even when switched on, this section only appears while a product has launched in the last 30 days.</p>
+            <Field label="Section Label" k="new_arrivals_label" placeholder="Recently Discovered" />
+            <Field label="Section Heading" k="new_arrivals_heading" placeholder="New Arrivals" />
+            <CharCountField label="Intro line" k="new_arrivals_text" max={200} placeholder={'The newest additions to the TOCA collection. Be among the first to discover them.'} />
+            <Field label="Button Label" k="new_arrivals_cta_label" placeholder="Shop Newest First" />
+            <Field label="Button Link" k="new_arrivals_cta_href" placeholder="shop.html?sort=newest" />
+          </SectionCard>
+        )}
+
         {inActiveTab('featured') && (
           <SectionCard section={section('featured')}>
+            <p className="content-note">Shows gift sets plus products ticked for &ldquo;Gifted by TOCA&rdquo;. While fewer than 3 are live, the Favourites version shows instead.</p>
+            <Field label="Section Label" k="featured_label" placeholder="Curated for You" />
             <Field label="Gifts heading" k="gifts_heading" placeholder="Gifted by TOCA" />
-            <Field label="Favourites heading (shown instead while fewer than 3 gifts are live)" k="featured_heading" placeholder="Discover Our Favourites" />
-            <Field label="New Arrivals heading (section only shows while something is new)" k="new_arrivals_heading" placeholder="New Arrivals" />
+            <CharCountField label="Gifts intro line" k="gifts_text" max={200} placeholder={'Gift sets and hand-picked pieces, beautifully presented and ready to give.'} />
+            <Field label="Gifts button label" k="gifts_cta_label" placeholder="Shop All Gifts" />
+            <Field label="Gifts button link" k="gifts_cta_href" placeholder="shop.html?family=gifts" />
+            <Field label="Favourites heading" k="featured_heading" placeholder="Discover Our Favourites" />
+            <CharCountField label="Favourites intro line" k="featured_text" max={200} placeholder={'The fragrances our customers return to, again and again.'} />
+            <Field label="Favourites button label" k="featured_cta_label" placeholder="Explore the Collection" />
+            <Field label="Favourites button link" k="featured_cta_href" placeholder="shop.html" />
+          </SectionCard>
+        )}
+
+        {inActiveTab('mood') && (
+          <SectionCard section={section('mood')}>
+            <Field label="Section Label" k="mood_label" placeholder="Shop by Mood" />
+            <Field label="Section Heading" k="mood_heading" placeholder="Find Your Moment" />
+            <CharCountField label="Intro line" k="mood_text" max={200} placeholder={'Not sure where to begin? Choose a feeling or an occasion and let the scent follow.'} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('testimonials') && (
+          <SectionCard section={section('testimonials')}>
+            <Field label="Section Label" k="testimonials_label" placeholder="Testimonials" />
+            <Field label="Section Heading" k="testimonials_heading" placeholder="What Our Customers Say" />
+            <CharCountField label="Intro line" k="testimonials_text" max={200} placeholder={'In their own words: how TOCA fits into the lives of the people who wear it.'} />
+            <Field label="Button Label" k="testimonials_cta_label" placeholder="Share Your Experience" />
           </SectionCard>
         )}
 
@@ -534,6 +654,10 @@ export function Content() {
 
         {inActiveTab('contact') && (
           <SectionCard section={section('contact')}>
+            <Field label="Section Label" k="contact_label" placeholder="Get in Touch" />
+            <Field label="Section Heading" k="contact_heading" placeholder="We'd Love to Hear From You" />
+            <CharCountField label="Intro line" k="contact_text" max={200} placeholder={'Questions about an order, a fragrance, or a bulk enquiry — leave us a message and our team will get back to you.'} />
+            <Field label="Form Button Label" k="contact_submit_label" placeholder="Send Message" />
             <CharCountField label="Quote Text" k="contact_quote_text" max={200} />
             <Field label="Quote Author" k="contact_quote_author" />
             <Field label="“Reach Us” Card Heading" k="contact_reach_heading" />
@@ -543,6 +667,57 @@ export function Content() {
         {inActiveTab('footer') && (
           <SectionCard section={section('footer')}>
             <CharCountField label="Footer Note" k="footer_note" max={300} />
+          </SectionCard>
+        )}
+
+        {/* ── Pages: the banner at the top of each storefront page ── */}
+        {inActiveTab('page_shop') && (
+          <SectionCard section={section('page_shop')}>
+            <p className="content-note">Shown on the shop when no category or collection is picked. Categories and collections use their own name and description.</p>
+            <Field label="Heading" k="shop_heading" placeholder="Discover the Art of Scent" />
+            <CharCountField label="Intro line (optional)" k="shop_text" max={200} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('page_sale') && (
+          <SectionCard section={section('page_sale')}>
+            <Field label="Heading" k="sale_heading" placeholder="The TOCA Sale" />
+            <CharCountField label="Intro line" k="sale_text" max={200} placeholder={'Exceptional fragrances at exceptional prices. Limited availability.'} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('page_discover') && (
+          <SectionCard section={section('page_discover')}>
+            <Field label="Label" k="discover_label" placeholder="Scent Discovery" />
+            <Field label="Heading" k="discover_heading" placeholder="Find Your Signature Scent" />
+            <CharCountField label="Intro line" k="discover_text" max={250} placeholder={"Answer four quick questions and we'll match you with the TOCA fragrances, candles and rituals that suit your taste."} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('page_guide') && (
+          <SectionCard section={section('page_guide')}>
+            <Field label="Eyebrow" k="guide_eyebrow" placeholder="The TOCA" />
+            <Field label="Title" k="guide_title" placeholder="The Language of" />
+            <Field label="Title (emphasis, in gold)" k="guide_title_em" placeholder="Scent" />
+            <Field label="Subtitle" k="guide_subtitle" placeholder="A connoisseur's guide to choosing your signature fragrance" />
+            <CharCountField label="Intro" k="guide_intro" max={400} placeholder={'Fragrance is the most intimate luxury. But with dozens of concentrations, scent families, and application rituals, it can be overwhelming. This guide distils everything you need to know — from the structure of a perfume to finding the one that becomes unmistakably yours.'} />
+            <Field label="Button 1 Label (jumps to Concentrations)" k="guide_cta_1_label" placeholder="The Concentrations" />
+            <Field label="Button 2 Label (jumps to Scent Families)" k="guide_cta_2_label" placeholder="Scent Families" />
+          </SectionCard>
+        )}
+
+        {inActiveTab('page_journal') && (
+          <SectionCard section={section('page_journal')}>
+            <Field label="Label" k="journal_label" placeholder="The Scent Journal" />
+            <Field label="Heading" k="journal_heading" placeholder="Stories, Guides & Discoveries" />
+            <CharCountField label="Intro line" k="journal_text" max={300} placeholder={'Explore the art and science of fragrance with TOCA. From beginner guides to deep dives into scent families, this is your companion on the olfactory journey.'} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('page_track') && (
+          <SectionCard section={section('page_track')}>
+            <Field label="Heading" k="track_heading" placeholder="Track Your Shipment" />
+            <CharCountField label="Intro line" k="track_text" max={200} placeholder={'Enter your tracking number to follow your luxury package from our hands to yours.'} />
           </SectionCard>
         )}
       </div>
@@ -692,6 +867,19 @@ export function Content() {
           height: 20px;
           accent-color: var(--y-base);
           cursor: pointer;
+        }
+
+        /* Header tag for a section switched off on the storefront. */
+        .content-hidden-pill {
+          display: inline-flex; align-items: center;
+          padding: 2px 10px; border-radius: 999px;
+          border: 1px solid var(--border-default);
+          font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase;
+          color: var(--text-muted);
+        }
+        .content-note {
+          margin: 0 0 var(--sp-4); font-size: 0.8rem; line-height: 1.5;
+          color: var(--text-muted);
         }
 
         @keyframes spin { to { transform: rotate(360deg); } }

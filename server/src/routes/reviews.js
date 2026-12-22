@@ -2,28 +2,24 @@
 //
 // Public:  GET /product/:productId   → approved reviews for a product
 //          GET /product/:productId/summary → rating summary (avg, count)
-// Customer: POST /                   → submit a review (must have delivered order)
+// Customer: GET /reviewable         → delivered products not yet reviewed
+//           POST /                   → submit a review (must have delivered order),
+//                                      optionally also as a homepage testimonial
 // Admin:   GET /                     → list all reviews (filterable by status)
 //          PATCH /:id/moderate       → approve / reject
 //          DELETE /:id               → remove
 
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
-import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
-import jwt from 'jsonwebtoken'
+import { requirePerm, requireCustomer, getAdminFromRequest } from '../middleware/auth.js'
+import { findReviewableProducts, checkReview } from '../lib/reviewService.js'
+import { recordConsent } from '../lib/consentService.js'
 
 const router = Router()
 
-function getCustomerFromRequest(req) {
-  try {
-    const header = req.headers.authorization
-    if (!header) return null
-    const token = header.replace('Bearer ', '')
-    const decoded = jwt.verify(token, process.env.JWT_SECRET)
-    if (decoded.type !== 'customer') return null
-    return decoded
-  } catch { return null }
-}
+// Shortest review text worth featuring as a testimonial (the testimonial
+// form itself asks for "at least a few words").
+const MIN_TESTIMONIAL_LENGTH = 10
 
 async function audit(action, adminId, targetId, before, after) {
   try {
@@ -94,49 +90,63 @@ router.get('/product/:productId/summary', async (req, res) => {
   }
 })
 
-// ── Customer: submit a review ────────────────────────────────────────────────
-router.post('/', async (req, res) => {
-  const customer = getCustomerFromRequest(req)
-  if (!customer) return res.status(401).json({ error: 'Sign in to leave a review' })
-
-  const { productId, orderItemId, rating, title, body } = req.body
-  if (!productId || !rating || rating < 1 || rating > 5) {
-    return res.status(400).json({ error: 'Product and rating (1-5) required' })
-  }
-
+// ── Customer: products they can review ───────────────────────────────────────
+// Delivered, not yet reviewed, one entry per product. ?productId= narrows it to
+// one product (the product page's form).
+router.get('/reviewable', requireCustomer, async (req, res) => {
   try {
-    if (orderItemId) {
-      const item = await prisma.orderItem.findUnique({
-        where: { id: orderItemId },
-        include: { order: true },
-      })
-      if (!item || item.order.customerId !== customer.id) {
-        return res.status(403).json({ error: 'Order item does not belong to you' })
-      }
-      if (item.order.status !== 'delivered') {
-        return res.status(400).json({ error: 'You can only review delivered orders' })
-      }
-      const existing = await prisma.productReview.findUnique({
-        where: { orderItemId },
-      })
-      if (existing) {
-        return res.status(409).json({ error: 'You already reviewed this item' })
-      }
+    const products = await findReviewableProducts(req.customerId, {
+      productId: req.query.productId ? String(req.query.productId) : undefined,
+    })
+    res.json(products)
+  } catch (err) {
+    console.error('Error listing reviewable products:', err)
+    res.status(500).json({ error: 'Failed to load your purchases' })
+  }
+})
+
+// ── Customer: submit a review ────────────────────────────────────────────────
+// shareAsTestimonial: true also files the review text as a (pending) homepage
+// testimonial in the customer's name, linked to the review. Ticking it is the
+// customer's consent to that, so it is recorded in the consent ledger.
+router.post('/', requireCustomer, async (req, res) => {
+  try {
+    const checked = await checkReview(req.customerId, req.body)
+    if (checked.error) return res.status(checked.status).json({ error: checked.error })
+
+    const share = req.body.shareAsTestimonial === true
+    if (share && (checked.data.body || '').length < MIN_TESTIMONIAL_LENGTH) {
+      return res.status(400).json({ error: 'Write a few words in your review to share it as a testimonial' })
     }
 
-    const review = await prisma.productReview.create({
-      data: {
-        productId,
-        customerId: customer.id,
-        orderItemId: orderItemId || null,
-        rating: Math.min(5, Math.max(1, Math.round(rating))),
-        title: title ? String(title).slice(0, 200) : null,
-        body: body ? String(body).slice(0, 2000) : null,
-        status: 'pending',
-      },
+    const review = await prisma.$transaction(async (tx) => {
+      let testimonialId = null
+      if (share) {
+        const customer = await tx.customer.findUnique({ where: { id: req.customerId }, select: { name: true } })
+        const testimonial = await tx.testimonial.create({
+          data: {
+            name: (customer?.name || 'TOCA Customer').slice(0, 120),
+            designation: 'Verified Customer',
+            quote: checked.data.body,
+            status: 'pending',
+            submittedBy: 'visitor',
+            customerId: req.customerId,
+          },
+        })
+        testimonialId = testimonial.id
+      }
+      return tx.productReview.create({ data: { ...checked.data, testimonialId } })
     })
+
+    if (share) {
+      recordConsent({
+        customerId: req.customerId, purpose: 'testimonial_display', granted: true, method: 'testimonial_form',
+        ipAddress: req.ip, userAgent: req.headers['user-agent'],
+      }).catch((err) => console.error('Testimonial consent record failed:', err.message))
+    }
     res.status(201).json(review)
   } catch (err) {
+    if (err.code === 'P2002') return res.status(409).json({ error: 'You already reviewed this item' })
     console.error('Error creating review:', err)
     res.status(500).json({ error: 'Failed to submit review' })
   }
@@ -161,6 +171,7 @@ router.get('/', requirePerm('reviews', 'read'), async (req, res) => {
         include: {
           product: { select: { id: true, name: true, primaryImage: true } },
           customer: { select: { id: true, name: true, email: true } },
+          testimonial: { select: { id: true, status: true } },
         },
       }),
       prisma.productReview.count({ where }),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Gift, Plus, RefreshCw, Pencil, Eye, Copy, Archive, ArchiveRestore, Send, EyeOff,
   Star, Package, AlertTriangle, AlertCircle, CalendarClock, Layers, FileEdit, CheckCircle2,
@@ -86,6 +87,16 @@ export function GiftSets() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // ?edit=<id> (from the product editors' stock note) opens that set's editor.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editId = searchParams.get('edit');
+  useEffect(() => {
+    if (!editId || loading) return;
+    const target = sets.find((s) => s.id === editId);
+    if (target) setEditing(target);
+    setSearchParams((p) => { p.delete('edit'); return p; }, { replace: true });
+  }, [editId, loading, sets, setSearchParams]);
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();

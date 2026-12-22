@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
 import { BadgeField } from './BadgeField';
+import { GiftSetStockNote } from './GiftSetStockNote';
 import { WorkspaceCard } from './WorkspaceCard';
 import { ImageSlot } from './ImageSlot';
 import { useMessaging } from '../context/MessagingContext';
@@ -431,6 +432,9 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
                       </select>
                     </FormField>
                   </div>
+                  {formData.family === 'GIFT_SET' ? (
+                    <GiftSetStockNote product={product} />
+                  ) : (
                   <div className="ws-row">
                     <FormField label="Stock on hand" id={`pd-v-qty-${idx}`}>
                       <input id={`pd-v-qty-${idx}`} type="number" min="0" value={v.quantity} onChange={(e) => updateVariant(idx, 'quantity', e.target.value)} />
@@ -439,6 +443,7 @@ export function ProductDrawer({ isOpen, onClose, product = null, categories = []
                       <input id={`pd-v-low-${idx}`} type="number" min="0" value={v.lowStockThreshold} onChange={(e) => updateVariant(idx, 'lowStockThreshold', e.target.value)} />
                     </FormField>
                   </div>
+                  )}
                   <FormField label="Barcode (optional)" id={`pd-v-bar-${idx}`}>
                     <input id={`pd-v-bar-${idx}`} type="text" value={v.barcode} onChange={(e) => updateVariant(idx, 'barcode', e.target.value)} />
                   </FormField>

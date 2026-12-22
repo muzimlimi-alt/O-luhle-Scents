@@ -440,7 +440,7 @@ export function Settings() {
             <textarea rows={3} value={val('site_meta_description')} onChange={(e) => handleChange('site_meta_description', e.target.value, 'store')} placeholder="Luxury fragrances, scented candles and bath products crafted in South Africa." maxLength={300} />
           </FormField>
           <FormField label="Favicon" hint="Small icon shown in browser tabs and bookmarks. Upload a square image — 32x32 or larger PNG/ICO recommended.">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div className="form-input--media">
               {val('site_favicon_url') && (
                 <img src={val('site_favicon_url')} alt="Current favicon" style={{ width: 32, height: 32, borderRadius: 4, border: '1px solid var(--ws-border)' }} />
               )}
@@ -457,7 +457,7 @@ export function Settings() {
             </div>
           </FormField>
           <FormField label="Social Share Image (OG Image)" hint="Default image shown when your site is shared on social media. Recommended: 1200x630px.">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div className="form-input--media">
               {val('site_og_image_url') && (
                 <img src={val('site_og_image_url')} alt="Current OG image" style={{ width: 120, height: 63, borderRadius: 4, border: '1px solid var(--ws-border)', objectFit: 'cover' }} />
               )}

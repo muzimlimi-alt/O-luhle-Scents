@@ -1,9 +1,11 @@
 /**
  * TOCA — Testimonials Spotlight & Submission Form
  * Loads approved testimonials from GET /api/testimonials and powers the
- * "Share Your Experience" form (POST /api/testimonials).
+ * "Share Your Experience" form (POST /api/testimonials). Signed-in customers
+ * can also star-rate products they've received in the same form; those go in
+ * with the testimonial as verified product reviews.
  */
-import { apiFetch } from './api.js';
+import { apiFetch, getToken, getUser } from './api.js';
 
 const ICONS = {
   success: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
@@ -107,6 +109,126 @@ const spotlightEl = document.getElementById('testimonialsSpotlight');
 spotlightEl?.addEventListener('mouseenter', () => clearInterval(state.timer));
 spotlightEl?.addEventListener('mouseleave', () => resetAutoplay());
 
+// ── Product ratings inside the testimonial form ──────────────────────────
+// Matches the server's per-testimonial limit.
+const MAX_RATED_PRODUCTS = 10;
+
+function buildRateRow(product) {
+  const li = document.createElement('li');
+  li.className = 'testimonial-rate__item';
+  li.dataset.orderItem = product.orderItemId;
+  li.dataset.rating = '0';
+
+  const thumb = document.createElement('div');
+  thumb.className = 'testimonial-rate__thumb';
+  if (product.primaryImage) {
+    const img = document.createElement('img');
+    img.src = `images/products/${encodeURIComponent(product.primaryImage)}`;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    thumb.appendChild(img);
+  }
+
+  const main = document.createElement('div');
+  main.className = 'testimonial-rate__main';
+  const name = document.createElement('span');
+  name.className = 'testimonial-rate__name';
+  name.textContent = product.productName;
+
+  const stars = document.createElement('div');
+  stars.className = 'testimonial-rate__stars';
+  stars.setAttribute('role', 'group');
+  stars.setAttribute('aria-label', `Rate ${product.productName}`);
+  for (let n = 1; n <= 5; n++) {
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = 'testimonial-rate__star';
+    star.dataset.star = String(n);
+    star.setAttribute('aria-label', `${n} out of 5`);
+    star.setAttribute('aria-pressed', 'false');
+    star.textContent = '\u2605';
+    stars.appendChild(star);
+  }
+
+  const line = document.createElement('input');
+  line.type = 'text';
+  line.className = 'testimonial-rate__line';
+  line.maxLength = 200;
+  line.placeholder = 'Sum it up in a line (optional)';
+  line.setAttribute('aria-label', `Your headline for ${product.productName}`);
+  line.hidden = true;
+
+  const paint = (n) => stars.querySelectorAll('.testimonial-rate__star').forEach((s) => {
+    s.classList.toggle('is-on', Number(s.dataset.star) <= n);
+  });
+  stars.addEventListener('click', (e) => {
+    const star = e.target.closest('.testimonial-rate__star');
+    if (!star) return;
+    // Tapping the current rating again clears it, so a product can be un-rated.
+    const n = Number(star.dataset.star) === Number(li.dataset.rating) ? 0 : Number(star.dataset.star);
+    li.dataset.rating = String(n);
+    stars.querySelectorAll('.testimonial-rate__star').forEach((s) => {
+      s.setAttribute('aria-pressed', String(Number(s.dataset.star) === n));
+    });
+    paint(n);
+    line.hidden = n === 0;
+  });
+  stars.addEventListener('mouseover', (e) => {
+    const star = e.target.closest('.testimonial-rate__star');
+    if (star) paint(Number(star.dataset.star));
+  });
+  stars.addEventListener('mouseleave', () => paint(Number(li.dataset.rating)));
+
+  main.append(name, stars, line);
+  li.append(thumb, main);
+  return li;
+}
+
+// Shows the rating list to a signed-in customer with delivered, unreviewed
+// products; a sign-in nudge to everyone else.
+async function loadRateableProducts() {
+  const block = document.getElementById('testimonialRate');
+  const signin = document.getElementById('testimonialRateSignin');
+  const list = document.getElementById('testimonialRateList');
+  if (!block || !signin || !list) return;
+  block.hidden = true;
+  signin.hidden = true;
+  list.replaceChildren();
+
+  const token = getToken();
+  if (!token) { signin.hidden = false; return; }
+
+  let products = [];
+  try {
+    // Plain fetch, not apiFetch: an expired session here should quietly fall
+    // back to the sign-in nudge, not raise an "Authentication Required" toast.
+    const res = await fetch('/api/reviews/reviewable', { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) { signin.hidden = false; return; }
+    if (!res.ok) return;
+    products = await res.json();
+  } catch {
+    return;
+  }
+
+  const nameInput = document.getElementById('testimonialName');
+  if (nameInput && !nameInput.value) nameInput.value = getUser()?.name || '';
+
+  if (!products.length) return;
+  list.replaceChildren(...products.slice(0, MAX_RATED_PRODUCTS).map(buildRateRow));
+  block.hidden = false;
+}
+
+function collectRatings() {
+  return [...document.querySelectorAll('#testimonialRateList .testimonial-rate__item')]
+    .filter((li) => Number(li.dataset.rating) > 0)
+    .map((li) => ({
+      orderItemId: li.dataset.orderItem,
+      rating: Number(li.dataset.rating),
+      title: li.querySelector('.testimonial-rate__line')?.value.trim() || undefined,
+    }));
+}
+
 // ── Submission modal ─────────────────────────────────────────────────────
 const testimonialOverlay = document.querySelector('.js-testimonial-overlay');
 let closeTestimonialModal = () => {};
@@ -124,6 +246,7 @@ if (testimonialOverlay) {
     feedback.hidden = true;
     feedback.className = 'newsletter__feedback';
     document.getElementById('testimonialName')?.focus();
+    loadRateableProducts();
   };
 
   closeTestimonialModal = () => {
@@ -144,6 +267,12 @@ if (testimonialOverlay) {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !testimonialOverlay.hidden) closeTestimonialModal();
   });
+
+  // The modal's "Sign in" link brings customers back here to finish.
+  if (window.location.hash === '#share-experience') {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    openTestimonialModal();
+  }
 }
 
 document.getElementById('testimonialForm')?.addEventListener('submit', async (e) => {
@@ -178,9 +307,13 @@ document.getElementById('testimonialForm')?.addEventListener('submit', async (e)
     body.append('quote', quote);
     const photo = document.getElementById('testimonialPhoto').files[0];
     if (photo) body.append('photo', photo);
+    const ratings = collectRatings();
+    if (ratings.length) body.append('reviews', JSON.stringify(ratings));
 
     const result = await apiFetch('/api/testimonials', { method: 'POST', body });
     e.target.reset();
+    // Those products are reviewed now; the list reloads fresh on next open.
+    document.getElementById('testimonialRate').hidden = true;
     feedback.className = 'newsletter__feedback newsletter__feedback--success';
     feedback.innerHTML = ICONS.success + `<span>${result.message || 'Thank you! Your testimonial has been submitted for review.'}</span>`;
     feedback.hidden = false;

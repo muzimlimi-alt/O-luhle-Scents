@@ -38,9 +38,12 @@
       feedback.style.animation = '';
     }
 
+    // The label is editable in Site Content, so remember whatever it says.
+    let submitLabel = null;
     function setLoading(loading) {
       submitBtn.disabled = loading;
-      submitText.textContent = loading ? 'Sending…' : 'Send Message';
+      if (loading) submitLabel = submitText.textContent;
+      submitText.textContent = loading ? 'Sending…' : (submitLabel || 'Send Message');
       submitSpinner.hidden = !loading;
     }
 

@@ -407,6 +407,13 @@ select.form-input {
   background-repeat: no-repeat;
 }
 textarea.form-input { height: auto; min-height: 96px; padding: var(--sp-3) var(--sp-4); resize: vertical; }
+/* A FormField whose control is a row of thumbnail + buttons (image uploads):
+   grows to fit the preview instead of the fixed input height. */
+.form-input.form-input--media {
+  height: auto; min-height: var(--tap);
+  padding: var(--sp-2) var(--sp-3);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3);
+}
 
 .form-input-sm { height: 36px; font-size: .82rem; padding: 0 var(--sp-3); }
 .form-input-lg { height: 56px; font-size: .95rem; padding: 0 var(--sp-5); }

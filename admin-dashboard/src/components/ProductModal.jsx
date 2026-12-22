@@ -9,6 +9,7 @@ import { adminOpsApi, productsApi } from '../services/api';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
 import { BadgeField } from './BadgeField';
+import { GiftSetStockNote } from './GiftSetStockNote';
 import { WorkspaceCard } from './WorkspaceCard';
 import { WorkspaceTabs } from './WorkspaceTabs';
 import { useMessaging } from '../context/MessagingContext';
@@ -867,6 +868,9 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                         <input id={`pm-v-lab-${i}`} type="number" step="0.01" value={v.labellingCost} onChange={e => updateVariant(i, 'labellingCost', e.target.value)} placeholder="5" />
                       </FormField>
                     </div>
+                    {formData.family === 'GIFT_SET' ? (
+                      <GiftSetStockNote product={product} />
+                    ) : (
                     <div className="ws-row">
                       <FormField label="Stock on hand" id={`pm-v-qty-${i}`}>
                         <input id={`pm-v-qty-${i}`} type="number" value={v.quantity} onChange={e => updateVariant(i, 'quantity', e.target.value)} placeholder="10" />
@@ -875,6 +879,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                         <input id={`pm-v-low-${i}`} type="number" value={v.lowStockThreshold} onChange={e => updateVariant(i, 'lowStockThreshold', e.target.value)} placeholder="5" />
                       </FormField>
                     </div>
+                    )}
                     <div className="ws-row">
                       <FormField label="Weight (g)" id={`pm-v-wt-${i}`}>
                         <input id={`pm-v-wt-${i}`} type="number" value={v.weightGrams} onChange={e => updateVariant(i, 'weightGrams', e.target.value)} placeholder="150" />

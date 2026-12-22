@@ -4,6 +4,9 @@
  * overlays it onto the hardcoded markup via data-content attributes.
  * Fails soft: if the request fails or a key is missing, the hardcoded
  * copy already in the HTML stays exactly as-is.
+ *
+ * Loaded on every page with editable copy (homepage, shop, sale, discover,
+ * guide, journal, track). Also applies the homepage show/hide switches.
  */
 
 (function () {
@@ -116,30 +119,143 @@
     }
   }
 
+  // ── Section show/hide ────────────────────────────────────────────────
+  // Any element with data-section="<id>" is hidden when the admin switches
+  // show_<id> off in Site Content. The last known switches are remembered,
+  // so a hidden section doesn't flash in before the settings arrive.
+  var VISIBILITY_KEY = 'toca_section_visibility';
+
+  function applySectionVisibility(hiddenIds) {
+    document.querySelectorAll('[data-section]').forEach(function (el) {
+      el.classList.toggle('is-section-off', hiddenIds.indexOf(el.dataset.section) !== -1);
+    });
+  }
+
+  try {
+    applySectionVisibility(JSON.parse(localStorage.getItem(VISIBILITY_KEY) || '[]'));
+  } catch (e) { /* storage blocked or corrupt — everything stays visible */ }
+
+  function hiddenSections(c) {
+    return Object.keys(c)
+      .filter(function (k) { return k.indexOf('show_') === 0 && c[k] === 'false'; })
+      .map(function (k) { return k.slice(5); });
+  }
+
+  // ── Section order ────────────────────────────────────────────────────
+  // The admin can rearrange the homepage sections (Homepage Builder):
+  // homepage_section_order lists data-section ids, comma-separated.
+  // Sections it doesn't name follow in their page order; the hero and
+  // footer aren't sections and never move. The last order is remembered,
+  // like the switches, so the page doesn't reshuffle once settings arrive.
+  var ORDER_KEY = 'toca_section_order';
+  var pageOrder = null; // data-section ids as written in the HTML
+  var customTones = false;
+
+  function parseOrder(v) {
+    return String(v || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function sectionNodes() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-section]'));
+  }
+
+  function applySectionOrder(order) {
+    var nodes = sectionNodes();
+    if (!pageOrder) pageOrder = nodes.map(function (n) { return n.dataset.section; });
+    if (nodes.length < 2) return;
+    var parent = nodes[0].parentNode;
+    if (nodes.some(function (n) { return n.parentNode !== parent; })) return;
+
+    function rank(id) {
+      var i = order.indexOf(id);
+      return i === -1 ? order.length + pageOrder.indexOf(id) : i;
+    }
+    var sorted = nodes.slice().sort(function (a, b) { return rank(a.dataset.section) - rank(b.dataset.section); });
+
+    if (sorted.some(function (n, i) { return n !== nodes[i]; })) {
+      var marker = document.createComment('');
+      parent.insertBefore(marker, nodes[0]);
+      sorted.forEach(function (n) { parent.insertBefore(n, marker); });
+      parent.removeChild(marker);
+    }
+
+    customTones = sorted.some(function (n, i) { return n.dataset.section !== pageOrder[i]; });
+    applySectionTones();
+  }
+
+  // The sections' light backgrounds are chosen to alternate in the built-in
+  // order. Once the admin rearranges them, alternate by position instead so
+  // two same-tone sections never run together. The newsletter keeps its
+  // dark band and doesn't count; hidden sections are skipped.
+  function applySectionTones() {
+    var i = 0;
+    sectionNodes().forEach(function (el) {
+      if (!customTones || el.dataset.section === 'newsletter') { el.style.backgroundColor = ''; return; }
+      if (el.hidden || el.classList.contains('is-section-off')) return;
+      el.style.backgroundColor = i++ % 2 === 0 ? 'var(--color-surface)' : 'var(--color-bg)';
+    });
+  }
+
+  try {
+    applySectionOrder(JSON.parse(localStorage.getItem(ORDER_KEY) || '[]'));
+  } catch (e) { /* storage blocked or corrupt — the page order stands */ }
+
+  // Sections show and hide themselves as their data loads (New Arrivals,
+  // Shop by Mood), which changes who sits next to whom.
+  if (window.MutationObserver) {
+    var toneObserver = new MutationObserver(function () { if (customTones) applySectionTones(); });
+    sectionNodes().forEach(function (el) {
+      toneObserver.observe(el, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    });
+  }
+
+  // ── Shared content request ───────────────────────────────────────────
+  // One request per page. Other scripts can await window.TOCA_CONTENT (the
+  // shop banner does), and pages that render markup later can call
+  // window.tocaApplyContent(root) to fill in their data-content slots.
+  var contentPromise = fetch('/api/admin/settings/public')
+    .then(function (res) { return res.ok ? res.json() : {}; })
+    .catch(function () { return {}; });
+  window.TOCA_CONTENT = contentPromise;
+
+  function applyContent(c, root) {
+    root.querySelectorAll('[data-content]').forEach(function (el) {
+      var v = c[el.dataset.content];
+      if (v == null || v === '') return;
+      el.textContent = v;
+    });
+
+    root.querySelectorAll('[data-content-html]').forEach(function (el) {
+      var v = c[el.dataset.contentHtml];
+      if (v) el.innerHTML = v; // server-sanitised fields only
+    });
+
+    root.querySelectorAll('[data-content-href]').forEach(function (el) {
+      var v = c[el.dataset.contentHref];
+      if (v) el.setAttribute('href', v);
+    });
+  }
+
+  window.tocaApplyContent = function (root) {
+    return contentPromise.then(function (c) { applyContent(c, root || document); });
+  };
+
   async function loadContent() {
     try {
-      // Load campaign and settings in parallel
-      var campaignPromise = loadCampaign();
+      // The campaign only matters on pages with the homepage hero.
+      var campaignPromise = document.querySelector('.hero') ? loadCampaign() : Promise.resolve(null);
 
-      var res = await fetch('/api/admin/settings/public');
-      if (!res.ok) return;
-      var c = await res.json();
+      var c = await contentPromise;
 
-      document.querySelectorAll('[data-content]').forEach(function (el) {
-        var v = c[el.dataset.content];
-        if (v == null || v === '') return;
-        el.textContent = v;
-      });
+      var hidden = hiddenSections(c);
+      applySectionVisibility(hidden);
+      try { localStorage.setItem(VISIBILITY_KEY, JSON.stringify(hidden)); } catch (e) { /* ignore */ }
 
-      document.querySelectorAll('[data-content-html]').forEach(function (el) {
-        var v = c[el.dataset.contentHtml];
-        if (v) el.innerHTML = v; // server-sanitised fields only
-      });
+      var order = parseOrder(c.homepage_section_order);
+      applySectionOrder(order);
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (e) { /* ignore */ }
 
-      document.querySelectorAll('[data-content-href]').forEach(function (el) {
-        var v = c[el.dataset.contentHref];
-        if (v) el.setAttribute('href', v);
-      });
+      applyContent(c, document);
 
       // Campaign overrides the hero if one is active — await it after
       // settings so campaign copy wins over data-content defaults.
@@ -157,5 +273,6 @@
     }
   }
 
-  document.addEventListener('DOMContentLoaded', loadContent);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadContent);
+  else loadContent();
 }());

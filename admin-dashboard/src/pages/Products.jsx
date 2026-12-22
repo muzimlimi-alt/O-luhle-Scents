@@ -21,7 +21,17 @@ import { useAuth } from '../context/AuthContext';
 const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '');
 const STATUS_TONE = { ACTIVE: 'success', DRAFT: 'warning', ARCHIVED: 'neutral' };
 
+const isGiftSet = (product) => product.family === 'GIFT_SET';
+
+// A gift set holds no stock of its own: it can be sold as many times as the
+// stock of the items inside allows (worked out by the server).
+const setsAvailable = (product) => product.giftSet?.buildable ?? 0;
+
 function stockSummary(product) {
+  if (isGiftSet(product)) {
+    const totalStock = setsAvailable(product);
+    return { totalStock, anyLow: totalStock <= 5 };
+  }
   const variants = product.variants || [];
   const totalStock = variants.reduce((s, v) => s + (v.inventory?.quantity || 0), 0);
   const anyLow = variants.some((v) => (v.inventory?.quantity ?? 0) <= (v.inventory?.lowStockThreshold ?? 5));
@@ -350,17 +360,21 @@ export function Products() {
                                 <tr><th>Size</th><th>Retail</th><th>Cost</th><th>Stock</th><th>SKU</th></tr>
                               </thead>
                               <tbody>
-                                {product.variants?.map((v) => (
+                                {product.variants?.map((v) => {
+                                  const stock = isGiftSet(product) ? setsAvailable(product) : (v.inventory?.quantity || 0);
+                                  const low = stock <= (isGiftSet(product) ? 5 : (v.inventory?.lowStockThreshold || 5));
+                                  return (
                                   <tr key={v.id}>
                                     <td>{v.size}</td>
                                     <td style={{ color: 'var(--text-primary)', fontWeight: 600 }}>R{v.price}</td>
                                     <td style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>R{v.costPrice || '--'}</td>
                                     <td>
-                                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        <span className={v.inventory?.quantity <= (v.inventory?.lowStockThreshold || 5) ? 'products-stock-low' : ''} style={{ fontWeight: 700 }}>
-                                          {v.inventory?.quantity || 0}
+                                      <span style={{ display: 'flex', alignItems: 'center', gap: 4 }} title={isGiftSet(product) ? 'Sets the stock of the items inside can make' : undefined}>
+                                        <span className={low ? 'products-stock-low' : ''} style={{ fontWeight: 700 }}>
+                                          {stock}
                                         </span>
-                                        {v.inventory?.quantity <= (v.inventory?.lowStockThreshold || 5) && <AlertCircle size={12} style={{ color: 'var(--warning)' }} />}
+                                        {low && <AlertCircle size={12} style={{ color: 'var(--warning)' }} />}
+                                        {isGiftSet(product) && <span className="products-stock-note">from items</span>}
                                       </span>
                                     </td>
                                     <td>
@@ -370,7 +384,8 @@ export function Products() {
                                       </span>
                                     </td>
                                   </tr>
-                                ))}
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
@@ -533,6 +548,7 @@ export function Products() {
         }
         .products-variant-table tr:last-child td { border-bottom: none; }
         .products-stock-low { color: var(--warning); }
+        .products-stock-note { font-size: 0.7rem; color: var(--text-muted); font-weight: 400; white-space: nowrap; }
 
         .products-pagination {
           display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;

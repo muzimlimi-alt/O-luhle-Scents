@@ -409,8 +409,8 @@
       return `
         <div class="tracking-hero">
           <div class="tracking-hero__icon">✦</div>
-          <h1>Track Your Shipment</h1>
-          <p>Enter your tracking number to follow your luxury package from our hands to yours.</p>
+          <h1 data-content="track_heading">Track Your Shipment</h1>
+          <p data-content="track_text">Enter your tracking number to follow your luxury package from our hands to yours.</p>
           <div class="tracking-search">
             <input type="text" id="track-input" placeholder="e.g. TCG-123456789" autocomplete="off">
             <button class="btn btn--primary" onclick="handleSearch()">Track</button>
@@ -550,6 +550,7 @@
 
       if (!number) {
         content.innerHTML = renderEmpty();
+        window.tocaApplyContent?.(content); // editable heading and intro
         return;
       }
 
@@ -571,6 +572,7 @@
 
     initTracking();
   </script>
+  <script src="js/content.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
 </body>

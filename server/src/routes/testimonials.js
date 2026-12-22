@@ -4,7 +4,9 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
-import { requireAdmin } from '../middleware/auth.js'
+import { requireAdmin, optionalCustomer } from '../middleware/auth.js'
+import { checkReview } from '../lib/reviewService.js'
+import { recordConsent } from '../lib/consentService.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
 import { testimonialLimiter } from '../middleware/rateLimit.js'
 import { storedUploadName } from '../lib/uploadNames.js'
@@ -42,6 +44,22 @@ async function validateUploadedPhoto(req, res, next) {
 
 const router = Router()
 
+// Most product ratings one testimonial can carry.
+const MAX_REVIEWS_PER_TESTIMONIAL = 10
+
+// The optional `reviews` form field: a JSON array of
+// { orderItemId, rating, title? }. Returns { list } or { error }.
+function parseReviewList(raw) {
+  if (raw === undefined || raw === '') return { list: [] }
+  let list
+  try { list = JSON.parse(raw) } catch { return { error: 'Product ratings were not readable' } }
+  if (!Array.isArray(list)) return { error: 'Product ratings were not readable' }
+  if (list.length > MAX_REVIEWS_PER_TESTIMONIAL) {
+    return { error: `You can rate up to ${MAX_REVIEWS_PER_TESTIMONIAL} products at a time` }
+  }
+  return { list }
+}
+
 /* ── Public ──────────────────────────────────────────────────────────── */
 
 // GET /api/testimonials — approved only, for the storefront spotlight
@@ -49,32 +67,84 @@ router.get('/', async (req, res, next) => {
   try {
     const testimonials = await prisma.testimonial.findMany({
       where: { status: 'approved' },
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }]
+      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
+      // Public endpoint: never send the linked customer id or moderation fields.
+      select: { id: true, name: true, designation: true, quote: true, imagePath: true, displayOrder: true, createdAt: true },
     })
     res.json(testimonials)
   } catch (err) { next(err) }
 })
 
-// POST /api/testimonials — public submission, always starts pending
-router.post('/', testimonialLimiter, upload.single('photo'), validateUploadedPhoto, async (req, res, next) => {
+// POST /api/testimonials — public submission, always starts pending.
+// A signed-in customer can also rate products they've received (`reviews`):
+// those become verified product reviews linked to this testimonial, all saved
+// together or not at all.
+router.post('/', testimonialLimiter, upload.single('photo'), validateUploadedPhoto, optionalCustomer, async (req, res, next) => {
+  const discardPhoto = () => { if (req.file) fs.unlink(req.file.path, () => {}) }
   try {
     const { name, designation, quote } = req.body
     if (!name || !quote) {
-      if (req.file) fs.unlink(req.file.path, () => {})
+      discardPhoto()
       return res.status(400).json({ error: 'Name and testimonial text are required' })
     }
-    const testimonial = await prisma.testimonial.create({
-      data: {
-        name: name.trim(),
-        designation: designation?.trim() || null,
-        quote: quote.trim(),
-        imagePath: req.file ? `images/testimonials/${req.file.filename}` : null,
-        status: 'pending',
-        submittedBy: 'visitor'
+
+    const parsed = parseReviewList(req.body.reviews)
+    if (parsed.error) { discardPhoto(); return res.status(400).json({ error: parsed.error }) }
+    if (parsed.list.length && !req.customerId) {
+      discardPhoto()
+      return res.status(401).json({ error: 'Sign in to rate the products you bought' })
+    }
+
+    const reviews = []
+    const productIds = new Set()
+    for (const input of parsed.list) {
+      const checked = await checkReview(req.customerId, { orderItemId: input?.orderItemId, rating: input?.rating, title: input?.title })
+      if (checked.error) { discardPhoto(); return res.status(checked.status).json({ error: checked.error }) }
+      if (productIds.has(checked.data.productId)) {
+        discardPhoto()
+        return res.status(400).json({ error: 'Each product can only be rated once' })
       }
+      productIds.add(checked.data.productId)
+      reviews.push(checked.data)
+    }
+
+    const testimonial = await prisma.$transaction(async (tx) => {
+      const created = await tx.testimonial.create({
+        data: {
+          name: name.trim(),
+          designation: designation?.trim() || null,
+          quote: quote.trim(),
+          imagePath: req.file ? `images/testimonials/${req.file.filename}` : null,
+          status: 'pending',
+          submittedBy: 'visitor',
+          customerId: req.customerId || null,
+        }
+      })
+      for (const review of reviews) {
+        await tx.productReview.create({ data: { ...review, testimonialId: created.id } })
+      }
+      return created
     })
-    res.json({ success: true, message: 'Thank you! Your testimonial has been submitted for review.', id: testimonial.id })
-  } catch (err) { next(err) }
+
+    // The form's required "may be displayed publicly" tick. Only a signed-in
+    // customer can be tied to a consent record (visitors give no email).
+    if (req.customerId) {
+      recordConsent({
+        customerId: req.customerId, purpose: 'testimonial_display', granted: true, method: 'testimonial_form',
+        ipAddress: req.ip, userAgent: req.headers['user-agent'],
+      }).catch((err) => console.error('Testimonial consent record failed:', err.message))
+    }
+
+    const rated = reviews.length
+    const message = rated
+      ? `Thank you! Your testimonial and ${rated} product review${rated === 1 ? '' : 's'} have been submitted for review.`
+      : 'Thank you! Your testimonial has been submitted for review.'
+    res.json({ success: true, message, id: testimonial.id, reviews: rated })
+  } catch (err) {
+    discardPhoto()
+    if (err.code === 'P2002') return res.status(409).json({ error: "You've already reviewed one of these items" })
+    next(err)
+  }
 })
 
 /* ── Admin ───────────────────────────────────────────────────────────── */
@@ -87,6 +157,13 @@ router.get('/admin', requireAdmin, async (req, res, next) => {
       where: status ? { status } : undefined,
       orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
       take: 200,
+      include: {
+        customer: { select: { id: true, name: true, email: true } },
+        reviews: {
+          select: { id: true, rating: true, status: true, product: { select: { name: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
     })
     res.json(testimonials)
   } catch (err) { next(err) }

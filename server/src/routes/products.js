@@ -7,14 +7,14 @@ import prisma from '../lib/prisma.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { adjustStock } from '../lib/inventoryService.js'
-import { applyDerivedStock, isGiftSet, scheduleState } from '../lib/giftSets.js'
+import { applyDerivedStock, attachGiftSetStock, isGiftSet, scheduleState } from '../lib/giftSets.js'
 
 import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
-import { enrichProductsWithBadges, getProductBadge, invalidateBadgeCache } from '../lib/autoBadges.js'
-import { giftWhere, newArrivalWhere } from '../lib/merchandising.js'
+import { badgeFacets, computeAutoBadges, enrichProductsWithBadges, getProductBadge, invalidateBadgeCache, productIdsWithBadge } from '../lib/autoBadges.js'
+import { giftWhere, newArrivalWhere, SALES_STATUSES, salesSince } from '../lib/merchandising.js'
 
 // Visitors only see gift sets inside their launch/retirement window.
 function giftSetWindow(now = new Date()) {
@@ -43,14 +43,18 @@ const PRICE_BUCKETS = [
 ]
 const inBucket = (price, b) => price >= b.min && (b.max == null || price < b.max)
 
-// Orders that count as a sale — same rule as REVENUE_STATUSES in lib/financeService.js.
-const SALES_STATUSES = ['paid', 'shipped', 'delivered']
 const RANKED_SORTS = ['price-low', 'price-high', 'bestselling', 'newest', 'favourites', 'gifts']
 const PAIRING_LIMIT = 4
 
+// Units sold per product under the shared best-seller rule (paid-for units in
+// the last 90 days, see lib/merchandising.js), the same rule the
+// Bestseller/Popular badges use.
 async function unitsSoldByProduct(productIds) {
   const rows = await prisma.orderItem.findMany({
-    where: { order: { status: { in: SALES_STATUSES } }, variant: { productId: { in: productIds } } },
+    where: {
+      order: { status: { in: SALES_STATUSES }, createdAt: { gte: salesSince() } },
+      variant: { productId: { in: productIds } },
+    },
     select: { quantity: true, variant: { select: { productId: true } } },
   })
   const sold = new Map()
@@ -193,6 +197,7 @@ router.get('/', async (req, res, next) => {
       minPrice,
       maxPrice,
       priceRanges,
+      badge,
       featured,
       gifts,
       newArrivals,
@@ -323,6 +328,13 @@ router.get('/', async (req, res, next) => {
       }
     }
 
+    // Badges ("new,bestseller"): products whose card shows any of them, the
+    // manual badge or else the automatic one (lib/autoBadges.js).
+    const badgeList = listParam(badge)
+    if (badgeList.length) {
+      where.AND = [...(where.AND || []), { id: { in: await productIdsWithBadge(badgeList) } }]
+    }
+
     // Extended Sorting
     let orderBy = { createdAt: 'desc' }
     if (sort === 'oldest') orderBy = { createdAt: 'asc' }
@@ -332,6 +344,8 @@ router.get('/', async (req, res, next) => {
     // Price, sales and merchandising sorts depend on related data Prisma can't
     // order by directly: rank the matching ids first, then hydrate that page.
     let orderedIds = null
+    let rankedTotal = null
+    let favouriteReasons = null
     if (RANKED_SORTS.includes(sort)) {
       const matching = await prisma.product.findMany({
         where,
@@ -367,12 +381,28 @@ router.get('/', async (req, res, next) => {
         // Gift order first, then gift sets ahead of single products, then best sellers.
         gifts: (a, b) => (a.giftOrder - b.giftOrder) || (b.giftSet - a.giftSet) || bySales(a, b),
       }
-      const list = sort.startsWith('price') ? ranked.filter((p) => p.minPrice !== null) : ranked
+      let list = sort.startsWith('price') ? ranked.filter((p) => p.minPrice !== null) : ranked
+
+      // Homepage Favourites (?qualified=true): only products with a reason to
+      // be there, each labelled with that reason — hand-picked (Featured), or
+      // a Bestseller / Popular under the shared badge rule. Nothing is added
+      // just to fill the row.
+      if (sort === 'favourites' && req.query.qualified === 'true') {
+        const autoBadges = await computeAutoBadges()
+        list = list.filter((p) => {
+          const auto = autoBadges.get(p.id)
+          p.reason = p.featured ? 'TOCA PICK' : (auto === 'BESTSELLER' || auto === 'POPULAR' ? auto : null)
+          return !!p.reason
+        })
+        favouriteReasons = new Map(list.map((p) => [p.id, p.reason]))
+      }
+
       list.sort(comparators[sort])
+      rankedTotal = list.length
       orderedIds = list.slice(skip, skip + limitNum).map((p) => p.id)
     }
 
-    const [products, total] = await Promise.all([
+    const [products, matchingCount] = await Promise.all([
       prisma.product.findMany({
         where: orderedIds ? { id: { in: orderedIds } } : where,
         include: {
@@ -389,6 +419,8 @@ router.get('/', async (req, res, next) => {
       }),
       prisma.product.count({ where })
     ])
+    // Ranked sorts can drop products (no price, or no Favourites reason).
+    const total = rankedTotal ?? matchingCount
 
     // Prisma doesn't preserve the id-list order on `in` queries, so we
     // reorder the hydrated rows to match the price-sorted id sequence.
@@ -399,7 +431,8 @@ router.get('/', async (req, res, next) => {
       products.push(...reordered)
     }
 
-    if (!isAdmin) await applyDerivedStock(products)
+    if (isAdmin) await attachGiftSetStock(products)
+    else await applyDerivedStock(products)
 
     const formattedProducts = await Promise.all(products.map(async (p) => {
       const converted = await withCurrency(p, currency)
@@ -407,6 +440,10 @@ router.get('/', async (req, res, next) => {
     }))
 
     if (!isAdmin) await enrichProductsWithBadges(formattedProducts)
+    // Why each product is in the homepage Favourites — shown as its badge there.
+    if (favouriteReasons) {
+      for (const p of formattedProducts) p.favouriteReason = favouriteReasons.get(p.id) || null
+    }
 
     res.json({
       count: formattedProducts.length,
@@ -435,7 +472,8 @@ router.get('/facets', async (req, res, next) => {
   try {
     const { category, search } = req.query
 
-    const where = { status: 'ACTIVE' }
+    // Same visibility as the listing, so no option leads to an empty page.
+    const where = { status: 'ACTIVE', AND: [giftSetWindow()] }
     if (category && category !== 'all') {
       if (category.length > 20) {
         where.categoryId = category
@@ -444,7 +482,7 @@ router.get('/facets', async (req, res, next) => {
       }
     }
     const searchFilter = buildSearchWhere(search)
-    if (searchFilter) where.AND = searchFilter
+    if (searchFilter) where.AND = [...where.AND, ...searchFilter]
 
     const products = await prisma.product.findMany({
       where,
@@ -452,6 +490,7 @@ router.get('/facets', async (req, res, next) => {
         id: true,
         family: true,
         scentFamily: true,
+        cardBadge: true,
         collections: { select: { collection: { select: { slug: true, name: true } } } },
         variants: { select: { price: true } },
         // Pull every ProductAttributeValue a product carries, along with its
@@ -547,6 +586,7 @@ router.get('/facets', async (req, res, next) => {
       category: category || null,
       productCount: products.length,
       families,
+      badges: await badgeFacets(products),
       collections: [...collectionsBySlug.entries()].map(([slug, name]) => ({ slug, name })),
       scentFamilies: [...scentFamilySet].sort(),
       attributes,
@@ -581,7 +621,8 @@ router.get('/:id', async (req, res, next) => {
     if (!isAdmin && isGiftSet(product) && scheduleState(product) !== 'live') {
       return res.status(404).json({ error: 'Scent not found' })
     }
-    if (!isAdmin) await applyDerivedStock([product])
+    if (isAdmin) await attachGiftSetStock([product])
+    else await applyDerivedStock([product])
 
     const converted = await withCurrency(product, currency)
     if (!isAdmin) {
