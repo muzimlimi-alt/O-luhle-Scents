@@ -27,10 +27,27 @@ function loadRail() {
   try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; }
 }
 
+// The browser's wording when a page file can't be loaded — almost always a
+// tab left open across an admin rebuild (the old file names are gone).
+const CHUNK_LOAD_ERROR = /dynamically imported module|Importing a module script failed|Loading chunk|Unable to preload/i;
+
 class PageErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
   render() {
+    if (this.state.error && CHUNK_LOAD_ERROR.test(this.state.error.message || '')) {
+      // "Retry" can't fix this one: the browser remembers the failed file.
+      // Only a fresh page load fetches the new build's file names.
+      return (
+        <div role="alert" style={{ padding: '2rem', background: 'var(--bg-surface)', border: '1px solid var(--border-default)', borderRadius: '8px', margin: '2rem' }}>
+          <h2 style={{ margin: 0 }}>The admin has been updated</h2>
+          <p style={{ margin: '0.5rem 0 1.25rem', color: 'var(--text-secondary)' }}>
+            This tab is still running the previous version. Reload to open this page.
+          </p>
+          <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>Reload page</button>
+        </div>
+      );
+    }
     if (this.state.error) {
       return (
         <div style={{ padding: '2rem', color: '#f88', background: '#1a1a1a', borderRadius: '8px', margin: '2rem', fontFamily: 'monospace' }}>
@@ -196,7 +213,8 @@ export function DashboardLayout() {
       <main className="main" id="main" ref={mainRef} tabIndex={-1}>
         <SectionTabs />
         <div className="page-container">
-          <PageErrorBoundary>
+          {/* Keyed by route so a crash on one page clears when you move to another. */}
+          <PageErrorBoundary key={location.pathname}>
             <Suspense fallback={<div className="page-fallback">Loading…</div>}>
               <Outlet />
             </Suspense>

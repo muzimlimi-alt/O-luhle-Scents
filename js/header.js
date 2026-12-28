@@ -236,8 +236,11 @@
       if (!meta.getAttribute('content')) meta.setAttribute('content', metaDesc);
     }
 
+    // The server writes the admin-set favicon into every page it sends
+    // (marked data-site-icon); this only fills in when it didn't, so a
+    // briefly-cached settings response can't swap in a stale icon.
     const faviconUrl = (content.site_favicon_url || '').trim();
-    if (faviconUrl) {
+    if (faviconUrl && !document.querySelector('link[rel="icon"][data-site-icon]')) {
       let link = document.querySelector('link[rel="icon"]');
       if (!link) {
         link = document.createElement('link');

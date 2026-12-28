@@ -63,6 +63,20 @@
     }
   }
 
+  // Scent Journal pinned-card photos (journal_guide_image_url,
+  // journal_quiz_image_url). Same fail-soft rule as the collection photos:
+  // the <img> only fades in once it has actually loaded, so an unset or
+  // broken URL leaves the card's TOCA placeholder showing.
+  function hydrateJournalImages(c) {
+    document.querySelectorAll('[data-journal-photo]').forEach(function (img) {
+      const url = c['journal_' + img.dataset.journalPhoto + '_image_url'];
+      if (!url) return;
+      img.addEventListener('load', function () { img.classList.add('is-loaded'); });
+      img.addEventListener('error', function () { img.remove(); });
+      img.src = url;
+    });
+  }
+
   // Campaign hero override — when an active campaign (or an admin preview)
   // exists, replace the hero copy, CTA and background image. The hero's
   // default content stays in the HTML so a missing campaign degrades cleanly.
@@ -267,6 +281,7 @@
       }
 
       hydrateCollectionImages(c);
+      hydrateJournalImages(c);
       // The announcement bar is handled by js/header.js on every page.
     } catch (err) {
       console.warn('[content] using static copy', err);

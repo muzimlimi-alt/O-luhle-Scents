@@ -12,6 +12,9 @@ const SIGNATURES = {
   'image/jpeg': [[{ offset: 0, bytes: [0xFF, 0xD8, 0xFF] }]],
   'image/png': [[{ offset: 0, bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] }]],
   'image/webp': [[{ offset: 0, bytes: [0x52, 0x49, 0x46, 0x46] }, { offset: 8, bytes: [0x57, 0x45, 0x42, 0x50] }]],
+  // ICO header: reserved 0, type 1 (icon). Browsers report either mimetype.
+  'image/x-icon': [[{ offset: 0, bytes: [0x00, 0x00, 0x01, 0x00] }]],
+  'image/vnd.microsoft.icon': [[{ offset: 0, bytes: [0x00, 0x00, 0x01, 0x00] }]],
   'application/pdf': [[{ offset: 0, bytes: [0x25, 0x50, 0x44, 0x46] }]], // "%PDF"
   'video/mp4': [[{ offset: 4, bytes: [0x66, 0x74, 0x79, 0x70] }]], // "ftyp" at offset 4
   'video/webm': [[{ offset: 0, bytes: [0x1A, 0x45, 0xDF, 0xA3] }]], // EBML header

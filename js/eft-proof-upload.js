@@ -51,7 +51,8 @@ export function renderEftProofWidget(container, { orderId, eftVerificationStatus
       }
       onUploaded?.(result.eftVerificationStatus)
     } catch (err) {
-      alert(err.message || 'Upload failed. Please try again.')
+      if (window.TOCA && window.TOCA.alert) window.TOCA.alert(err.message || 'Upload failed. Please try again.', { title: 'Upload Error' });
+      else console.error(err.message || 'Upload failed.')
     } finally {
       dropzone.classList.remove('eft-proof-dropzone--uploading')
     }

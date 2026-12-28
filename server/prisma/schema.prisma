@@ -133,6 +133,7 @@ model Product {
   bundleContents       BundleItem[]            @relation("BundleContents")
   bundledIn            BundleItem[]            @relation("BundledIn")
   promotions           PromotionProduct[]
+  journalFeatures      JournalArticleProduct[]
 
   supplier  Supplier?        @relation(fields: [supplierId], references: [id])
   createdAt DateTime         @default(now()) @map("created_at")
@@ -1956,8 +1957,23 @@ model JournalArticle {
   metaDescription String?       @map("meta_description") @db.VarChar(180)
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
+  products        JournalArticleProduct[]
 
   @@index([status, featured, displayOrder])
   @@index([status, publishedAt])
   @@map("journal_articles")
+}
+
+// Products an article features, in the editor's order. Drives "Featured in
+// this story" on the article and "From the Journal" on each product page.
+model JournalArticleProduct {
+  articleId String         @map("article_id") @db.Uuid
+  article   JournalArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  productId String         @map("product_id") @db.Uuid
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int            @default(0)
+
+  @@id([articleId, productId])
+  @@index([productId])
+  @@map("journal_article_products")
 }

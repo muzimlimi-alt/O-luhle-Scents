@@ -1,0 +1,854 @@
+/* ============================================================
+   TOCA — Micro-Interactions
+   Luxury motion system: subtle, elegant, accessible
+   ============================================================ */
+
+/* --- Motion tokens (extend the global --transition) --- */
+:root {
+  --mi-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --mi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --mi-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --mi-duration: 0.35s;
+  --mi-duration-slow: 0.5s;
+  --mi-duration-fast: 0.2s;
+}
+
+/* ============================================================
+   1. ARROW RELAY — Shop links, View All, navigation CTAs
+   Arrow slides out right, new arrow slides in from left
+   ============================================================ */
+.mi-arrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mi-arrow::after {
+  content: '\2192';
+  display: inline-block;
+  transition: transform var(--mi-duration) var(--mi-ease),
+              opacity var(--mi-duration) var(--mi-ease);
+}
+
+.mi-arrow:hover::after,
+.mi-arrow:focus-visible::after {
+  transform: translateX(4px);
+}
+
+/* ============================================================
+   2. SQUARE FILL — Buttons, featured tiles
+   Background fills from bottom-left corner on hover
+   ============================================================ */
+.mi-fill {
+  position: relative;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.mi-fill::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--color-dark);
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  transition: transform var(--mi-duration) var(--mi-ease);
+  z-index: -1;
+}
+
+.mi-fill:hover::before,
+.mi-fill:focus-visible::before {
+  transform: scaleY(1);
+}
+
+/* For outline buttons: fill changes text color */
+.btn--outline.mi-fill:hover,
+.btn--outline.mi-fill:focus-visible {
+  color: #fff;
+  border-color: var(--color-dark);
+}
+
+.btn--outline-dark.mi-fill:hover,
+.btn--outline-dark.mi-fill:focus-visible {
+  color: #fff;
+}
+
+/* ============================================================
+   3. TRACING OUTLINE — Product cards, luxury CTA buttons
+   Border traces around the element on hover
+   ============================================================ */
+.mi-trace {
+  position: relative;
+}
+
+.mi-trace::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 1px solid var(--color-gold);
+  opacity: 0;
+  transition: opacity var(--mi-duration) var(--mi-ease),
+              inset var(--mi-duration) var(--mi-ease);
+  pointer-events: none;
+}
+
+.mi-trace:hover::after,
+.mi-trace:focus-visible::after {
+  opacity: 1;
+  inset: -6px;
+}
+
+/* ============================================================
+   4. LIFT AND TILT — Product cards, gift sets
+   Subtle lift with micro-rotation for depth
+   ============================================================ */
+.mi-lift {
+  transition: transform var(--mi-duration) var(--mi-ease),
+              box-shadow var(--mi-duration) var(--mi-ease);
+}
+
+.mi-lift:hover {
+  transform: translateY(-6px) rotate(-0.5deg);
+  box-shadow: var(--shadow-lg);
+}
+
+/* ============================================================
+   5. CLOSING BRACKETS — Editorial links, product details
+   Decorative brackets [ ] close in on hover
+   ============================================================ */
+.mi-brackets {
+  position: relative;
+  display: inline-block;
+  padding: 0 12px;
+}
+
+.mi-brackets::before,
+.mi-brackets::after {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 1.1em;
+  color: var(--color-gold);
+  opacity: 0;
+  transition: opacity var(--mi-duration) var(--mi-ease),
+              transform var(--mi-duration) var(--mi-ease);
+}
+
+.mi-brackets::before {
+  content: '[';
+  left: 0;
+  transform: translateY(-50%) translateX(-6px);
+}
+
+.mi-brackets::after {
+  content: ']';
+  right: 0;
+  transform: translateY(-50%) translateX(6px);
+}
+
+.mi-brackets:hover::before,
+.mi-brackets:focus-visible::before {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+.mi-brackets:hover::after,
+.mi-brackets:focus-visible::after {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+
+/* ============================================================
+   6. PEN UNDERLINE — Navigation links, scent names
+   Hand-drawn SVG underline on hover (simulated with gradient)
+   ============================================================ */
+.mi-underline {
+  position: relative;
+  display: inline;
+}
+
+.mi-underline::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 1.5px;
+  background: var(--color-gold);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--mi-duration-slow) var(--mi-ease-out);
+}
+
+.mi-underline:hover::after,
+.mi-underline:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* ============================================================
+   7. BUTTON TO SEND — Newsletter signup, contact forms
+   Button shrinks to circle, shows checkmark on success
+   ============================================================ */
+.mi-send {
+  position: relative;
+  overflow: hidden;
+  transition: background var(--mi-duration) var(--mi-ease),
+              min-width var(--mi-duration-slow) var(--mi-ease),
+              border-radius var(--mi-duration-slow) var(--mi-ease),
+              padding var(--mi-duration-slow) var(--mi-ease);
+}
+
+.mi-send.mi-send--sending {
+  pointer-events: none;
+  min-width: 44px;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.mi-send.mi-send--sent {
+  pointer-events: none;
+  background: var(--color-success);
+  border-color: var(--color-success);
+  color: #fff;
+  min-width: 44px;
+  border-radius: 22px;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.mi-send .mi-send__check {
+  display: none;
+}
+
+.mi-send.mi-send--sent .mi-send__label {
+  display: none;
+}
+
+.mi-send.mi-send--sent .mi-send__check {
+  display: inline;
+}
+
+/* ============================================================
+   8. SELECTION HOP — Filter chips, tabs
+   Active selection gently bounces into place
+   ============================================================ */
+@keyframes mi-hop {
+  0%   { transform: translateY(0); }
+  40%  { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+
+.mi-hop {
+  transition: color var(--mi-duration-fast) var(--mi-ease),
+              background var(--mi-duration-fast) var(--mi-ease),
+              border-color var(--mi-duration-fast) var(--mi-ease);
+}
+
+.mi-hop.mi-hop--active {
+  animation: mi-hop 0.3s var(--mi-ease-spring);
+}
+
+/* ============================================================
+   9. PLUS TO CROSS — Expandable sections, accordions
+   Plus icon rotates 45deg to become a cross
+   ============================================================ */
+.mi-plus-cross {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  position: relative;
+}
+
+.mi-plus-cross::before,
+.mi-plus-cross::after {
+  content: '';
+  position: absolute;
+  background: currentColor;
+  transition: transform var(--mi-duration) var(--mi-ease);
+}
+
+.mi-plus-cross::before {
+  width: 12px;
+  height: 1.5px;
+}
+
+.mi-plus-cross::after {
+  width: 1.5px;
+  height: 12px;
+}
+
+.mi-plus-cross[aria-expanded="true"]::before,
+.mi-plus-cross[aria-expanded="true"]::after,
+.mi-plus-cross.mi-open::before,
+.mi-plus-cross.mi-open::after {
+  transform: rotate(45deg);
+}
+
+/* ============================================================
+   10. CURSOR RING — Desktop product imagery
+   Gold ring follows cursor over hero images (JS-driven)
+   ============================================================ */
+.mi-cursor-ring {
+  position: relative;
+  cursor: none;
+}
+
+.mi-cursor-ring__dot {
+  position: fixed;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-gold);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+  transition: opacity 0.25s ease, transform 0.25s var(--mi-ease-spring);
+  z-index: 999;
+  mix-blend-mode: difference;
+}
+
+.mi-cursor-ring:hover .mi-cursor-ring__dot {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* ============================================================
+   11. LETTER ROLL — Hero headings, section titles
+   Characters cascade in with staggered timing (JS sets delays)
+   ============================================================ */
+@keyframes mi-letter-roll {
+  0% {
+    opacity: 0;
+    transform: translateY(100%) rotateX(-80deg);
+  }
+  60% {
+    transform: translateY(-5%) rotateX(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotateX(0);
+  }
+}
+
+.mi-letter-roll {
+  perspective: 600px;
+  overflow: hidden;
+}
+
+.mi-letter-roll .mi-char {
+  display: inline-block;
+  opacity: 0;
+  animation: mi-letter-roll 0.5s var(--mi-ease-out) forwards;
+}
+
+.mi-letter-roll .mi-char.mi-space {
+  width: 0.25em;
+}
+
+/* Stagger delays are set via JS (--mi-char-delay custom property) */
+.mi-letter-roll .mi-char {
+  animation-delay: var(--mi-char-delay, 0s);
+}
+
+/* ============================================================
+   STAGGERED REVEAL — Enhance existing .reveal for children
+   ============================================================ */
+.mi-stagger > * {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.5s var(--mi-ease),
+              transform 0.5s var(--mi-ease);
+}
+
+.mi-stagger.visible > * {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mi-stagger.visible > *:nth-child(1) { transition-delay: 0s; }
+.mi-stagger.visible > *:nth-child(2) { transition-delay: 0.08s; }
+.mi-stagger.visible > *:nth-child(3) { transition-delay: 0.16s; }
+.mi-stagger.visible > *:nth-child(4) { transition-delay: 0.24s; }
+.mi-stagger.visible > *:nth-child(5) { transition-delay: 0.32s; }
+.mi-stagger.visible > *:nth-child(6) { transition-delay: 0.4s; }
+.mi-stagger.visible > *:nth-child(7) { transition-delay: 0.48s; }
+.mi-stagger.visible > *:nth-child(8) { transition-delay: 0.56s; }
+
+/* ============================================================
+   ACCESSIBILITY — Respect prefers-reduced-motion
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .mi-arrow::after,
+  .mi-fill::before,
+  .mi-trace::after,
+  .mi-lift,
+  .mi-brackets::before,
+  .mi-brackets::after,
+  .mi-underline::after,
+  .mi-send,
+  .mi-hop,
+  .mi-plus-cross::before,
+  .mi-plus-cross::after,
+  .mi-cursor-ring__dot {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  .mi-letter-roll .mi-char {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .mi-stagger > * {
+    transition-duration: 0.01ms !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .mi-lift:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Touch devices: disable cursor ring */
+@media (hover: none) {
+  .mi-cursor-ring { cursor: auto; }
+  .mi-cursor-ring__dot { display: none; }
+}
+
+/* ============================================================
+   GLOBAL APPLICATION — Auto-apply interactions to existing
+   elements so every page gets uniform motion without
+   adding classes to every HTML file individually
+   ============================================================ */
+
+/* --- Pen Underline: footer links --- */
+.footer__links a {
+  position: relative;
+  display: inline;
+}
+
+.footer__links a::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--color-gold);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--mi-duration-slow) var(--mi-ease-out);
+}
+
+.footer__links a:hover::after,
+.footer__links a:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* --- Lift: mood cards already have translateY, enhance with tilt --- */
+@media (hover: hover) {
+  .mood-card {
+    transition: transform var(--mi-duration) var(--mi-ease),
+                box-shadow var(--mi-duration) var(--mi-ease);
+  }
+  .mood-card:hover {
+    transform: translateY(-6px) rotate(-0.3deg);
+    box-shadow: var(--shadow-lg);
+  }
+}
+
+/* --- Trace outline: category cards --- */
+.category-card {
+  position: relative;
+}
+
+.category-card::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--color-gold);
+  opacity: 0;
+  transition: opacity var(--mi-duration) var(--mi-ease),
+              inset var(--mi-duration) var(--mi-ease);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.category-card:hover::after,
+.category-card:focus-visible::after {
+  opacity: 0.6;
+  inset: -5px;
+}
+
+/* --- Square Fill: subtle shimmer sweep on all buttons --- */
+@media (hover: hover) {
+  .btn--primary,
+  .btn--dark,
+  .btn--outline,
+  .btn--outline-dark,
+  .btn--secondary {
+    position: relative;
+    overflow: hidden;
+    z-index: 0;
+  }
+
+  .btn--primary::before,
+  .btn--dark::before,
+  .btn--outline::before,
+  .btn--outline-dark::before,
+  .btn--secondary::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.06), transparent);
+    transition: left 0.5s var(--mi-ease);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .btn--primary:hover::before,
+  .btn--dark:hover::before,
+  .btn--outline:hover::before,
+  .btn--outline-dark:hover::before,
+  .btn--secondary:hover::before {
+    left: 100%;
+  }
+}
+
+/* --- Lift and Tilt: product cards (enhances existing hover) --- */
+@media (hover: hover) {
+  .product-card:hover {
+    transform: translateY(-5px) rotate(-0.3deg);
+  }
+}
+
+/* --- Arrow Relay: "View All", "Shop" links with existing arrows --- */
+.category-card__content span svg {
+  transition: transform var(--mi-duration) var(--mi-ease);
+}
+
+.category-card:hover .category-card__content span svg {
+  transform: translateX(4px);
+}
+
+/* --- Closing Brackets: section labels + hero labels --- */
+/* NOTE: guide-hero__eyebrow excluded — it uses ::before/::after for horizontal lines */
+.section-label,
+.journal-hero__label,
+.discover-hero__label,
+.sale-hero__label,
+.policy-hero__label,
+.article-hero__tag,
+.article-products__label {
+  position: relative;
+  display: inline-block;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+.section-label::before,
+.section-label::after,
+.journal-hero__label::before,
+.journal-hero__label::after,
+.discover-hero__label::before,
+.discover-hero__label::after,
+.sale-hero__label::before,
+.sale-hero__label::after,
+.policy-hero__label::before,
+.policy-hero__label::after,
+.article-hero__tag::before,
+.article-hero__tag::after,
+.article-products__label::before,
+.article-products__label::after {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 1.1em;
+  color: var(--color-gold);
+  opacity: 0;
+  transition: opacity 0.6s var(--mi-ease),
+              transform 0.6s var(--mi-ease);
+}
+
+.section-label::before,
+.journal-hero__label::before,
+.discover-hero__label::before,
+.sale-hero__label::before,
+.policy-hero__label::before,
+.article-hero__tag::before,
+.article-products__label::before {
+  content: '[';
+  position: absolute;
+  left: 0;
+  transform: translateX(-6px);
+}
+
+.section-label::after,
+.journal-hero__label::after,
+.discover-hero__label::after,
+.sale-hero__label::after,
+.policy-hero__label::after,
+.article-hero__tag::after,
+.article-products__label::after {
+  content: ']';
+  position: absolute;
+  right: 0;
+  transform: translateX(6px);
+}
+
+.reveal.visible .section-label::before,
+.section-label.mi-visible::before,
+.journal-hero__label.mi-visible::before,
+.discover-hero__label.mi-visible::before,
+.sale-hero__label.mi-visible::before,
+.policy-hero__label.mi-visible::before,
+.article-hero__tag.mi-visible::before,
+.article-products__label.mi-visible::before {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.reveal.visible .section-label::after,
+.section-label.mi-visible::after,
+.journal-hero__label.mi-visible::after,
+.discover-hero__label.mi-visible::after,
+.sale-hero__label.mi-visible::after,
+.policy-hero__label.mi-visible::after,
+.article-hero__tag.mi-visible::after,
+.article-products__label.mi-visible::after {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* --- Newsletter button subtle hover lift + send animation --- */
+.newsletter__btn {
+  transition: transform var(--mi-duration-fast) var(--mi-ease),
+              background var(--mi-duration) var(--mi-ease);
+}
+
+.newsletter__btn:hover {
+  transform: translateY(-1px);
+}
+
+/* --- Subtle Zoom: product gallery image on hover --- */
+@media (hover: hover) {
+  .product-gallery__main {
+    overflow: hidden;
+  }
+  .product-gallery__main img {
+    transition: transform 0.5s var(--mi-ease);
+  }
+  .product-gallery__main:hover img {
+    transform: scale(1.03);
+  }
+}
+
+/* --- Plus-to-Cross: product detail accordions --- */
+details summary .mi-accord-icon {
+  display: inline-block;
+  transition: transform var(--mi-duration) var(--mi-ease);
+}
+
+details[open] summary .mi-accord-icon {
+  transform: rotate(45deg);
+}
+
+/* --- Selection Hop: journal filter chips, shop sort --- */
+.journal-filter__chip {
+  transition: border-color var(--mi-duration-fast) var(--mi-ease),
+              background-color var(--mi-duration-fast) var(--mi-ease),
+              color var(--mi-duration-fast) var(--mi-ease),
+              transform var(--mi-duration-fast) var(--mi-ease-spring) !important;
+}
+
+.journal-filter__chip[aria-pressed="true"] {
+  animation: mi-hop 0.3s var(--mi-ease-spring);
+}
+
+/* --- Plus-to-Cross: shop facet expand/collapse (enhance easing) --- */
+.shop-facet__icon::before,
+.shop-facet__icon::after {
+  transition: transform var(--mi-duration) var(--mi-ease) !important;
+}
+
+/* --- Lift and Tilt: journal cards --- */
+@media (hover: hover) {
+  .journal-card {
+    transition: transform var(--mi-duration) var(--mi-ease),
+                box-shadow var(--mi-duration) var(--mi-ease);
+  }
+  .journal-card:hover {
+    transform: translateY(-5px) rotate(-0.3deg);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.08);
+  }
+}
+
+/* --- Pen Underline: main nav links, journal card links, editorial links --- */
+.main-nav a,
+.journal-card__link,
+.article-hero__back,
+.guide-toc__link,
+.policy-nav a {
+  position: relative;
+  display: inline-block;
+}
+
+.main-nav a::after,
+.journal-card__link::after,
+.article-hero__back::after,
+.guide-toc__link::after,
+.policy-nav a::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--color-gold);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform var(--mi-duration-slow) var(--mi-ease-out);
+}
+
+.main-nav a:hover::after,
+.main-nav a:focus-visible::after,
+.journal-card__link:hover::after,
+.journal-card__link:focus-visible::after,
+.article-hero__back:hover::after,
+.article-hero__back:focus-visible::after,
+.guide-toc__link:hover::after,
+.guide-toc__link:focus-visible::after,
+.policy-nav a:hover::after,
+.policy-nav a:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Suppress existing text-decoration in favour of the pen underline */
+.journal-card__link:hover,
+.article-hero__back:hover { text-decoration: none !important; }
+
+/* --- Stagger: product grids, featured sections --- */
+.mi-stagger-grid > .product-card,
+.mi-stagger-grid > .col,
+.mi-stagger-grid > [class*="col-"] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.4s var(--mi-ease),
+              transform 0.4s var(--mi-ease);
+}
+
+.mi-stagger-grid.visible > .product-card,
+.mi-stagger-grid.visible > .col,
+.mi-stagger-grid.visible > [class*="col-"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mi-stagger-grid.visible > :nth-child(1) { transition-delay: 0s; }
+.mi-stagger-grid.visible > :nth-child(2) { transition-delay: 0.06s; }
+.mi-stagger-grid.visible > :nth-child(3) { transition-delay: 0.12s; }
+.mi-stagger-grid.visible > :nth-child(4) { transition-delay: 0.18s; }
+.mi-stagger-grid.visible > :nth-child(5) { transition-delay: 0.24s; }
+.mi-stagger-grid.visible > :nth-child(6) { transition-delay: 0.3s; }
+.mi-stagger-grid.visible > :nth-child(7) { transition-delay: 0.36s; }
+.mi-stagger-grid.visible > :nth-child(8) { transition-delay: 0.42s; }
+
+/* --- Reduced motion: disable all global auto-applied interactions --- */
+@media (prefers-reduced-motion: reduce) {
+  .footer__links a::after,
+  .category-card::after,
+  .btn--primary::before,
+  .btn--dark::before,
+  .btn--outline::before,
+  .btn--outline-dark::before,
+  .btn--secondary::before,
+  .section-label::before,
+  .section-label::after,
+  .journal-hero__label::before,
+  .journal-hero__label::after,
+  .discover-hero__label::before,
+  .discover-hero__label::after,
+  .sale-hero__label::before,
+  .sale-hero__label::after,
+  .policy-hero__label::before,
+  .policy-hero__label::after,
+  .article-hero__tag::before,
+  .article-hero__tag::after,
+  .article-products__label::before,
+  .article-products__label::after,
+  .category-card__content span svg {
+    transition-duration: 0.01ms !important;
+  }
+
+  .product-card:hover {
+    transform: translateY(-2px) !important;
+  }
+
+  .mood-card:hover {
+    transform: translateY(-2px) !important;
+  }
+
+  .category-card:hover .category-card__content span svg {
+    transform: none !important;
+  }
+
+  .newsletter__btn:hover {
+    transform: none !important;
+  }
+
+  details summary .mi-accord-icon {
+    transition-duration: 0.01ms !important;
+  }
+
+  .journal-card:hover {
+    transform: translateY(-2px) !important;
+  }
+
+  .main-nav a::after,
+  .journal-card__link::after,
+  .article-hero__back::after,
+  .guide-toc__link::after,
+  .policy-nav a::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .journal-filter__chip {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+
+  .mi-stagger-grid > .product-card,
+  .mi-stagger-grid > .col,
+  .mi-stagger-grid > [class*="col-"] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .shop-facet__icon::before,
+  .shop-facet__icon::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .product-gallery__main img {
+    transition-duration: 0.01ms !important;
+  }
+
+  .product-gallery__main:hover img {
+    transform: none !important;
+  }
+}

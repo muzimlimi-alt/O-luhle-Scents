@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { DateTime } from 'luxon';
 import { ordersApi, adminOpsApi, productsApi } from '../services/api';
+import { TcgDispatchDrawer } from '../components/TcgDispatchDrawer';
 import { WorkspaceCard } from '../components/WorkspaceCard';
 import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
@@ -55,6 +56,7 @@ export function Orders() {
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showFulfillDrawer, setShowFulfillDrawer] = useState(false);
+  const [showTcgDispatch, setShowTcgDispatch] = useState(false);
   const [fulfillData, setFulfillData] = useState({ trackingNumber: '', courierKey: 'THE_COURIER_GUY', estimatedDelivery: '' });
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -521,9 +523,14 @@ export function Orders() {
                           ))}
                         </select>
                         {o.status === 'paid' && !o.trackingNumber && (
-                          <button type="button" className="btn btn--primary ws-save-btn" onClick={() => handleOpenFulfill(o)}>
-                            <Truck size={14} /> Dispatch
-                          </button>
+                          <>
+                            <button type="button" className="btn btn--primary ws-save-btn" onClick={() => { setSelectedOrder(o); setShowTcgDispatch(true); }}>
+                              <Truck size={14} /> Ship with TCG
+                            </button>
+                            <button type="button" className="btn btn--sm" onClick={() => handleOpenFulfill(o)}>
+                              <Truck size={14} /> Manual dispatch
+                            </button>
+                          </>
                         )}
                       </>
                     }
@@ -694,6 +701,13 @@ export function Orders() {
         isOpen={showCreateOrder}
         onClose={() => setShowCreateOrder(false)}
         onCreated={fetchOrders}
+      />
+
+      <TcgDispatchDrawer
+        isOpen={showTcgDispatch}
+        order={selectedOrder}
+        onClose={() => setShowTcgDispatch(false)}
+        onShipped={() => { setShowTcgDispatch(false); fetchOrders(); }}
       />
 
       <ConfirmDelete

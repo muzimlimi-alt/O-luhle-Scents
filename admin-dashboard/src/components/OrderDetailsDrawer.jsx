@@ -7,7 +7,7 @@ import { LoadingState } from './LoadingState';
 import { OrderTracker } from './OrderTracker';
 import { adminOpsApi, ordersApi } from '../services/api';
 import { useMessaging } from '../context/MessagingContext';
-import { User, MapPin, Package, CreditCard, RotateCcw, Truck, StickyNote, ScrollText, Download } from 'lucide-react';
+import { User, MapPin, Package, CreditCard, RotateCcw, Truck, StickyNote, ScrollText, Download, RefreshCw, XCircle, ExternalLink } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -30,6 +30,8 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
   const [refundForm, setRefundForm] = useState({ method: 'eft', amount: '', notes: '' });
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [tcgSyncing, setTcgSyncing] = useState(false);
+  const [tcgCancelling, setTcgCancelling] = useState(false);
 
   const fetchOrder = async () => {
     setLoading(true);
@@ -120,6 +122,51 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
       window.URL.revokeObjectURL(url);
     } catch (err) {
       showMessage('error', 'Download Failed', err.message);
+    }
+  };
+
+  const isTcg = order?.courierName === 'The Courier Guy' || order?.courierName === 'TCG';
+
+  const handleTcgSync = async () => {
+    if (!order?.trackingNumber) return;
+    setTcgSyncing(true);
+    try {
+      const { data } = await adminOpsApi.tcg.syncTracking(order.trackingNumber);
+      showMessage('success', 'Tracking Synced', `${data.synced} new event${data.synced === 1 ? '' : 's'} from TCG. Status: ${data.currentStatus || 'unchanged'}`);
+      fetchOrder();
+      onChanged?.();
+    } catch (err) {
+      showMessage('error', 'Sync Failed', err.response?.data?.error || err.message);
+    } finally {
+      setTcgSyncing(false);
+    }
+  };
+
+  const handleTcgLabel = async () => {
+    if (!order?.trackingNumber) return;
+    try {
+      const { data: shipment } = await adminOpsApi.tcg.getShipment(order.trackingNumber);
+      if (!shipment?.id) { showMessage('warning', 'No Shipment', 'Could not find shipment details.'); return; }
+      const { data } = await adminOpsApi.tcg.getLabel(shipment.id);
+      if (data.url) window.open(data.url, '_blank');
+      else showMessage('warning', 'No Label', 'Waybill PDF is not available yet.');
+    } catch (err) {
+      showMessage('error', 'Label Failed', err.response?.data?.error || err.message);
+    }
+  };
+
+  const handleTcgCancel = async () => {
+    if (!order?.trackingNumber) return;
+    setTcgCancelling(true);
+    try {
+      await adminOpsApi.tcg.cancelShipment(order.trackingNumber);
+      showMessage('success', 'Shipment Cancelled', 'The TCG shipment has been cancelled.');
+      fetchOrder();
+      onChanged?.();
+    } catch (err) {
+      showMessage('error', 'Cancel Failed', err.response?.data?.error || err.message);
+    } finally {
+      setTcgCancelling(false);
     }
   };
 
@@ -320,6 +367,41 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
 
           <div className="card od-card">
             <h4><Truck size={16} /> Tracking</h4>
+            {isTcg && order.trackingNumber && (
+              <div className="od-tcg-controls">
+                <div className="od-tcg-ref">
+                  <span className="od-tcg-label">TCG tracking</span>
+                  <span className="od-tcg-value">{order.trackingNumber}</span>
+                </div>
+                {order.estimatedDelivery && (
+                  <div className="od-tcg-ref">
+                    <span className="od-tcg-label">Est. delivery</span>
+                    <span className="od-tcg-value">{new Date(order.estimatedDelivery).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                  </div>
+                )}
+                <div className="od-tcg-actions">
+                  <button type="button" className="btn btn--sm" onClick={handleTcgSync} disabled={tcgSyncing}>
+                    <RefreshCw size={14} className={tcgSyncing ? 'od-spin' : ''} /> {tcgSyncing ? 'Syncing...' : 'Sync from TCG'}
+                  </button>
+                  <button type="button" className="btn btn--sm" onClick={handleTcgLabel}>
+                    <Download size={14} /> Waybill PDF
+                  </button>
+                  <a
+                    href={`https://portal.thecourierguy.co.za/tracking/${encodeURIComponent(order.trackingNumber)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--sm"
+                  >
+                    <ExternalLink size={14} /> TCG Portal
+                  </a>
+                  {order.shippingStatus !== 'DELIVERED' && order.shippingStatus !== 'CANCELLED' && (
+                    <button type="button" className="btn btn--sm btn--danger" onClick={handleTcgCancel} disabled={tcgCancelling}>
+                      <XCircle size={14} /> {tcgCancelling ? 'Cancelling...' : 'Cancel shipment'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             <OrderTracker events={order.logisticsEvents} createdAt={order.createdAt} />
           </div>
 
@@ -377,9 +459,31 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
         .od-audit-list li { font-size: .82rem; color: var(--text-secondary); }
         .od-audit-action { color: var(--text-primary); text-transform: capitalize; }
 
+        .od-tcg-controls {
+          display: flex; flex-direction: column; gap: var(--sp-3, 12px);
+          padding: var(--sp-4, 16px);
+          margin-bottom: var(--sp-4, 16px);
+          background: var(--bg-elevated, rgba(0,0,0,.2));
+          border: 1px solid var(--border-default);
+          border-radius: var(--r, 10px);
+        }
+        .od-tcg-ref { display: flex; flex-direction: column; gap: 2px; }
+        .od-tcg-label { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+        .od-tcg-value { font-size: .88rem; color: var(--text-primary); font-family: var(--f-mono); }
+        .od-tcg-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); padding-top: var(--sp-2, 8px); }
+        .btn--danger {
+          color: var(--error, #e74c3c);
+          border-color: var(--error, #e74c3c);
+        }
+        .btn--danger:hover { background: rgba(231,76,60,.1); }
+        @keyframes od-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .od-spin { animation: od-spin .8s linear infinite; }
+
         @media (max-width: 768px) {
           .od-grid-3 { grid-template-columns: 1fr; }
           .od-inline-form { grid-template-columns: 1fr; }
+          .od-tcg-actions { flex-direction: column; }
+          .od-tcg-actions .btn { justify-content: center; }
         }
       `}} />
     </Drawer>

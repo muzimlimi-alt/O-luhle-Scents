@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <style>
     .shared-page { padding-top: 80px; padding-bottom: 60px; min-height: 70vh; }
@@ -75,13 +76,15 @@
         const items = data.items || [];
         if (!items.length) { document.getElementById('js-shared-empty').style.display = ''; return; }
         const grid = document.getElementById('js-shared-grid');
+        // No "reveal" class on these cards: this page doesn't load the
+        // scroll-reveal script (js/app.js), so they would stay invisible.
         grid.innerHTML = items.map(item => {
           const p = item.product;
           if (!p) return '';
           const variants = (p.variants || []).sort((a, b) => Number(a.price) - Number(b.price));
           const price = variants[0] ? `R${Number(variants[0].price).toLocaleString()}` : '';
           const img = p.primaryImage ? `images/products/${p.primaryImage}` : '';
-          return `<div class="product-card reveal">
+          return `<div class="product-card">
             <div class="product-card__image">
               <a href="product-detail.html?id=${p.id}"><img src="${img}" alt="${p.name || ''}" onerror="this.style.display='none'"></a>
             </div>
@@ -96,5 +99,6 @@
       }
     })();
   </script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>

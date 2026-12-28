@@ -337,7 +337,7 @@
   min-width: 160px;
   justify-content: center;
 }
-.ws-save-btn .spin { animation: ws-spin 0.8s linear infinite; }
+.ws-save-btn .spin, .spin { animation: ws-spin 0.8s linear infinite; }
 @keyframes ws-spin { to { transform: rotate(360deg); } }
 
 .ws-autosave-hint {
@@ -374,6 +374,16 @@
   margin: 8px 0;
 }
 .ws-info-box--warn {
+  background: rgba(192, 57, 43, 0.08);
+  border-color: rgba(192, 57, 43, 0.25);
+  color: var(--error-text, #c0392b);
+}
+.ws-info-box--success {
+  background: rgba(39, 174, 96, 0.08);
+  border-color: rgba(39, 174, 96, 0.25);
+  color: var(--success-text, #27ae60);
+}
+.ws-info-box--error {
   background: rgba(192, 57, 43, 0.08);
   border-color: rgba(192, 57, 43, 0.25);
   color: var(--error-text, #c0392b);

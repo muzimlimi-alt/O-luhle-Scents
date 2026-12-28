@@ -28,6 +28,7 @@ import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { useHashTab } from '../hooks/useHashTab';
 import { policiesApi } from '../services/api';
 import { useMessaging } from '../context/MessagingContext';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -245,6 +246,7 @@ function PolicySectionsEditor({ sections, onChange }) {
   const selected = selectedId ? findSection(sections, selectedId) : null;
   const selectedMeta = selectedId ? outline.find((o) => o.id === selectedId) : null;
   const [error, setError] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const clearErrorSoon = () => {
     if (!error) return;
@@ -283,9 +285,16 @@ function PolicySectionsEditor({ sections, onChange }) {
   const deleteSection = (id) => {
     const target = findSection(sections, id);
     if (target?.children?.length) {
-      if (!window.confirm('This section has subsections. Delete it and all its subsections?')) return;
+      setConfirmDeleteId(id);
+      return;
     }
     onChange(removeSectionById(sections, id));
+  };
+  const doDeleteSection = () => {
+    if (confirmDeleteId) {
+      onChange(removeSectionById(sections, confirmDeleteId));
+      setConfirmDeleteId(null);
+    }
   };
 
   const moveSection = (id, direction) => {
@@ -396,6 +405,15 @@ function PolicySectionsEditor({ sections, onChange }) {
           <p className="lp-sections__empty">Select a section from the outline to edit it.</p>
         )}
       </div>
+
+      <ConfirmDelete
+        isOpen={!!confirmDeleteId}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={doDeleteSection}
+        title="Delete Section"
+        body="This section has subsections. Delete it and all its subsections?"
+        confirmLabel="Delete All"
+      />
     </div>
   );
 }
@@ -441,6 +459,7 @@ function PerPolicyVersionHistory({ policyId, currentVersion, onRestored }) {
   const [versions, setVersions] = useState(null);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(null);
+  const [confirmRestore, setConfirmRestore] = useState(null);
 
   const fetchVersions = useCallback(async () => {
     setLoading(true);
@@ -456,8 +475,13 @@ function PerPolicyVersionHistory({ policyId, currentVersion, onRestored }) {
 
   useEffect(() => { fetchVersions(); }, [fetchVersions]);
 
-  const restore = async (versionId, versionNumber) => {
-    if (!window.confirm(`Restore from version ${versionNumber}? A new version will be created.`)) return;
+  const restore = (versionId, versionNumber) => {
+    setConfirmRestore({ versionId, versionNumber });
+  };
+  const doRestore = async () => {
+    if (!confirmRestore) return;
+    const { versionId, versionNumber } = confirmRestore;
+    setConfirmRestore(null);
     setRestoring(versionId);
     try {
       await policiesApi.restoreVersion(policyId, versionId);
@@ -496,6 +520,16 @@ function PerPolicyVersionHistory({ policyId, currentVersion, onRestored }) {
           )}
         </li>
       ))}
+
+      <ConfirmDelete
+        isOpen={!!confirmRestore}
+        onCancel={() => setConfirmRestore(null)}
+        onConfirm={doRestore}
+        title="Restore Version"
+        body={confirmRestore ? `Restore from version ${confirmRestore.versionNumber}? A new version will be created.` : ''}
+        confirmLabel="Restore"
+        destructive={false}
+      />
     </ul>
   );
 }

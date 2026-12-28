@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { WorkspaceHero } from '../components/WorkspaceHero';
 import { FormField } from '../components/FormField';
+import { settingsApi } from '../services/api';
+import { isUsableLoginBg, loginBgOpacity } from '../utils/loginBackground';
 import '../styles/workspace.css';
 import {
   Lock,
@@ -13,7 +15,31 @@ import {
   EyeOff,
 } from 'lucide-react';
 
+// The background photo chosen in Settings → Store Identity. It only appears
+// once fully downloaded (then fades in), so a slow photo never shows half
+// drawn; with none set, or if it fails, the default backdrop stays.
+function useLoginBackground() {
+  const [background, setBackground] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    settingsApi.getPublic({ fresh: true })
+      .then((settings) => {
+        const url = settings?.admin_login_bg_url;
+        if (cancelled || !isUsableLoginBg(url)) return;
+        const img = new window.Image();
+        img.onload = () => {
+          if (!cancelled) setBackground({ url, shade: loginBgOpacity(settings.admin_login_bg_dim) });
+        };
+        img.src = url;
+      })
+      .catch(() => { /* keep the default backdrop */ });
+    return () => { cancelled = true; };
+  }, []);
+  return background;
+}
+
 export function Login() {
+  const background = useLoginBackground();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -55,7 +81,14 @@ export function Login() {
 
   return (
     <div className="theme-dark">
-      <div className="login-container-classic">
+      <div className={`login-container-classic${background ? ' has-bg' : ''}`}>
+        {background && (
+          <div className="login-bg" aria-hidden="true">
+            <img className="login-bg__img" src={background.url} alt="" />
+            <div className="login-bg__shade" style={{ opacity: background.shade }} />
+          </div>
+        )}
+
         {/* Background Decor */}
         <div className="login-dark-deco-radial"></div>
         <div className="login-dark-deco-line-top"></div>
@@ -187,6 +220,41 @@ export function Login() {
             border-radius: var(--r);
             position: relative; z-index: 10;
           }
+
+          /* Uploaded background photo (Settings → Store Identity). The shade
+             is the page colour laid over the photo at the chosen strength;
+             the card blurs what's behind it so the form stays readable on
+             a busy photo. */
+          .login-bg {
+            position: absolute; inset: 0; pointer-events: none;
+            animation: login-bg-in .9s var(--ease, ease) both;
+          }
+          .login-bg__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+          .login-bg__shade { position: absolute; inset: 0; background: var(--bg-page); }
+          @keyframes login-bg-in { from { opacity: 0; } to { opacity: 1; } }
+          @media (prefers-reduced-motion: reduce) { .login-bg { animation: none; } }
+          /* Over a photo the card turns to frosted glass: half see-through,
+             with a strong blur so the photo shows as colour and light but
+             never competes with the text. The fields go glassy to match. */
+          .login-container-classic.has-bg .login-card-classic {
+            background: rgba(12, 12, 12, .5);
+            -webkit-backdrop-filter: blur(18px) saturate(1.15);
+            backdrop-filter: blur(18px) saturate(1.15);
+            border-color: rgba(var(--y-rgb), .28);
+          }
+          .login-container-classic.has-bg .login-card-classic .form-input {
+            background: rgba(0, 0, 0, .3);
+          }
+          /* The browser paints saved-password fields solid blue-grey; hold
+             that colour off so they stay glass like the rest of the card. */
+          .login-container-classic.has-bg .login-card-classic .form-input:-webkit-autofill,
+          .login-container-classic.has-bg .login-card-classic .form-input:-webkit-autofill:hover,
+          .login-container-classic.has-bg .login-card-classic .form-input:-webkit-autofill:focus {
+            -webkit-text-fill-color: var(--text-primary);
+            caret-color: var(--text-primary);
+            transition: background-color 100000s ease-in-out 0s;
+          }
+          .login-container-classic.has-bg .classic-checkmark { background: rgba(0, 0, 0, .3); }
 
           .login-card-classic .ws-hero { margin-bottom: var(--sp-6); }
           .login-card-classic .form-field { text-align: left; }

@@ -4,6 +4,7 @@ import { sarsApi } from '../services/api';
 import { PageHeader } from '../components/PageHeader';
 import { LoadingState } from '../components/LoadingState';
 import { StatusBadge } from '../components/StatusBadge';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -58,8 +59,11 @@ export function ComplianceDashboard() {
     }
   };
 
-  const handleRemoveDeadline = async (id, label) => {
-    if (!window.confirm(`Remove deadline "${label}"?`)) return;
+  const [confirmDL, setConfirmDL] = useState(null);
+  const handleRemoveDeadline = (id, label) => setConfirmDL({ id, label });
+  const doRemoveDeadline = async () => {
+    const { id, label } = confirmDL;
+    setConfirmDL(null);
     try {
       await sarsApi.deadlines.remove(id);
       showMessage('success', 'Deadline Removed', `"${label}" has been removed.`);
@@ -235,6 +239,15 @@ export function ComplianceDashboard() {
           .deadline-row { flex-wrap: wrap; gap: var(--sp-2); }
         }
       `}} />
+
+      <ConfirmDelete
+        isOpen={!!confirmDL}
+        onCancel={() => setConfirmDL(null)}
+        onConfirm={doRemoveDeadline}
+        title="Remove Deadline"
+        body={confirmDL ? `Remove "${confirmDL.label}" from your compliance deadlines?` : ''}
+        confirmLabel="Remove"
+      />
     </div>
   );
 }

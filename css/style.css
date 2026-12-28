@@ -1883,6 +1883,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 }
 
 .product-gallery__main {
+  position: relative; /* anchors the product badge to the photo's corner */
   aspect-ratio: 3/4;
   overflow: hidden;
   border-radius: var(--radius);

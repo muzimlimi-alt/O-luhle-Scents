@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
 
   <!-- Structured data (Organization, WebSite) is generated server-side from
        server/src/seo/config.js so brand facts and the canonical origin live
@@ -61,7 +62,7 @@
       <h1 class="hero__title"><span data-content="hero_title">The Art of</span> <em data-content="hero_title_em">Scent</em></h1>
       <p class="hero__subtitle" data-content="hero_subtitle">Discover extrait de parfum crafted with rare ingredients and timeless artistry. Each fragrance tells a story worth wearing.</p>
       <div class="hero__cta">
-        <a href="shop.html" class="btn btn--primary btn--lg" data-content="hero_cta_primary_label" data-content-href="hero_cta_primary_href">Explore the Collection</a>
+        <a href="shop.html" class="btn btn--primary btn--lg mi-arrow" data-content="hero_cta_primary_label" data-content-href="hero_cta_primary_href">Explore the Collection</a>
         <a href="shop.html?family=new" class="btn btn--outline btn--lg" data-content="hero_cta_secondary_label" data-content-href="hero_cta_secondary_href">New Arrivals</a>
       </div>
     </div>
@@ -163,7 +164,7 @@
       </div>
       <div class="row g-3 justify-content-center" id="new-arrival-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html?family=new" class="btn btn--dark" data-content="new_arrivals_cta_label" data-content-href="new_arrivals_cta_href">Shop New Arrivals</a>
+        <a href="shop.html?family=new" class="btn btn--dark mi-arrow" data-content="new_arrivals_cta_label" data-content-href="new_arrivals_cta_href">Shop New Arrivals</a>
       </div>
     </div>
   </section>
@@ -180,8 +181,8 @@
       </div>
       <div class="row g-3 justify-content-center" id="featured-products"></div>
       <div class="text-center mt-md reveal">
-        <a href="shop.html?family=gifts" class="btn btn--dark" data-featured-mode="gifts" data-content="gifts_cta_label" data-content-href="gifts_cta_href">Shop All Gifts</a>
-        <a href="shop.html" class="btn btn--dark" data-featured-mode="favourites" data-content="featured_cta_label" data-content-href="featured_cta_href" hidden>Explore the Collection</a>
+        <a href="shop.html?family=gifts" class="btn btn--dark mi-arrow" data-featured-mode="gifts" data-content="gifts_cta_label" data-content-href="gifts_cta_href">Shop All Gifts</a>
+        <a href="shop.html" class="btn btn--dark mi-arrow" data-featured-mode="favourites" data-content="featured_cta_label" data-content-href="featured_cta_href" hidden>Explore the Collection</a>
       </div>
     </div>
   </section>
@@ -215,8 +216,8 @@
             <p>Our collection spans from the bold and captivating Premium range to the vibrant Essentials, ensuring there is a scent for every personality and occasion. Every bottle is a work of art, designed to evoke emotion and leave a lasting impression.</p>
             <p>Based in South Africa, we are committed to making luxury accessible without compromise. From our meticulous sourcing to our elegant packaging, every detail reflects our passion for excellence.</p>
           </div>
-          <a href="guide.html" class="btn btn--primary mt-sm" data-content="story_cta_1_label" data-content-href="story_cta_1_href">Discover your Fragrance</a>
-          <a href="shop.html" class="btn btn--outline-dark mt-sm" data-content="story_cta_2_label" data-content-href="story_cta_2_href">Explore the Collection</a>
+          <a href="guide.html" class="btn btn--primary mt-sm mi-arrow" data-content="story_cta_1_label" data-content-href="story_cta_1_href">Discover your Fragrance</a>
+          <a href="shop.html" class="btn btn--outline-dark mt-sm mi-arrow" data-content="story_cta_2_label" data-content-href="story_cta_2_href">Explore the Collection</a>
         </div>
       </div>
     </div>
@@ -336,8 +337,9 @@
             autocomplete="email"
             aria-label="Email address for newsletter subscription"
           >
-          <button class="newsletter__btn" id="newsletter-btn" aria-label="Subscribe to newsletter">
-            <span class="newsletter__btn-text" data-content="newsletter_button">Subscribe</span>
+          <button class="newsletter__btn mi-send" id="newsletter-btn" aria-label="Subscribe to newsletter">
+            <span class="newsletter__btn-text mi-send__label" data-content="newsletter_button">Subscribe</span>
+            <span class="mi-send__check" aria-hidden="true">✓</span>
             <span class="newsletter__btn-spinner" aria-hidden="true" hidden></span>
           </button>
         </div>
@@ -474,6 +476,7 @@
   <script src="js/content.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>
 

@@ -1321,11 +1321,22 @@ async function loadNewArrivals(seq, newest, gifted) {
   renderProducts('new-arrival-products', products);
 }
 
+// Scroll reveal: .reveal elements start hidden (css/style.css) and fade up as
+// they scroll into view. initScrollReveal() watches every .reveal on the page;
+// a page calls it once its content is drawn (renderProducts, the product page),
+// so placeholders never fade in ahead of the data. .reveal content added to
+// the page later (the footer, the favourites list) is watched as soon as it
+// appears, so it can't stay invisible because its code didn't call this.
+// Calling it again is harmless.
+let revealWatch = null;
+
 function initScrollReveal() {
-  const observerOptions = {
-    threshold: 0.1,
-    rootMargin: '0px 0px -50px 0px'
-  };
+  if (!revealWatch) revealWatch = startScrollReveal();
+  document.querySelectorAll('.reveal').forEach(revealWatch);
+}
+
+function startScrollReveal() {
+  if (!('IntersectionObserver' in window)) return (el) => el.classList.add('visible');
 
   const observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
@@ -1334,10 +1345,18 @@ function initScrollReveal() {
         observer.unobserve(entry.target);
       }
     });
-  }, observerOptions);
+  }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
 
-  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+  const watch = (el) => { if (!el.classList.contains('visible')) observer.observe(el); };
+  new MutationObserver((records) => records.forEach(record => record.addedNodes.forEach(node => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.classList.contains('reveal')) watch(node);
+    node.querySelectorAll('.reveal').forEach(watch);
+  }))).observe(document.documentElement, { childList: true, subtree: true });
+  return watch;
 }
+
+revealWatch = startScrollReveal();
 
 // Toggles `.header.scrolled` once the hero scrolls out from behind the fixed
 // nav — this is what flips the navbar from transparent-over-hero to the

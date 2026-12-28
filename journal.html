@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 
@@ -82,18 +83,66 @@
       transform: translateY(-4px);
       box-shadow: 0 8px 24px rgba(0,0,0,0.08);
     }
+    /* Image area: a quiet TOCA placeholder (warm gradient + wordmark) sits
+       underneath; a photo, when there is one, covers it. Pinned-card photos
+       come from Site Content (journal_*_image_url) and fade in once loaded,
+       so an unset or broken URL just leaves the placeholder showing. */
     .journal-card__image {
+      position: relative;
+      display: block;
       aspect-ratio: 16/9;
-      background: var(--color-bg-alt, #f5f2ee);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 3rem;
-      color: var(--color-gold);
+      overflow: hidden;
+      background:
+        radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 60%),
+        linear-gradient(160deg, #f4efe8 0%, #e9e0d4 100%);
       text-decoration: none;
     }
-    .journal-card__image--photo { font-size: 0; }
-    .journal-card__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .journal-card__mark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--color-gold);
+    }
+    .journal-card__mark-word {
+      font-family: var(--font-display);
+      font-size: 1.9rem;
+      letter-spacing: 0.32em;
+      padding-left: 0.32em; /* balance the trailing letter-spacing */
+      line-height: 1;
+    }
+    .journal-card__mark-rule {
+      width: 36px;
+      height: 1px;
+      background: currentColor;
+      opacity: 0.55;
+    }
+    .journal-card__mark-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.28em;
+      padding-left: 0.28em;
+      text-transform: uppercase;
+      color: var(--color-text-light);
+    }
+    .journal-card__image img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.6s ease, opacity 0.4s ease;
+    }
+    .journal-card__image img[data-journal-photo] { opacity: 0; }
+    .journal-card__image img[data-journal-photo].is-loaded { opacity: 1; }
+    .journal-card:hover .journal-card__image img { transform: scale(1.03); }
+    @media (prefers-reduced-motion: reduce) {
+      .journal-card__image img { transition: none; }
+      .journal-card:hover .journal-card__image img { transform: none; }
+    }
     .journal-card__body {
       padding: 24px;
     }
@@ -132,6 +181,61 @@
       font-weight: 500;
     }
     .journal-card__link:hover { text-decoration: underline; }
+    .journal-card[hidden] { display: none; }
+
+    /* Type filter — built by js/journal.js once the articles are in, and only
+       when there are at least two types to choose between. Mobile: one
+       swipeable row; wider screens: centred and wrapping. */
+    .journal-filter {
+      max-width: 960px;
+      margin: -8px auto 32px;
+    }
+    .journal-filter__list {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 24px 6px;
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: 24px; /* snap to the padding, not the screen edge */
+      scrollbar-width: thin;
+    }
+    .journal-filter__chip {
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 18px;
+      border: 1px solid var(--color-border);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--color-text);
+      font: inherit;
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+    }
+    .journal-filter__chip:hover { border-color: var(--color-gold); }
+    .journal-filter__chip:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+    .journal-filter__chip[aria-pressed="true"] {
+      background: var(--color-dark);
+      border-color: var(--color-dark);
+      color: #fff;
+    }
+    .journal-filter__count { font-size: 0.65rem; letter-spacing: 0.05em; opacity: 0.6; }
+    .journal-sr {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    @media (min-width: 601px) {
+      .journal-filter__list { flex-wrap: wrap; justify-content: center; overflow: visible; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .journal-filter__chip { transition: none; }
+    }
 
     @media (max-width: 600px) {
       .journal-grid { grid-template-columns: 1fr; gap: 24px; }
@@ -153,11 +257,20 @@
       <p data-content="journal_text">Explore the art and science of fragrance with TOCA. From beginner guides to deep dives into scent families, this is your companion on the olfactory journey.</p>
     </div>
 
+    <div class="journal-filter" hidden>
+      <div class="journal-filter__list" role="group" aria-label="Filter stories by type"></div>
+    </div>
+    <p class="journal-sr" aria-live="polite" data-journal-status></p>
+
     <div class="journal-grid">
 
-      <!-- Entry 1: The Fragrance Guide -->
-      <article class="journal-card">
-        <div class="journal-card__image">&#128218;</div>
+      <!-- Entry 1: The Fragrance Guide. data-topic must match a type in the
+           admin's Article types list (it's locked there for these cards). -->
+      <article class="journal-card" data-topic="Guides &amp; Quizzes">
+        <a href="guide.html" class="journal-card__image" tabindex="-1" aria-hidden="true">
+          <span class="journal-card__mark"><span class="journal-card__mark-word">TOCA</span><span class="journal-card__mark-rule"></span><span class="journal-card__mark-label">The Guide</span></span>
+          <img data-journal-photo="guide" alt="" loading="lazy">
+        </a>
         <div class="journal-card__body">
           <span class="journal-card__tag">Essential Guide</span>
           <h2 class="journal-card__title"><a href="guide.html">The Ultimate Perfume Guide</a></h2>
@@ -167,8 +280,11 @@
       </article>
 
       <!-- Entry 2: Discover Your Scent -->
-      <article class="journal-card">
-        <div class="journal-card__image">&#10024;</div>
+      <article class="journal-card" data-topic="Guides &amp; Quizzes">
+        <a href="discover.html" class="journal-card__image" tabindex="-1" aria-hidden="true">
+          <span class="journal-card__mark"><span class="journal-card__mark-word">TOCA</span><span class="journal-card__mark-rule"></span><span class="journal-card__mark-label">Scent Quiz</span></span>
+          <img data-journal-photo="quiz" alt="" loading="lazy">
+        </a>
         <div class="journal-card__body">
           <span class="journal-card__tag">Interactive</span>
           <h2 class="journal-card__title"><a href="discover.html">Find Your Signature Scent</a></h2>
@@ -216,5 +332,6 @@
   <script src="js/journal.js"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>

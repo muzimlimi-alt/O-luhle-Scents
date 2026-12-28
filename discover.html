@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 
@@ -404,7 +405,7 @@
         <p id="quiz-result-text">We've curated a selection just for you based on your preferences.</p>
         <div class="quiz-result__tags" id="quiz-result-tags"></div>
         <div class="quiz-result__actions">
-          <a href="#" class="btn btn--primary" id="quiz-result-link">View My Matches</a>
+          <a href="#" class="btn btn--primary mi-arrow" id="quiz-result-link">View My Matches</a>
           <button class="quiz-result__retake" id="quiz-retake">Retake Quiz</button>
         </div>
       </div>
@@ -696,5 +697,6 @@
     updateProgress();
   }());
   </script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>

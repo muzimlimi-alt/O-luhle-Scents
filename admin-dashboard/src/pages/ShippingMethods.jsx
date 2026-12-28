@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Truck, Globe, MapPin, Plus, Zap, Clock, Gauge,
-  ShoppingBag, Navigation,
+  ShoppingBag, Navigation, Settings, Plug, CheckCircle,
+  AlertCircle, Loader2, ExternalLink, Copy,
 } from 'lucide-react'
-import { adminOpsApi } from '../services/api'
+import { adminOpsApi, settingsApi } from '../services/api'
 import { WorkspaceCard, WorkspaceDirtyBadge } from '../components/WorkspaceCard'
 import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { WorkspaceHero } from '../components/WorkspaceHero'
@@ -20,6 +21,8 @@ const TABS = [
   { id: 'methods',  label: 'Service Levels',    icon: Truck },
   { id: 'zones',    label: 'Delivery Zones',    icon: Globe },
   { id: 'collect',  label: 'Collection Points', icon: MapPin },
+  { id: 'general',  label: 'General',           icon: Settings },
+  { id: 'integrations', label: 'Integrations',  icon: Plug },
 ]
 
 const SERVICE_LEVELS = [
@@ -737,6 +740,284 @@ function ZoneCard({ zone, onSaved, onDeleted }) {
   )
 }
 
+// ── General settings tab ─────────────────────────────────────────────────────
+function GeneralSettingsTab() {
+  const { showMessage } = useMessaging()
+  const [settings, setSettings] = useState({})
+  const [saved, setSaved] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    settingsApi.list().then(grouped => {
+      const map = {}
+      Object.values(grouped || {}).flat().forEach(s => { if (s?.key) map[s.key] = s.value })
+      setSettings(map)
+      setSaved(map)
+    }).catch(() => showMessage('error', 'Error', 'Failed to load settings'))
+      .finally(() => setLoading(false))
+  }, [showMessage])
+
+  const val = (k) => settings[k] ?? ''
+  const set = (k, v) => setSettings(s => ({ ...s, [k]: v }))
+  const dirty = JSON.stringify(settings) !== JSON.stringify(saved)
+
+  async function handleSave(e) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const keys = ['WAREHOUSE_ADDRESS', 'free_shipping_min']
+      await settingsApi.update(keys.map(k => ({ key: k, value: settings[k] || '', group: 'general' })))
+      setSaved({ ...settings })
+      showMessage('success', 'Saved', 'Shipping settings updated')
+    } catch {
+      showMessage('error', 'Error', 'Failed to save settings')
+    } finally { setSaving(false) }
+  }
+
+  if (loading) return <LoadingState label="Loading settings..." />
+
+  return (
+    <div className="ws-stack">
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={Settings}
+        title="Fulfilment Centre"
+        subtitle="Where orders ship from"
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || !dirty}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="Warehouse / fulfilment address" htmlFor="gen-warehouse" hint="Your physical dispatch location. Used by courier integrations for collection.">
+            <textarea
+              id="gen-warehouse"
+              rows={3}
+              className="form-input"
+              value={val('WAREHOUSE_ADDRESS')}
+              onChange={e => set('WAREHOUSE_ADDRESS', e.target.value)}
+              placeholder="e.g. 123 Main Street, Sandton, Gauteng, 2196"
+            />
+          </FormField>
+        </div>
+      </WorkspaceCard>
+
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={Truck}
+        title="Free Shipping"
+        subtitle="Global free-shipping threshold for the storefront"
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || !dirty}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="Free shipping minimum (R)" htmlFor="gen-free-ship" hint="Orders above this amount qualify for free delivery. Shown as a progress nudge in the cart.">
+            <input
+              id="gen-free-ship"
+              type="number"
+              min="0"
+              step="0.01"
+              className="form-input"
+              value={val('free_shipping_min')}
+              onChange={e => set('free_shipping_min', e.target.value)}
+              placeholder="e.g. 1500"
+            />
+          </FormField>
+          <div className="ws-info-box">
+            <AlertCircle size={14} />
+            <span>This threshold is displayed to customers in the cart and checkout. Individual delivery zones can also set their own free-shipping limits.</span>
+          </div>
+        </div>
+      </WorkspaceCard>
+    </div>
+  )
+}
+
+// ── Integrations tab ─────────────────────────────────────────────────────────
+function IntegrationsTab() {
+  const { showMessage } = useMessaging()
+  const [settings, setSettings] = useState({})
+  const [saved, setSaved] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState(null)
+
+  useEffect(() => {
+    settingsApi.list().then(grouped => {
+      const map = {}
+      Object.values(grouped || {}).flat().forEach(s => { if (s?.key) map[s.key] = s.value })
+      setSettings(map)
+      setSaved(map)
+    }).catch(() => showMessage('error', 'Error', 'Failed to load settings'))
+      .finally(() => setLoading(false))
+  }, [showMessage])
+
+  const val = (k) => settings[k] ?? ''
+  const set = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setTestResult(null) }
+  const dirty = JSON.stringify(settings) !== JSON.stringify(saved)
+
+  async function handleSave(e) {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      await settingsApi.update([
+        { key: 'tcg_api_key', value: settings.tcg_api_key || '', group: 'integrations' },
+        { key: 'tcg_account_number', value: settings.tcg_account_number || '', group: 'integrations' },
+      ])
+      setSaved({ ...settings })
+      showMessage('success', 'Saved', 'TCG integration settings saved')
+    } catch {
+      showMessage('error', 'Error', 'Failed to save integration settings')
+    } finally { setSaving(false) }
+  }
+
+  async function handleTestConnection() {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      const res = await adminOpsApi.tcg.getRates({
+        deliveryAddress: {
+          streetAddress: '1 Jan Smuts Avenue',
+          suburb: 'Braamfontein',
+          city: 'Johannesburg',
+          province: 'Gauteng',
+          postalCode: '2001',
+          country: 'South Africa',
+        },
+        parcels: [{ length: 20, width: 15, height: 10, weight: 0.5 }],
+      })
+      const rates = res?.rates || (Array.isArray(res) ? res : [])
+      if (Array.isArray(rates) && rates.length > 0) {
+        setTestResult({ ok: true, msg: `Connected — ${rates.length} service(s) available` })
+      } else {
+        setTestResult({ ok: true, msg: 'Connected — no rates returned for test address' })
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.error || err.message || 'Connection failed'
+      setTestResult({ ok: false, msg })
+    } finally { setTesting(false) }
+  }
+
+  function copyToClipboard(text) {
+    navigator.clipboard.writeText(text).then(
+      () => showMessage('success', 'Copied', 'Copied to clipboard'),
+      () => showMessage('error', 'Error', 'Failed to copy')
+    )
+  }
+
+  if (loading) return <LoadingState label="Loading integration settings..." />
+
+  const webhookUrl = `${window.location.origin.replace(/:\d+$/, ':3000')}/api/webhooks/tcg/tracking-event`
+
+  return (
+    <div className="ws-stack">
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={Plug}
+        title="The Courier Guy (TCG)"
+        subtitle="Live rates, shipment creation, tracking and waybill downloads"
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--outline"
+              onClick={handleTestConnection}
+              disabled={testing || !val('tcg_api_key')}
+            >
+              {testing ? <><Loader2 size={14} className="spin" /> Testing…</> : 'Test connection'}
+            </button>
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || !dirty}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="API Key" htmlFor="tcg-api-key" hint="Your TCG Portal API key. Found in your TCG account under API Settings.">
+            <input
+              id="tcg-api-key"
+              type="password"
+              className="form-input"
+              value={val('tcg_api_key')}
+              onChange={e => set('tcg_api_key', e.target.value)}
+              placeholder="Enter your TCG API key"
+              autoComplete="new-password"
+            />
+          </FormField>
+
+          <FormField label="Account number (optional)" htmlFor="tcg-account" hint="Your TCG account number. Required for some rate agreements.">
+            <input
+              id="tcg-account"
+              className="form-input"
+              value={val('tcg_account_number')}
+              onChange={e => set('tcg_account_number', e.target.value)}
+              placeholder="e.g. TCG-12345"
+            />
+          </FormField>
+
+          {testResult && (
+            <div className={`ws-info-box ${testResult.ok ? 'ws-info-box--success' : 'ws-info-box--error'}`}>
+              {testResult.ok ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+              <span>{testResult.msg}</span>
+            </div>
+          )}
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '12px' }}>Webhook configuration</p>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
+              Configure this URL in your TCG Portal to receive live tracking updates automatically.
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--color-surface-2, rgba(255,255,255,0.03))', borderRadius: '6px', padding: '10px 12px', border: '1px solid var(--color-border)' }}>
+              <code style={{ fontSize: '0.82rem', flex: 1, wordBreak: 'break-all', color: 'var(--text-primary)' }}>{webhookUrl}</code>
+              <button type="button" className="btn btn--outline btn--sm" onClick={() => copyToClipboard(webhookUrl)} title="Copy webhook URL">
+                <Copy size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>How it works</p>
+            <ul style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, paddingLeft: '20px', lineHeight: 1.7 }}>
+              <li><strong>Live rates</strong> — quoted at dispatch time from the order's shipping address</li>
+              <li><strong>Shipment creation</strong> — one-click from the order detail drawer</li>
+              <li><strong>Tracking</strong> — synced automatically via webhooks, or manually from the order</li>
+              <li><strong>Waybill</strong> — PDF download available once a shipment is created</li>
+            </ul>
+          </div>
+        </div>
+      </WorkspaceCard>
+
+      <WorkspaceCard
+        icon={Truck}
+        title="Other Couriers"
+        subtitle="Aramex, Paxi, Pargo, BobGo and more"
+        nested
+      >
+        <EmptyState
+          icon={<Plug size={36} />}
+          title="More integrations coming soon"
+          description="Additional courier API integrations will appear here. Manual shipping methods can be configured in the Service Levels tab."
+        />
+      </WorkspaceCard>
+    </div>
+  )
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export function ShippingMethods() {
   const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'methods')
@@ -875,6 +1156,10 @@ export function ShippingMethods() {
           />
         </div>
       )}
+
+      {activeTab === 'general' && <GeneralSettingsTab />}
+
+      {activeTab === 'integrations' && <IntegrationsTab />}
     </div>
   )
 }

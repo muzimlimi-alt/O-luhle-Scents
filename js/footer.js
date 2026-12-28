@@ -195,6 +195,13 @@
     if (!footer) return;
     // Replace whatever static HTML was in the footer
     footer.innerHTML = buildFooter();
+    // The footer's blocks are .reveal: hidden until js/app.js fades them in
+    // (it watches content as it's added). Pages that don't load app.js
+    // (sign-in, unsubscribe) would keep the footer invisible, so show it
+    // outright there.
+    if (typeof window.initScrollReveal !== 'function') {
+      footer.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('visible'); });
+    }
   }
 
   // ── Modal HTML ─────────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import {
 } from 'chart.js';
 import { financeApi, approvalsApi } from '../services/api';
 import { DataTable } from '../components/DataTable';
+import { ConfirmDelete } from '../components/ConfirmDelete';
 import { LoadingState } from '../components/LoadingState';
 import { StatusBadge } from '../components/StatusBadge';
 import { EmptyState } from '../components/EmptyState';
@@ -242,6 +243,7 @@ function FiscalPeriodsTab() {
   const [reopenRequests, setReopenRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -265,8 +267,18 @@ function FiscalPeriodsTab() {
 
   const pendingReopenFor = (periodId) => reopenRequests.find(r => r.payload?.periodId === periodId);
 
-  const handleClose = async (period) => {
-    if (!window.confirm(`Close ${period.label}? This sweeps its net ${period.previewNetProfit >= 0 ? 'income' : 'loss'} of ${fmt(Math.abs(period.previewNetProfit))} into Retained Earnings and blocks any further postings dated inside it. Reopening afterward requires a second admin's approval.`)) return;
+  const handleClose = (period) => {
+    setConfirmAction({
+      type: 'close',
+      title: 'Close Period',
+      body: `Close ${period.label}? This sweeps its net ${period.previewNetProfit >= 0 ? 'income' : 'loss'} of ${fmt(Math.abs(period.previewNetProfit))} into Retained Earnings and blocks any further postings dated inside it. Reopening afterward requires a second admin's approval.`,
+      confirmLabel: 'Close Period',
+      period,
+    });
+  };
+  const doClose = async () => {
+    const { period } = confirmAction;
+    setConfirmAction(null);
     setBusyId(period.id);
     try {
       await financeApi.closePeriod(period.id);
@@ -293,12 +305,38 @@ function FiscalPeriodsTab() {
   };
 
   const handleDecide = async (requestId, approve, periodLabel) => {
-    if (approve && !window.confirm(`Approve reopening ${periodLabel || 'this period'}? This allows new postings to be made inside it.`)) return;
+    if (approve) {
+      setConfirmAction({
+        type: 'reopen',
+        title: 'Approve Reopen',
+        body: `Approve reopening ${periodLabel || 'this period'}? This allows new postings to be made inside it.`,
+        confirmLabel: 'Approve',
+        requestId,
+        periodLabel,
+      });
+      return;
+    }
     setBusyId(requestId);
     try {
-      if (approve) await approvalsApi.approve(requestId);
-      else await approvalsApi.reject(requestId, 'Declined from Fiscal Periods');
-      showMessage('success', approve ? 'Reopen Approved' : 'Reopen Rejected', '');
+      await approvalsApi.reject(requestId, 'Declined from Fiscal Periods');
+      showMessage('success', 'Reopen Rejected', '');
+      fetchAll();
+    } catch (err) {
+      showMessage('error', 'Action Failed', err.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const doConfirmAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.type === 'close') return doClose();
+    const { requestId } = confirmAction;
+    setConfirmAction(null);
+    setBusyId(requestId);
+    try {
+      await approvalsApi.approve(requestId);
+      showMessage('success', 'Reopen Approved', '');
       fetchAll();
     } catch (err) {
       showMessage('error', 'Action Failed', err.message);
@@ -363,6 +401,16 @@ function FiscalPeriodsTab() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDelete
+        isOpen={!!confirmAction}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={doConfirmAction}
+        title={confirmAction?.title || 'Confirm'}
+        body={confirmAction?.body || ''}
+        confirmLabel={confirmAction?.confirmLabel || 'Confirm'}
+        destructive={confirmAction?.type === 'close'}
+      />
     </div>
   );
 }

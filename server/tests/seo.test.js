@@ -29,8 +29,9 @@ const { default: prisma } = await import('../src/lib/prisma.js')
 const { createSeoRouter, notFoundHandler, urlNormalizer } = await import('../src/seo/pages.js')
 const html = await import('../src/seo/html.js')
 const ld = await import('../src/seo/structuredData.js')
-const { buildRobotsTxt, serializeUrlset } = await import('../src/seo/sitemap.js')
+const { POLICY_SLUGS, buildRobotsTxt, serializeUrlset } = await import('../src/seo/sitemap.js')
 const { DEFAULT_ORIGIN } = await import('../src/seo/config.js')
+const siteIcon = await import('../src/lib/siteIcon.js')
 
 const rootDir = path.join(__dirname, '../../')
 const ORIGIN = DEFAULT_ORIGIN
@@ -498,7 +499,7 @@ describe('private and transactional pages stay noindex', () => {
 
 describe('status codes and URL normalisation', () => {
   test('unknown paths are real 404s with noindex (no soft-404 homepage)', async () => {
-    for (const p of ['/no-such-page', '/old/product/123', '/missing.html', '/favicon.ico']) {
+    for (const p of ['/no-such-page', '/old/product/123', '/missing.html']) {
       const r = await get(p)
       assert.equal(r.status, 404, p)
       assert.ok(isNoindex(r.body), p)
@@ -510,6 +511,76 @@ describe('status codes and URL normalisation', () => {
     const r = await get('/shop.html/?cat=perfume')
     assert.equal(r.status, 301)
     assert.equal(r.headers.get('location'), '/shop.html?cat=perfume')
+  })
+})
+
+describe('site icon (favicon)', () => {
+  // Every <link rel="icon"> tag in the <head>, quote-aware (the default icon's
+  // inline SVG contains ">").
+  const iconLinks = (b) => {
+    const head = b.slice(0, b.search(/<\/head>/i))
+    return [...head.matchAll(/<link\b(?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi)]
+      .map((m) => m[0])
+      .filter((t) => /\srel=["']?(?:shortcut\s+)?icon["']?[\s\/>]/i.test(t))
+  }
+  const hrefOf = (tag) => decode(tag.match(/\shref="([^"]*)"/)[1])
+
+  let saved // the admin-set icon, '' when none
+  before(async () => {
+    const row = await prisma.globalSetting.findUnique({ where: { key: siteIcon.SITE_ICON_KEY } })
+    saved = siteIcon.siteIconHref(row?.value)
+  })
+
+  test('applySiteIcon replaces the inline default, even with ">" inside its SVG', () => {
+    const doc = `<html><head>\n  <link rel="icon" type="image/svg+xml" href="${siteIcon.DEFAULT_SITE_ICON}">\n  <link rel="stylesheet" href="a.css">\n</head><body><link rel="icon" href="/body.png"></body></html>`
+    const out = siteIcon.applySiteIcon(doc, '/images/site/1_T.png')
+    const icons = iconLinks(out)
+    assert.equal(icons.length, 1)
+    assert.equal(icons[0], '<link rel="icon" type="image/png" href="/images/site/1_T.png" data-site-icon>')
+    assert.ok(!out.includes('font-size'), 'old inline SVG fully removed')
+    assert.ok(out.includes('<link rel="stylesheet" href="a.css">'), 'other links untouched')
+    assert.ok(out.includes('<link rel="icon" href="/body.png">'), 'nothing outside <head> touched')
+  })
+
+  test('applySiteIcon adds a missing icon, drops duplicates and types by extension', () => {
+    const added = iconLinks(siteIcon.applySiteIcon('<head><title>x</title></head>', '/i/a.ico'))
+    assert.deepEqual(added, ['<link rel="icon" type="image/x-icon" href="/i/a.ico" data-site-icon>'])
+    const deduped = iconLinks(siteIcon.applySiteIcon(
+      '<head><link rel="shortcut icon" href="/old.ico"><link rel=icon href=/old2.png></head>', 'https://cdn.example/f.webp?v=2'))
+    assert.deepEqual(deduped, ['<link rel="icon" type="image/webp" href="https://cdn.example/f.webp?v=2" data-site-icon>'])
+    assert.equal(siteIcon.applySiteIcon('no head here', '/x.png'), 'no head here')
+  })
+
+  test('unsafe or empty values fall back to the default icon', () => {
+    for (const bad of ['', '   ', 'javascript:alert(1)', 'data:image/png;base64,AAAA', '//evil.example/x.png', '/x.png" onload="alert(1)', null]) {
+      assert.equal(siteIcon.siteIconHref(bad), '', String(bad))
+      const icons = iconLinks(siteIcon.applySiteIcon('<head></head>', bad))
+      assert.equal(icons.length, 1)
+      assert.equal(hrefOf(icons[0]), siteIcon.DEFAULT_SITE_ICON, String(bad))
+    }
+  })
+
+  test('every storefront page, and the 404 page, carries the one admin-set icon', async () => {
+    const expected = saved || siteIcon.DEFAULT_SITE_ICON
+    const pages = ['/', '/index.html', '/shop.html', '/sale.html', '/journal.html', '/discover.html', '/cart.html',
+      '/account-login.html', '/track.html', `/${POLICY_SLUGS[0]}`, '/no-such-page']
+    for (const p of pages) {
+      const r = await get(p)
+      const icons = iconLinks(r.body)
+      assert.equal(icons.length, 1, `${p}: exactly one icon link`)
+      assert.equal(hrefOf(icons[0]), expected, `${p}: the admin-set icon`)
+      assert.match(icons[0], /\sdata-site-icon>$/, `${p}: marked server-written`)
+    }
+  })
+
+  test('/favicon.ico follows the setting (404 while none is set)', async () => {
+    const r = await get('/favicon.ico')
+    if (saved) {
+      assert.equal(r.status, 302)
+      assert.equal(r.headers.get('location'), saved)
+    } else {
+      assert.equal(r.status, 404)
+    }
   })
 })
 

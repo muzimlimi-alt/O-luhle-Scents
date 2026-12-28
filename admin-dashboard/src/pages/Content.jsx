@@ -208,7 +208,10 @@ const SECTIONS = [
     icon: BookOpen,
     keys: ['guide_eyebrow', 'guide_title', 'guide_title_em', 'guide_subtitle', 'guide_intro', 'guide_cta_1_label', 'guide_cta_2_label'],
   },
-  { id: 'page_journal', title: 'The Scent Journal', icon: FileText, keys: ['journal_label', 'journal_heading', 'journal_text'] },
+  {
+    id: 'page_journal', title: 'The Scent Journal', icon: FileText,
+    keys: ['journal_label', 'journal_heading', 'journal_text', 'journal_guide_image_url', 'journal_quiz_image_url'],
+  },
   { id: 'page_track', title: 'Track Order', icon: Truck, keys: ['track_heading', 'track_text'] },
 ];
 
@@ -392,7 +395,9 @@ export function Content() {
 
   const isVideoUrl = (url) => /\.(mp4|webm|mov)(\?.*)?$/i.test(url || '');
 
-  const MediaField = ({ label, k, hint, ratio = 'hero' }) => {
+  // imageOnly: for slots the storefront renders as an <img> (journal cards),
+  // so a video upload can't be picked and then silently not shown.
+  const MediaField = ({ label, k, hint, ratio = 'hero', imageOnly = false }) => {
     const isUploading = uploadingKey === k;
     const current = val(k);
     return (
@@ -422,10 +427,12 @@ export function Content() {
           </div>
           <label className={`media-tile__upload${isUploading ? ' is-busy' : ''}`}>
             {isUploading ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
-            <span>{isUploading ? 'Uploading…' : current ? 'Replace' : 'Upload image or video'}</span>
+            <span>{isUploading ? 'Uploading…' : current ? 'Replace' : imageOnly ? 'Upload image' : 'Upload image or video'}</span>
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime"
+              accept={imageOnly
+                ? 'image/png,image/jpeg,image/webp'
+                : 'image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime'}
               onChange={(e) => handleImageUpload(k, e.target.files[0])}
               disabled={isUploading}
             />
@@ -773,6 +780,18 @@ export function Content() {
             <Field label="Label" k="journal_label" placeholder="The Scent Journal" />
             <Field label="Heading" k="journal_heading" placeholder="Stories, Guides & Discoveries" />
             <CharCountField label="Intro line" k="journal_text" max={300} placeholder={'Explore the art and science of fragrance with TOCA. From beginner guides to deep dives into scent families, this is your companion on the olfactory journey.'} />
+            <MediaField
+              label="Perfume Guide card image"
+              k="journal_guide_image_url"
+              imageOnly
+              hint="Shown on the “The Ultimate Perfume Guide” card. Landscape photo, cropped to 16:9; 1600×900px or larger works well. Leave empty for the plain TOCA placeholder."
+            />
+            <MediaField
+              label="Scent Quiz card image"
+              k="journal_quiz_image_url"
+              imageOnly
+              hint="Shown on the “Find Your Signature Scent” card. Landscape photo, cropped to 16:9; 1600×900px or larger works well. Leave empty for the plain TOCA placeholder."
+            />
           </SectionCard>
         )}
 

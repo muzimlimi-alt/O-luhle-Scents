@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Built-in default, the same as the storefront's. The server writes the
+         store's own favicon (Settings → Store identity) in its place as it
+         sends this page; see server/src/lib/siteIcon.js. -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TOCA | Admin Dashboard</title>
     <!-- Internal tool — must never be indexed. Backed up by an X-Robots-Tag

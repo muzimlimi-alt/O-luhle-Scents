@@ -225,6 +225,11 @@ export const journalApi = {
     });
   },
   removeImage: (id) => api.delete(`/journal/${id}/image`),
+  // Managed list of article types, in display order.
+  topics: () => api.get('/journal/topics'),
+  saveTopics: (topics, renames = []) => api.put('/journal/topics', { topics, renames }),
+  // Products the editor can feature on an article.
+  productOptions: () => api.get('/journal/admin/products'),
 };
 
 // Catalogue import pipeline — Sources -> Imports -> ExtractedProducts.
@@ -292,6 +297,11 @@ export const quotesApi = {
 
 export const settingsApi = {
   list: () => api.get('/admin/settings'),
+  // Unauthenticated: the storefront-facing content + store groups only.
+  // The server lets browsers cache this for 60s; pass { fresh: true } to
+  // skip that (the sign-in page, so a just-saved background shows at once).
+  getPublic: ({ fresh = false } = {}) =>
+    api.get('/admin/settings/public', fresh ? { params: { t: Date.now() } } : undefined),
   update: (settings) => api.post('/admin/settings', { settings }),
   uploadImage: (file) => {
     const formData = new FormData();
@@ -432,6 +442,14 @@ export const adminOpsApi = {
     provinces: () => api.get('/admin/shipping/provinces'),
     enums: () => api.get('/admin/shipping/enums'),
     calculate: (data) => api.post('/admin/shipping/calculate', data),
+  },
+  tcg: {
+    getRates: (data) => api.post('/admin/tcg/rates', data),
+    createShipment: (data) => api.post('/admin/tcg/shipments', data),
+    getShipment: (ref) => api.get(`/admin/tcg/shipments/${ref}`),
+    cancelShipment: (ref) => api.post(`/admin/tcg/shipments/${ref}/cancel`),
+    getLabel: (id) => api.get(`/admin/tcg/shipments/${id}/label`),
+    syncTracking: (ref) => api.post(`/admin/tcg/track/${ref}`),
   },
   taxRates: {
     list: () => api.get('/admin/ops/tax-rates'),

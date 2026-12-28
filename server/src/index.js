@@ -1,9 +1,11 @@
 import path from 'path'
+import { readFile } from 'fs/promises'
 import { fileURLToPath } from 'url'
 import dotenv from 'dotenv'
 import express from 'express'
 import cors from 'cors'
 import cron from 'node-cron'
+import prisma from './lib/prisma.js'
 import { sweepExpiredReservations } from './lib/inventoryService.js'
 import { sendPaymentReminders } from './lib/paymentReminderService.js'
 import { runRetentionSweep, purgeExpiredAdminSessions } from './lib/retentionService.js'
@@ -45,6 +47,8 @@ import scentProfileRoutes from './routes/scentProfile.js'
 import bundleRoutes from './routes/bundles.js'
 import journalRoutes from './routes/journal.js'
 import adminShippingRoutes from './routes/admin_shipping.js'
+import adminTcgRoutes from './routes/admin_tcg.js'
+import tcgWebhookRoutes from './routes/tcg_webhooks.js'
 import promotionRoutes from './routes/promotions.js'
 import merchandisingRoutes from './routes/merchandising.js'
 import scentDiscoveryRoutes from './routes/scentDiscovery.js'
@@ -52,6 +56,7 @@ import { requireRole, requireAdmin } from './middleware/auth.js'
 
 import { errorHandler } from './middleware/errorHandler.js'
 import { createSeoRouter, notFoundHandler, urlNormalizer, apiNoIndex } from './seo/pages.js'
+import { applySiteIcon, getSiteIconUrl } from './lib/siteIcon.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.join(__dirname, '../../')
@@ -174,10 +179,12 @@ app.use('/api/journal', journalRoutes)
 // so non-admin tokens never reach the per-route permission matrix.
 app.use('/api/admin/catalogue', requireAdmin, adminCatalogueRoutes)
 app.use('/api/admin/shipping', requireAdmin, adminShippingRoutes)
+app.use('/api/admin/tcg', requireAdmin, adminTcgRoutes)
 // Bestsellers & Featured: badge rules, leaderboard, featured pins
 // (requirePerm('products', …) on each route).
 app.use('/api/admin/merchandising', requireAdmin, merchandisingRoutes)
 app.use('/api/webhooks', webhookRoutes)
+app.use('/api/webhooks/tcg', tcgWebhookRoutes)
 app.use('/api/tracking', trackingRoutes)
 app.use('/api/quotes', quoteRoutes)
 // NOT gated admin-only at the mount point like the routers above — this one
@@ -228,8 +235,20 @@ app.use('/admin', (req, res, next) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow')
   next()
 })
-// Serve built dashboard assets and the entry point
-app.use('/admin', express.static(dashboardDir))
+// The dashboard's index.html goes out with the store's favicon written in,
+// the same icon every storefront page carries (Settings → Store identity).
+// express.static is kept off it (index: false) so every route to the page
+// comes through here: /admin/ and the client routes via the SPA catch-all
+// below (bare /admin is still redirected to /admin/ by express.static).
+const sendDashboard = async (_req, res, next) => {
+  try {
+    const html = await readFile(path.join(dashboardDir, 'index.html'), 'utf8')
+    res.set('Cache-Control', 'no-cache').type('html').send(applySiteIcon(html, await getSiteIconUrl()))
+  } catch (err) { next(err) }
+}
+app.get('/admin/index.html', sendDashboard)
+// Serve built dashboard assets
+app.use('/admin', express.static(dashboardDir, { index: false }))
 
 // --- B. Public Website (Storefront) ---
 // Explicitly serve specific directories to prevent project source exposure
@@ -253,9 +272,16 @@ app.use(createSeoRouter({ rootDir }))
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) return next()
 
+  // A built file express.static didn't find (e.g. an old page file a tab
+  // asks for after a rebuild) is a 404, not the dashboard page: sending
+  // HTML as a script hides the real problem behind a MIME-type error.
+  if (req.path.startsWith('/admin/assets/')) {
+    return res.status(404).type('text').send('Not found')
+  }
+
   // High-fidelity Dashboard routing for SPA
   if (req.path === '/admin' || req.path.startsWith('/admin/')) {
-    return res.sendFile(path.join(dashboardDir, 'index.html'))
+    return sendDashboard(req, res, next)
   }
 
   next()

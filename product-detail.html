@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 
@@ -63,8 +64,10 @@
       <div class="row align-items-start">
         <!-- Gallery -->
         <div class="col-12 col-md-6 product-gallery reveal" style="position: relative;">
-          <div id="detail-badge-container"></div>
           <div class="product-gallery__main">
+            <!-- Badge lives inside the photo frame so its offsets are measured
+                 from the photo's corner, not the padded column around it. -->
+            <div id="detail-badge-container"></div>
             <img src="" alt="Product image">
           </div>
         </div>
@@ -253,6 +256,18 @@
     </div>
   </section>
 
+  <!-- From the Journal: articles that feature this product (js/product-detail.js).
+       Stays hidden unless at least one published article features it. -->
+  <section class="section pdp-journal" id="pdp-journal" aria-labelledby="pdp-journal-title" hidden>
+    <div class="container">
+      <div class="text-center" style="margin-bottom:40px;">
+        <p class="section-label">From the Journal</p>
+        <h2 id="pdp-journal-title">Read the Story</h2>
+      </div>
+      <div class="pdp-journal__grid"></div>
+    </div>
+  </section>
+
   <!-- Recently Viewed -->
   <section class="recently-viewed section" hidden>
     <div class="container">
@@ -299,5 +314,6 @@
   <script src="js/product-detail.js" type="module"></script>
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>

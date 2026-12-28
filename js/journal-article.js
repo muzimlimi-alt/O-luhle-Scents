@@ -60,6 +60,58 @@
     }
     // bodyHtml is sanitized server-side before storage.
     bodyEl.innerHTML = a.bodyHtml || '<p>This story is coming soon.</p>';
+    renderProducts(a.featuredProducts);
+  }
+
+  var FAMILY_LABELS = {
+    PERFUME: 'Perfume', CANDLE: 'Candle', BATH_SALT: 'Bath Salts',
+    GIFT_SET: 'Gift Set', HOME_FRAGRANCE: 'Home Fragrance', ACCESSORY: 'Accessory',
+  };
+
+  // "Featured in this story": the products the editor chose, in their order.
+  // The API only returns live products to visitors.
+  function renderProducts(products) {
+    var section = document.querySelector('[data-article="products"]');
+    var list = section && section.querySelector('.article-products__grid');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!Array.isArray(products) || !products.length) { section.hidden = true; return; }
+
+    products.forEach(function (p) {
+      var li = document.createElement('li');
+      var link = document.createElement('a');
+      link.className = 'article-product';
+      link.href = 'product-detail.html?id=' + encodeURIComponent(p.id);
+
+      var frame = document.createElement('span');
+      frame.className = 'article-product__img';
+      var src = p.primaryImage
+        ? 'images/products/' + encodeURIComponent(p.primaryImage)
+        : (typeof getPlaceholderImage === 'function' ? getPlaceholderImage(p.name, p.family) : '');
+      if (src) {
+        var img = document.createElement('img');
+        img.src = src;
+        img.alt = '';
+        img.loading = 'lazy';
+        frame.appendChild(img);
+      }
+      link.appendChild(frame);
+
+      if (FAMILY_LABELS[p.family]) {
+        var fam = document.createElement('span');
+        fam.className = 'article-product__family';
+        fam.textContent = FAMILY_LABELS[p.family];
+        link.appendChild(fam);
+      }
+      var name = document.createElement('span');
+      name.className = 'article-product__name';
+      name.textContent = p.name || '';
+      link.appendChild(name);
+
+      li.appendChild(link);
+      list.appendChild(li);
+    });
+    section.hidden = false;
   }
 
   function showMessage(message, heading) {
@@ -68,6 +120,7 @@
     if (titleEl) titleEl.textContent = heading || 'Story not found';
     if (bylineEl) bylineEl.textContent = '';
     if (coverEl) coverEl.innerHTML = '';
+    renderProducts(null);
     bodyEl.innerHTML = '<div class="article-state"><p>' + message +
       '</p><p><a href="journal.html">Browse The Scent Journal &rarr;</a></p></div>';
   }

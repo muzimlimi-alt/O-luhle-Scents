@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
   <style>
@@ -63,12 +64,14 @@
     .overview-card__value { font-family: var(--font-display); font-size: 1.8rem; color: var(--color-dark); line-height: 1; }
     .overview-card__hint { font-size: 0.78rem; color: var(--color-text-light); }
     .overview-section { margin-bottom: 36px; }
+    .overview-section + .overview-section { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--color-border-light); }
     .overview-section__head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
     .overview-section h3 { font-family: var(--font-display); font-size: 1.15rem; font-weight: 400; margin: 0; }
     .overview-link { background: none; border: none; color: var(--color-gold); font-family: inherit; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; padding: 0; }
     .overview-link:hover { color: var(--color-gold-dark); }
     .overview-empty { color: var(--color-text-light); font-size: 0.85rem; margin: 0; padding: 20px 0; }
-    .overview-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .overview-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    @media (max-width: 480px) { .overview-actions { flex-direction: column; } .overview-actions .btn { width: 100%; text-align: center; } }
 
     .overview-order {
       display: grid;
@@ -340,15 +343,15 @@
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
               <h2 style="margin:0;">My Favourites</h2>
               <div id="js-wl-actions" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
-                <select id="js-wl-picker" style="padding:6px 10px;border:1px solid var(--color-border);border-radius:var(--radius);font-size:0.85rem;font-family:inherit;background:var(--color-bg);color:var(--color-text);min-width:160px;"></select>
-                <button id="js-wl-new" class="btn btn--sm btn--outline-dark" title="New list">+ New List</button>
-                <button id="js-wl-rename" class="btn btn--sm btn--outline-dark" title="Rename list" style="padding:4px 10px;">
+                <select id="js-wl-picker" style="height:36px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius);font-size:0.78rem;font-family:inherit;background:var(--color-bg);color:var(--color-text);min-width:160px;letter-spacing:0.04em;"></select>
+                <button id="js-wl-new" class="btn btn--sm btn--outline-dark" title="New list" style="height:36px;padding:0 20px;display:inline-flex;align-items:center;">+ New List</button>
+                <button id="js-wl-rename" class="btn btn--sm btn--outline-dark" title="Rename list" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M17 3l4 4L7 21H3v-4L17 3z"/></svg>
                 </button>
-                <button id="js-wl-delete" class="btn btn--sm btn--outline-dark" title="Delete list" style="padding:4px 10px;border-color:#c0392b;color:#c0392b;">
+                <button id="js-wl-delete" class="btn btn--sm btn--outline-dark" title="Delete list" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-color:#c0392b;color:#c0392b;">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
                 </button>
-                <button id="js-wl-share" class="btn btn--sm btn--outline-dark" title="Share this list" style="padding:4px 10px;">
+                <button id="js-wl-share" class="btn btn--sm btn--outline-dark" title="Share this list" style="height:36px;width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                 </button>
               </div>
@@ -359,7 +362,7 @@
               </svg>
               <h3 style="margin:0 0 6px;font-size:1rem;letter-spacing:0.05em;">No favourites yet</h3>
               <p style="margin:0 0 18px;color:var(--color-text-light);font-size:0.85rem;">Tap the heart on any product to save it here. We'll keep your favourites across devices once you sign in.</p>
-              <a href="shop.html" class="btn btn--sm btn--primary" style="min-width:180px;">Browse the collection</a>
+              <a href="shop.html" class="btn btn--sm btn--primary mi-arrow" style="min-width:180px;">Browse the collection</a>
             </div>
             <div id="js-wishlist-error" style="display:none;color:#c0392b;font-size:0.85rem;margin-top:14px;">
               Couldn't load your favourites. <button id="js-wishlist-retry" style="background:none;border:none;color:var(--color-gold);cursor:pointer;text-decoration:underline;padding:0;font:inherit;">Try again</button>
@@ -1003,12 +1006,13 @@
     }
 
     async function removeAddress(id) {
-      if (!confirm('Delete this address?')) return;
+      const ok = await _wlModal({ title: 'Delete Address', desc: 'Are you sure you want to remove this address?', confirmLabel: 'Delete', mode: 'confirm', confirmDanger: true });
+      if (!ok) return;
       try {
         await deleteMyAddress(id);
         loadAddresses();
       } catch (err) {
-        alert(err.message);
+        await _wlModal({ title: 'Error', desc: err.message, confirmLabel: 'OK', mode: 'confirm' });
       }
     }
 
@@ -1031,7 +1035,7 @@
         hideAddressForm();
         loadAddresses();
       } catch (err) {
-        alert(err.message);
+        _wlModal({ title: 'Error', desc: err.message, confirmLabel: 'OK', mode: 'confirm' });
       }
     });
 
@@ -1275,7 +1279,7 @@
         a.click();
         URL.revokeObjectURL(url);
       } catch (err) {
-        alert(`Failed to export your data: ${err.message}`);
+        _wlModal({ title: 'Export Failed', desc: err.message, confirmLabel: 'OK', mode: 'confirm' });
       } finally {
         btn.disabled = false;
         btn.textContent = 'Download My Data';
@@ -1291,7 +1295,7 @@
         loadDataRequests();
         showToastSafe('Correction request submitted — our team will follow up by email.');
       } catch (err) {
-        alert(err.message);
+        _wlModal({ title: 'Error', desc: err.message, confirmLabel: 'OK', mode: 'confirm' });
       }
     });
 
@@ -1321,7 +1325,7 @@
 
     function showToastSafe(msg) {
       if (typeof window.showToast === 'function') window.showToast(msg, 'success');
-      else alert(msg);
+      else _wlModal({ title: 'Success', desc: msg, confirmLabel: 'OK', mode: 'confirm' });
     }
 
     // --- Overview tab ---
@@ -1460,7 +1464,8 @@
     }
 
     document.getElementById('clear-scent-profile')?.addEventListener('click', async function () {
-      if (!confirm('Clear your scent profile? You can retake the quiz any time.')) return;
+      const clearOk = await _wlModal({ title: 'Clear Scent Profile', desc: 'Clear your scent profile? You can retake the quiz any time.', confirmLabel: 'Clear', mode: 'confirm', confirmDanger: true });
+      if (!clearOk) return;
       var token = getToken();
       if (!token) return;
       await fetch('/api/scent-profile', { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
@@ -1478,5 +1483,6 @@
       loadPrivacy();
     }
   </script>
+  <script src="js/micro-interactions.js"></script>
 </body>
 </html>

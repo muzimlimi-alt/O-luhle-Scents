@@ -8,14 +8,12 @@ import {
   Server,
   CreditCard,
   AlertCircle,
-  Truck,
   RefreshCw,
   Bell,
   Percent,
   Store,
   Loader2,
   Mail,
-  Package,
   Briefcase,
   Sliders,
   Palette,
@@ -37,6 +35,9 @@ import { useBeforeUnloadDirty } from '../hooks/useBeforeUnloadDirty';
 import { useMessaging } from '../context/MessagingContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { AppearancePanel } from '../components/AppearancePanel';
+import { ConfirmDelete } from '../components/ConfirmDelete';
+import { applySiteIcon } from '../utils/siteIcon';
+import { LOGIN_BG_DIM_OPTIONS, LOGIN_BG_DEFAULT_DIM, loginBgOpacity } from '../utils/loginBackground';
 
 // Each card declares the keys that belong to it, and the default `group` a
 // brand-new key should be stored under the first time it's saved. The save
@@ -58,6 +59,15 @@ const SECTIONS = [
       'site_favicon_url',
       'site_og_image_url',
     ],
+  },
+  {
+    // Kept in the public 'store' group on purpose: the sign-in page reads
+    // it before anyone is logged in (see utils/loginBackground.js).
+    id: 'admin_signin',
+    title: 'Admin Sign-in Background',
+    icon: Image,
+    group: 'store',
+    keys: ['admin_login_bg_url', 'admin_login_bg_dim'],
   },
   {
     id: 'business',
@@ -132,18 +142,11 @@ const SECTIONS = [
     ],
   },
   {
-    id: 'logistics',
-    title: 'Logistics',
-    icon: Truck,
-    group: 'general',
-    keys: ['WAREHOUSE_ADDRESS', 'COURIER_API_KEY'],
-  },
-  {
-    id: 'thresholds',
-    title: 'Thresholds & Limits',
+    id: 'inventory_thresholds',
+    title: 'Inventory Thresholds',
     icon: RefreshCw,
     group: 'general',
-    keys: ['low_stock_limit', 'free_shipping_min'],
+    keys: ['low_stock_limit'],
   },
 ];
 
@@ -154,12 +157,11 @@ const SECTIONS = [
 // no matching cards yet, so it is deliberately omitted — adding it would
 // create an empty tab.
 const TABS = [
-  { id: 'store', label: 'Store Identity', icon: Globe, sectionIds: ['store_identity'] },
+  { id: 'store', label: 'Store Identity', icon: Globe, sectionIds: ['store_identity', 'admin_signin', 'inventory_thresholds'] },
   { id: 'business', label: 'Business Profile', icon: Briefcase, sectionIds: ['business'] },
   { id: 'tax', label: 'Tax & Compliance', icon: Percent, sectionIds: ['tax'] },
   { id: 'payments', label: 'Payments & Finance', icon: CreditCard, sectionIds: ['eft', 'reminders'] },
   { id: 'communications', label: 'Communications', icon: Mail, sectionIds: ['smtp', 'whatsapp'] },
-  { id: 'shipping', label: 'Shipping & Fulfilment', icon: Package, sectionIds: ['logistics', 'thresholds'] },
   // Administrative Preferences — pulled in from the standalone /preferences
   // page so admins can find their personal workspace prefs alongside the
   // global settings. Preferences are per-admin (localStorage-backed via
@@ -198,6 +200,7 @@ export function Settings() {
   // choose what they want to configure, then open that card.
   const [faviconUploading, setFaviconUploading] = useState(false);
   const [ogImageUploading, setOgImageUploading] = useState(false);
+  const [loginBgUploading, setLoginBgUploading] = useState(false);
 
   const handleImageUpload = async (file, settingKey, setUploading) => {
     setUploading(true);
@@ -211,6 +214,7 @@ export function Settings() {
     }
   };
 
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [collapsedCards, setCollapsedCards] = useState(() => new Set([
     ...SECTIONS.map((s) => s.id),
     'pref-appearance',
@@ -286,6 +290,10 @@ export function Settings() {
           group: settings[k].group || section.group,
         }));
       await settingsApi.update(payload);
+      // A new favicon shows in this tab straight away; the server writes it
+      // into every storefront and admin page from the next load on.
+      const favicon = payload.find((p) => p.key === 'site_favicon_url');
+      if (favicon) applySiteIcon(favicon.value);
       // Bump baseline only for the keys that actually got written — leaves
       // other sections' dirty indicators accurate.
       setBaseline((prev) => {
@@ -439,7 +447,7 @@ export function Settings() {
           <FormField label="Meta Description" hint="Default description for search engines when a page doesn't define its own. Keep it under 160 characters.">
             <textarea rows={3} value={val('site_meta_description')} onChange={(e) => handleChange('site_meta_description', e.target.value, 'store')} placeholder="Luxury fragrances, scented candles and bath products crafted in South Africa." maxLength={300} />
           </FormField>
-          <FormField label="Favicon" hint="Small icon shown in browser tabs and bookmarks. Upload a square image — 32x32 or larger PNG/ICO recommended.">
+          <FormField label="Favicon" hint="Shown in browser tabs and bookmarks, on the storefront and in this admin. Use a square PNG or ICO between 48×48 and 512×512 pixels.">
             <div className="form-input--media">
               {val('site_favicon_url') && (
                 <img src={val('site_favicon_url')} alt="Current favicon" style={{ width: 32, height: 32, borderRadius: 4, border: '1px solid var(--ws-border)' }} />
@@ -447,7 +455,7 @@ export function Settings() {
               <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {faviconUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
                 <span>{val('site_favicon_url') ? 'Replace' : 'Upload'}</span>
-                <input type="file" accept="image/png,image/x-icon,image/svg+xml,image/jpeg,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                <input type="file" accept="image/png,image/x-icon,image/vnd.microsoft.icon,.ico,image/jpeg,image/webp" style={{ display: 'none' }} onChange={(e) => {
                   if (e.target.files[0]) handleImageUpload(e.target.files[0], 'site_favicon_url', setFaviconUploading);
                 }} />
               </label>
@@ -486,6 +494,56 @@ export function Settings() {
                 </span>
               </div>
             </div>
+          )}
+        </SectionCard>}
+
+        {inActiveTab('admin_signin') && <SectionCard section={section('admin_signin')}>
+          <FormField label="Background image" hint="Shown behind the sign-in form on the admin login page. Use a landscape photo at least 1920×1080 pixels; a JPG or WebP under 2 MB loads fastest. With no image, the plain dark backdrop is used.">
+            <div className="form-input--media">
+              <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {loginBgUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                <span>{val('admin_login_bg_url') ? 'Replace' : 'Upload'}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                  if (e.target.files[0]) handleImageUpload(e.target.files[0], 'admin_login_bg_url', setLoginBgUploading);
+                  e.target.value = '';
+                }} />
+              </label>
+              {val('admin_login_bg_url') && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleChange('admin_login_bg_url', '', 'store')}>Remove</button>
+              )}
+            </div>
+          </FormField>
+          <FormField label="Darken the photo" hint="A shade over the photo keeps the sign-in form easy to read. Use Strong for bright or busy photos.">
+            <select
+              value={val('admin_login_bg_dim') || LOGIN_BG_DEFAULT_DIM}
+              onChange={(e) => handleChange('admin_login_bg_dim', e.target.value, 'store')}
+            >
+              {LOGIN_BG_DIM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </FormField>
+
+          {/* Live preview — the sign-in page in miniature, using the same
+              shade strength as the real page. */}
+          {val('admin_login_bg_url') && (
+            <figure style={{ margin: 0 }}>
+              <div
+                style={{ position: 'relative', aspectRatio: '16 / 9', maxWidth: 480, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--ws-border)', background: '#0a0a0a' }}
+                role="img"
+                aria-label="Preview of the admin sign-in page with this background"
+              >
+                <img src={val('admin_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                <span style={{ position: 'absolute', inset: 0, background: '#0a0a0a', opacity: loginBgOpacity(val('admin_login_bg_dim')) }} />
+                <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '28%', aspectRatio: '3 / 4', borderRadius: 4, border: '1px solid rgba(var(--y-rgb), 0.35)', background: 'rgba(20, 20, 20, .7)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '9%' }}>
+                  <span style={{ width: '55%', height: '7%', borderRadius: 2, background: 'rgba(255,255,255,.75)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'rgba(255,255,255,.12)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'rgba(255,255,255,.12)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'var(--y-base)' }} />
+                </span>
+              </div>
+              <figcaption style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Preview. Save, then sign out to see the full page.
+              </figcaption>
+            </figure>
           )}
         </SectionCard>}
 
@@ -666,28 +724,10 @@ export function Settings() {
           </div>
         </SectionCard>}
 
-        {inActiveTab('logistics') && <SectionCard section={section('logistics')}>
-          <FormField label="Fulfillment Center Address">
-            <textarea rows={2} value={val('WAREHOUSE_ADDRESS')} onChange={(e) => handleChange('WAREHOUSE_ADDRESS', e.target.value)} />
+        {inActiveTab('inventory_thresholds') && <SectionCard section={section('inventory_thresholds')}>
+          <FormField label="Low Stock Threshold" hint="Products at or below this quantity display a low-stock warning in the admin.">
+            <input type="number" value={val('low_stock_limit') || '5'} onChange={(e) => handleChange('low_stock_limit', e.target.value)} />
           </FormField>
-          <FormField label="Default Courier API Key">
-            <input type="password" value={val('COURIER_API_KEY')} onChange={(e) => handleChange('COURIER_API_KEY', e.target.value)} autoComplete="new-password" />
-          </FormField>
-        </SectionCard>}
-
-        {inActiveTab('thresholds') && <SectionCard section={section('thresholds')}>
-          <div className="ws-row">
-            <FormField label="Low Stock Threshold">
-              <input type="number" value={val('low_stock_limit') || '5'} onChange={(e) => handleChange('low_stock_limit', e.target.value)} />
-            </FormField>
-            <FormField label="Free Shipping Limit (R)">
-              <input type="number" value={val('free_shipping_min') || '1500'} onChange={(e) => handleChange('free_shipping_min', e.target.value)} />
-            </FormField>
-          </div>
-          <div className="ws-info-box">
-            <AlertCircle size={14} />
-            <span>These parameters affect the storefront globally.</span>
-          </div>
         </SectionCard>}
 
         {/* Preferences tab — administrator workspace prefs ported from the
@@ -836,12 +876,7 @@ export function Settings() {
                   <button
                     type="button"
                     className="btn btn--outline-dark ws-reset-btn"
-                    onClick={() => {
-                      if (window.confirm('Reset all administrative preferences to default?')) {
-                        resetPrefs();
-                        showMessage('success', 'Reset to Defaults', 'All preferences have been restored.');
-                      }
-                    }}
+                    onClick={() => setShowResetConfirm(true)}
                   >
                     <RotateCcw size={16} />
                     <span>Reset to Defaults</span>
@@ -877,6 +912,18 @@ export function Settings() {
         )}
       </div>
 
+      <ConfirmDelete
+        isOpen={showResetConfirm}
+        onCancel={() => setShowResetConfirm(false)}
+        onConfirm={() => {
+          setShowResetConfirm(false);
+          resetPrefs();
+          showMessage('success', 'Reset to Defaults', 'All preferences have been restored.');
+        }}
+        title="Reset Preferences"
+        body="Reset all administrative preferences to default? This cannot be undone."
+        confirmLabel="Reset"
+      />
     </div>
   );
 }

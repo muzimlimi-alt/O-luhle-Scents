@@ -27,6 +27,7 @@ import {
 } from './catalogue.js'
 import { POLICY_SLUGS, buildRobotsTxt, buildSitemap } from './sitemap.js'
 import { journalPlainText } from '../lib/journalContent.js'
+import { applySiteIcon, getSiteIconUrl } from '../lib/siteIcon.js'
 
 const NOINDEX = 'noindex, follow'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -72,14 +73,17 @@ export function createSeoRouter({ rootDir }) {
     } catch (err) {
       return next(err)
     }
+    // The admin-set favicon goes into every page, including the plain
+    // template served when the metadata render below fails.
+    const page = applySiteIcon(rewriteOrigin(template), await getSiteIconUrl())
     try {
-      const out = transform ? await transform(rewriteOrigin(template), req, res) : rewriteOrigin(template)
+      const out = transform ? await transform(page, req, res) : page
       if (out == null) return // transform already responded (e.g. redirect)
       if (typeof out === 'string') return send(res, out)
       return send(res, out.html, out.status || 200)
     } catch (err) {
       console.error(`[seo] ${file} metadata render failed, serving plain template:`, err.message)
-      return send(res, rewriteOrigin(template))
+      return send(res, page)
     }
   }
 
@@ -316,6 +320,16 @@ export function createSeoRouter({ rootDir }) {
     } catch (err) { next(err) }
   })
 
+  // ── /favicon.ico ────────────────────────────────────────────────────────
+  // Browsers request it for documents without a <head> to name an icon (a
+  // PDF invoice or an image opened in a tab); send them to the admin-set
+  // one. Nothing set → falls through to the 404, as before.
+  router.get('/favicon.ico', async (_req, res, next) => {
+    const icon = await getSiteIconUrl()
+    if (!icon) return next()
+    res.set('Cache-Control', 'public, max-age=300').redirect(302, icon)
+  })
+
   // ── Google Search Console HTML-file verification (opt-in via env) ──────
   router.get(/^\/google[a-f0-9]+\.html$/i, (req, res, next) => {
     const { file } = searchConsoleVerification()
@@ -333,6 +347,7 @@ export function notFoundHandler({ rootDir }) {
   return async (_req, res, next) => {
     try {
       let html = rewriteOrigin(await fs.readFile(path.join(rootDir, 'index.html'), 'utf8'))
+      html = applySiteIcon(html, await getSiteIconUrl())
       html = removeJsonLd(html, ['Organization', 'OnlineStore', 'WebSite'])
       html = html.replace(/[ \t]*<link\s+rel=["']canonical["'][^>]*>\r?\n?/gi, '')
       html = applyHead(html, { title: title('Page not found'), robots: 'noindex' })

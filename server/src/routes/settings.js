@@ -23,16 +23,18 @@ const storage = multer.diskStorage({
 })
 
 // Hero background media can be a still image or a short video — both land
-// in the same field/endpoint, distinguished later by file extension.
+// in the same field/endpoint, distinguished later by file extension. .ico is
+// for the favicon (mimetype image/x-icon or image/vnd.microsoft.icon). SVG
+// stays out: served from this origin, it could run script.
 const upload = multer({
   storage,
   limits: { fileSize: 40 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|webp|mp4|webm|mov|quicktime/
+    const allowedTypes = /jpeg|jpg|png|webp|ico|mp4|webm|mov|quicktime/
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase())
     const mimetype = allowedTypes.test(file.mimetype)
     if (extname && mimetype) return cb(null, true)
-    cb(new Error('Only images (jpg, png, webp) or videos (mp4, webm, mov) are allowed'))
+    cb(new Error('Only images (jpg, png, webp, ico) or videos (mp4, webm, mov) are allowed'))
   }
 })
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpenText, Plus, RefreshCw, Pencil, Eye, EyeOff, Send, Archive, ArchiveRestore,
   Star, Clock, User, CalendarClock, Layers, FileEdit, CheckCircle2, AlertTriangle,
-  Image as ImageIcon, Tag,
+  Image as ImageIcon, Tag, Tags, ShoppingBag,
 } from 'lucide-react';
 import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceCard } from '../components/WorkspaceCard';
@@ -13,6 +13,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
 import { ConfirmDelete } from '../components/ConfirmDelete';
 import { JournalArticleDrawer } from '../components/JournalArticleDrawer';
+import { JournalTopicsDrawer } from '../components/JournalTopicsDrawer';
 import { useHashTab } from '../hooks/useHashTab';
 import { useMessaging } from '../context/MessagingContext';
 import { useAuth } from '../context/AuthContext';
@@ -21,6 +22,9 @@ import { journalApi } from '../services/api';
 const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace('/api', '');
 const coverUrl = (name) => (name ? `${API_ORIGIN}/images/journal/${name}` : null);
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
+// Featured-product count: the save response carries the list, the article
+// list carries a count.
+const featuredCount = (a) => (Array.isArray(a.featuredProducts) ? a.featuredProducts.length : (a._count?.products || 0));
 
 function headerStatus(a) {
   if (a.status === 'PUBLISHED') return { tone: 'success', label: 'Published', icon: <Eye size={12} /> };
@@ -39,6 +43,9 @@ export function ScentJournal() {
   const [loadError, setLoadError] = useState(null);
   const [search, setSearch] = useState('');
   const [featured, setFeatured] = useState('all');
+  const [type, setType] = useState('all'); // 'all' | '__none' | a type name
+  const [topics, setTopics] = useState([]);
+  const [topicsOpen, setTopicsOpen] = useState(false);
   const [editing, setEditing] = useState(null); // article object, or 'new'
   const [busyId, setBusyId] = useState(null);
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -63,8 +70,12 @@ export function ScentJournal() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await journalApi.list();
+      const [r, t] = await Promise.all([
+        journalApi.list(),
+        journalApi.topics().catch(() => null), // the list still works without types
+      ]);
       setArticles(Array.isArray(r) ? r : []);
+      if (Array.isArray(t?.topics)) setTopics(t.topics);
       setLoadError(null);
     } catch (err) {
       setLoadError(err.message || 'Could not load the journal.');
@@ -83,10 +94,24 @@ export function ScentJournal() {
       if (activeTab === 'archived' && a.status !== 'ARCHIVED') return false;
       if (featured === 'featured' && !a.featured) return false;
       if (featured === 'not' && a.featured) return false;
+      if (type === '__none' && a.tag) return false;
+      if (type !== 'all' && type !== '__none' && a.tag !== type) return false;
       if (!term) return true;
       return [a.title, a.tag, a.excerpt, a.authorName].some((t) => t && t.toLowerCase().includes(term));
     });
-  }, [articles, activeTab, featured, search]);
+  }, [articles, activeTab, featured, type, search]);
+
+  // Type filter options: the managed list, then any type an article still
+  // carries that has left the list.
+  const typeOptions = useMemo(() => {
+    const names = [...topics];
+    for (const a of articles) if (a.tag && !names.includes(a.tag)) names.push(a.tag);
+    return [
+      { value: 'all', label: 'All types' },
+      ...names.map((n) => ({ value: n, label: n })),
+      { value: '__none', label: 'No type' },
+    ];
+  }, [topics, articles]);
 
   const replace = (saved) => setArticles((prev) => {
     const at = prev.findIndex((a) => a.id === saved.id);
@@ -129,16 +154,24 @@ export function ScentJournal() {
           search={search}
           onSearchChange={setSearch}
           onClear={() => setSearch('')}
-          placeholder="Search titles, tags or authors…"
-          selects={[{
-            value: featured, onChange: setFeatured, ariaLabel: 'Featured filter',
-            options: [{ value: 'all', label: 'Featured and not' }, { value: 'featured', label: 'Featured only' }, { value: 'not', label: 'Not featured' }],
-          }]}
+          placeholder="Search titles, types or authors…"
+          selects={[
+            { value: type, onChange: setType, ariaLabel: 'Type filter', options: typeOptions },
+            {
+              value: featured, onChange: setFeatured, ariaLabel: 'Featured filter',
+              options: [{ value: 'all', label: 'Featured and not' }, { value: 'featured', label: 'Featured only' }, { value: 'not', label: 'Not featured' }],
+            },
+          ]}
           rightSlot={(
             <div className="ja-toolbar">
               <button type="button" className="btn" onClick={load} disabled={loading} aria-label="Refresh articles">
                 <RefreshCw size={15} className={loading ? 'spin' : ''} aria-hidden="true" /> <span className="ja-hide-sm">Refresh</span>
               </button>
+              {canWrite && (
+                <button type="button" className="btn" onClick={() => setTopicsOpen(true)}>
+                  <Tags size={15} aria-hidden="true" /> Article types
+                </button>
+              )}
               {newButton}
             </div>
           )}
@@ -239,6 +272,9 @@ export function ScentJournal() {
                         {a.authorName && <span className="ja-meta-item"><User size={12} aria-hidden="true" /> {a.authorName}</span>}
                         {a.readMinutes && <span className="ja-meta-item"><Clock size={12} aria-hidden="true" /> {a.readMinutes} min read</span>}
                         {a.featured && <span className="ja-meta-item ja-meta-item--gold"><Star size={12} aria-hidden="true" /> Featured</span>}
+                        {featuredCount(a) > 0 && (
+                          <span className="ja-meta-item"><ShoppingBag size={12} aria-hidden="true" /> {featuredCount(a)} featured product{featuredCount(a) === 1 ? '' : 's'}</span>
+                        )}
                         {a.status === 'PUBLISHED' && a.publishedAt && <span className="ja-meta-item"><CalendarClock size={12} aria-hidden="true" /> Published {fmtDate(a.publishedAt)}</span>}
                         <span className="ja-meta-item ja-meta-item--muted">/{a.slug}</span>
                       </div>
@@ -256,6 +292,15 @@ export function ScentJournal() {
         article={editing === 'new' ? null : editing}
         onClose={() => setEditing(null)}
         onSaved={replace}
+        topics={topics}
+      />
+
+      <JournalTopicsDrawer
+        isOpen={topicsOpen}
+        onClose={() => setTopicsOpen(false)}
+        topics={topics}
+        articles={articles}
+        onSaved={(next) => { setTopics(next); load(); }}
       />
 
       <ConfirmDelete

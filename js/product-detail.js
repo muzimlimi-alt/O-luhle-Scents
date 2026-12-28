@@ -81,6 +81,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderRelated(productData.related);
         renderPairings(productId, currency);
         loadReviews(productId);
+        loadJournal(productId);
         initPdpWishlist(productId);
 
         // === New features ===
@@ -426,6 +427,76 @@ document.addEventListener('DOMContentLoaded', async () => {
               </div>
             </div>
         `).join('');
+    }
+
+    // From the Journal: published articles that feature this product (the
+    // editor picks them in the admin). Up to three, newest first. The section
+    // stays hidden when there are none or the request fails.
+    async function loadJournal(pid) {
+        const section = document.getElementById('pdp-journal');
+        const grid = section && section.querySelector('.pdp-journal__grid');
+        if (!grid) return;
+        try {
+            const res = await fetch(`/api/journal?product=${encodeURIComponent(pid)}&limit=3`);
+            if (!res.ok) return;
+            const articles = await res.json();
+            if (!Array.isArray(articles) || !articles.length) return;
+
+            grid.innerHTML = '';
+            articles.forEach((a) => {
+                const href = 'journal-article.html?slug=' + encodeURIComponent(a.slug);
+                const card = document.createElement('a');
+                card.className = 'pdp-journal__card';
+                card.href = href;
+
+                const media = document.createElement('span');
+                media.className = 'pdp-journal__media';
+                const mark = document.createElement('span');
+                mark.className = 'pdp-journal__mark';
+                mark.textContent = 'TOCA';
+                media.appendChild(mark);
+                if (a.coverImage) {
+                    const img = document.createElement('img');
+                    img.src = '/images/journal/' + encodeURIComponent(a.coverImage);
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.addEventListener('error', () => img.remove());
+                    media.appendChild(img);
+                }
+                card.appendChild(media);
+
+                const body = document.createElement('span');
+                body.className = 'pdp-journal__body';
+                const meta = [a.tag, a.readMinutes ? a.readMinutes + ' min read' : null].filter(Boolean).join(' · ');
+                if (meta) {
+                    const tag = document.createElement('span');
+                    tag.className = 'pdp-journal__tag';
+                    tag.textContent = meta;
+                    body.appendChild(tag);
+                }
+                const title = document.createElement('span');
+                title.className = 'pdp-journal__title';
+                title.textContent = a.title || '';
+                body.appendChild(title);
+                if (a.excerpt) {
+                    const ex = document.createElement('span');
+                    ex.className = 'pdp-journal__excerpt';
+                    ex.textContent = a.excerpt;
+                    body.appendChild(ex);
+                }
+                const more = document.createElement('span');
+                more.className = 'pdp-journal__more';
+                more.textContent = 'Read the story →';
+                more.setAttribute('aria-hidden', 'true');
+                body.appendChild(more);
+                card.appendChild(body);
+
+                grid.appendChild(card);
+            });
+            section.hidden = false;
+        } catch (err) {
+            console.warn('[product] journal unavailable', err);
+        }
     }
 
     function stars(rating, max) {
