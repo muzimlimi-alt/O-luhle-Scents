@@ -40,7 +40,7 @@ export async function collectSitemapEntries() {
     ...(images?.length ? { images } : {}),
   })
 
-  const [products, categories, collections, policies, sale] = await Promise.all([
+  const [products, categories, collections, policies, articles, sale] = await Promise.all([
     prisma.product.findMany({
       // Gift sets only inside their launch/retirement window.
       where: {
@@ -62,6 +62,7 @@ export async function collectSitemapEntries() {
     prisma.category.findMany({ where: { isActive: true }, select: { id: true, slug: true, updatedAt: true }, orderBy: { displayOrder: 'asc' } }),
     prisma.collection.findMany({ where: { isActive: true }, select: { id: true, slug: true, updatedAt: true }, orderBy: { displayOrder: 'asc' } }),
     prisma.legalPolicy.findMany({ where: { status: 'PUBLISHED', slug: { in: POLICY_SLUGS } }, select: { slug: true, updatedAt: true, publishedAt: true } }),
+    prisma.journalArticle.findMany({ where: { status: 'PUBLISHED' }, select: { slug: true, coverImage: true, title: true, updatedAt: true, publishedAt: true }, orderBy: { publishedAt: 'desc' } }),
     getSaleProducts({ page: 1, limit: 1 }).catch(() => ({ total: 0 })),
   ])
 
@@ -91,6 +92,12 @@ export async function collectSitemapEntries() {
   }
 
   for (const pol of policies) add(`/${pol.slug}`, latest(pol.updatedAt, pol.publishedAt))
+
+  // Scent Journal articles — published only, with their cover image.
+  for (const a of articles) {
+    const images = a.coverImage ? [{ loc: absoluteUrl(`/images/journal/${encodeURIComponent(a.coverImage)}`), title: a.title }] : undefined
+    add(`/journal-article.html?slug=${encodeURIComponent(a.slug)}`, latest(a.updatedAt, a.publishedAt), images)
+  }
 
   // De-duplicate defensively (same loc twice would be a sitemap error).
   const seen = new Set()

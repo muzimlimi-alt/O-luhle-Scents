@@ -5,7 +5,7 @@ import {
   UploadCloud, Layers, Gift,
 } from 'lucide-react';
 import { ReactSortable } from 'react-sortablejs';
-import { adminOpsApi, productsApi } from '../services/api';
+import { adminOpsApi, productsApi, scentDiscoveryApi } from '../services/api';
 import { Drawer } from './Drawer';
 import { FormField } from './FormField';
 import { BadgeField } from './BadgeField';
@@ -33,7 +33,10 @@ const FAMILY_TYPES = {
 };
 const PERFUME_TYPES = ['Extrait de Parfum', 'Parfum', 'Eau de Parfum', 'Eau de Toilette', 'Eau de Cologne', 'Eau Fraîche', 'Eau de Senteur', 'Splash & Aftershave'];
 
-// Kept in step with TYPE_PROFILES / SCENT_CHARACTERISTICS in server/src/routes/products.js.
+// TYPE_PROFILES is kept in step with server/src/routes/products.js. Scent
+// families and their character lines are managed under Catalog → Scent
+// Discovery; SCENT_FAMILIES / SCENT_CHARACTERISTICS are only the fallback
+// if that list can't be loaded.
 const TYPE_PROFILES = {
   'Extrait de Parfum': ['20–40%', '10–24 hours'],
   'Parfum': ['20–40%', '10–24 hours'],
@@ -146,6 +149,8 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
   const [pairingsDirty, setPairingsDirty] = useState(false);
   const [catalogue, setCatalogue] = useState([]);
   const [pairingSearch, setPairingSearch] = useState('');
+  // Managed fragrance families (Catalog → Scent Discovery); null = use the fallback.
+  const [scentFamilies, setScentFamilies] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -161,7 +166,21 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
     productsApi.list({ limit: 200 })
       .then(r => setCatalogue(r.products || []))
       .catch(() => setCatalogue([]));
+    scentDiscoveryApi.families()
+      .then(r => setScentFamilies(Array.isArray(r.families) ? r.families : null))
+      .catch(() => setScentFamilies(null));
   }, [isOpen, product]);
+
+  const characterFor = (name) => {
+    const hit = scentFamilies?.find(f => f.name.toLowerCase() === String(name || '').toLowerCase());
+    return hit ? (hit.character || '') : (SCENT_CHARACTERISTICS[name] || '');
+  };
+  // The managed list, plus this product's current family if it isn't on it,
+  // so opening and saving a product never silently drops its family.
+  const familyOptions = (() => {
+    const names = scentFamilies ? scentFamilies.map(f => f.name) : SCENT_FAMILIES;
+    return formData.scentFamily && !names.includes(formData.scentFamily) ? [formData.scentFamily, ...names] : names;
+  })();
 
   const togglePairing = (id) => {
     setPairingIds(prev => prev.includes(id)
@@ -388,7 +407,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
       }
 
       if (field === 'scentFamily') {
-        updated.characteristic = SCENT_CHARACTERISTICS[value] || '';
+        updated.characteristic = characterFor(value);
       }
 
       if (field === 'family') {
@@ -551,7 +570,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
               </FormField>
             </WorkspaceCard>
 
-            <WorkspaceCard id="pm-supply" icon={Truck} title="Supply" subtitle={isEdit ? `Primary &amp; ${altSuppliers.length} alternative` : 'Primary supplier'} nested as="section" collapsed={collapsed['supply'] ?? false} onToggle={() => toggle('supply')}>
+            <WorkspaceCard id="pm-supply" icon={Truck} title="Supply" subtitle={isEdit ? `Primary & ${altSuppliers.length} alternative${altSuppliers.length === 1 ? '' : 's'}` : 'Primary supplier'} nested as="section" collapsed={collapsed['supply'] ?? false} onToggle={() => toggle('supply')}>
               <FormField label="Primary supplier" id="pm-supplier">
                 <select id="pm-supplier" value={formData.supplierId} onChange={e => set('supplierId', e.target.value)}>
                   <option value="">Select supplier…</option>
@@ -630,7 +649,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                     <FormField label="Scent family" id="pm-sf">
                       <select id="pm-sf" value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
                         <option value="">None</option>
-                        {SCENT_FAMILIES.map(f => <option key={f} value={f}>{f}</option>)}
+                        {familyOptions.map(f => <option key={f} value={f}>{f}</option>)}
                       </select>
                     </FormField>
                   </div>
@@ -688,7 +707,7 @@ const ProductModal = ({ isOpen, onClose, product = null, categories = [], suppli
                   <FormField label="Scent family" id="pm-nsf" hint="Groups this product with related scents in &quot;Complete the Scent Experience&quot;.">
                     <select id="pm-nsf" value={formData.scentFamily} onChange={e => set('scentFamily', e.target.value)}>
                       <option value="">None</option>
-                      {SCENT_FAMILIES.map(f => <option key={f} value={f}>{f}</option>)}
+                      {familyOptions.map(f => <option key={f} value={f}>{f}</option>)}
                     </select>
                   </FormField>
                 </div>

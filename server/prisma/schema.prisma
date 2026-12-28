@@ -1924,3 +1924,40 @@ model BundleItem {
   @@index([bundleId])
   @@map("bundle_items")
 }
+
+// ─── The Scent Journal ──────────────────────────────────────────────────────
+// Editorial blog for the storefront (/journal.html). Distinct from the finance
+// `Journal`/`JournalLine` GL models above — this is marketing content, not
+// double-entry accounting. Each article is written in Markdown (bodyMarkdown)
+// which the server renders to sanitized HTML (bodyHtml) on save; the storefront
+// injects bodyHtml directly, so sanitisation happens server-side only.
+enum JournalStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model JournalArticle {
+  id              String        @id @default(uuid()) @db.Uuid
+  title           String        @db.VarChar(200)
+  slug            String        @unique @db.VarChar(220)
+  tag             String?       @db.VarChar(60) // eyebrow label, e.g. "Fragrance 101"
+  excerpt         String?       @db.VarChar(400) // card summary + meta fallback
+  bodyMarkdown    String?       @map("body_markdown") @db.Text // editor source of truth
+  bodyHtml        String?       @map("body_html") @db.Text // server-rendered, sanitized
+  coverImage      String?       @map("cover_image") @db.VarChar(255)
+  authorName      String?       @map("author_name") @db.VarChar(120)
+  readMinutes     Int?          @map("read_minutes")
+  status          JournalStatus @default(DRAFT)
+  featured        Boolean       @default(false)
+  displayOrder    Int           @default(0) @map("display_order")
+  publishedAt     DateTime?     @map("published_at")
+  metaTitle       String?       @map("meta_title") @db.VarChar(70)
+  metaDescription String?       @map("meta_description") @db.VarChar(180)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@index([status, featured, displayOrder])
+  @@index([status, publishedAt])
+  @@map("journal_articles")
+}

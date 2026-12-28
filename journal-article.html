@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Scent Journal | TOCA</title>
+  <meta name="description" content="A story from The Scent Journal by TOCA.">
+  <link rel="canonical" href="https://www.toca.co.za/journal.html">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="TOCA">
+  <meta property="og:title" content="The Scent Journal | TOCA">
+  <meta property="og:description" content="A story from The Scent Journal by TOCA.">
+  <meta property="og:url" content="https://www.toca.co.za/journal.html">
+  <meta property="og:locale" content="en_ZA">
+
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+
+  <style>
+    .article-page { padding-top: var(--header-height, 80px); min-height: 100vh; }
+    .article { max-width: 720px; margin: 0 auto; padding: 48px 24px 80px; }
+
+    .article-hero { text-align: center; margin-bottom: 32px; }
+    .article-hero__back {
+      display: inline-block;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--color-gold);
+      text-decoration: none;
+      margin-bottom: 28px;
+    }
+    .article-hero__back:hover { text-decoration: underline; }
+    .article-hero__tag {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.2em;
+      color: var(--color-gold);
+      margin-bottom: 14px;
+    }
+    .article-hero__tag:empty { display: none; }
+    .article-hero__title {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 4.5vw, 2.9rem);
+      font-weight: 400;
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+      margin-bottom: 16px;
+    }
+    .article-hero__byline {
+      font-size: 0.82rem;
+      color: var(--color-text-light);
+      letter-spacing: 0.02em;
+    }
+    .article-hero__byline:empty { display: none; }
+
+    .article-hero__cover {
+      margin: 0 0 40px;
+      border-radius: var(--radius-lg, 12px);
+      overflow: hidden;
+      background: var(--color-bg-alt, #f5f2ee);
+    }
+    .article-hero__cover:empty { display: none; }
+    .article-hero__cover img { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; object-fit: cover; }
+
+    .article-body {
+      font-size: 1.02rem;
+      line-height: 1.8;
+      color: var(--color-text, #2a2420);
+    }
+    .article-body > *:first-child { margin-top: 0; }
+    .article-body h2 {
+      font-family: var(--font-display);
+      font-size: 1.55rem;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      margin: 44px 0 14px;
+    }
+    .article-body h3 {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 400;
+      margin: 32px 0 12px;
+    }
+    .article-body h4 { font-size: 1.05rem; font-weight: 600; margin: 26px 0 10px; }
+    .article-body p { margin: 0 0 20px; }
+    .article-body a { color: var(--color-gold); text-decoration: underline; text-underline-offset: 2px; }
+    .article-body ul, .article-body ol { margin: 0 0 20px; padding-left: 26px; }
+    .article-body li { margin-bottom: 8px; }
+    .article-body blockquote {
+      margin: 28px 0;
+      padding: 4px 0 4px 24px;
+      border-left: 3px solid var(--color-gold);
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-style: italic;
+      line-height: 1.5;
+      color: var(--color-text, #2a2420);
+    }
+    .article-body blockquote p { margin: 0; }
+    .article-body figure { margin: 32px 0; }
+    .article-body figure img { width: 100%; height: auto; border-radius: var(--radius-lg, 12px); display: block; }
+    .article-body figcaption { margin-top: 10px; font-size: 0.82rem; color: var(--color-text-light); text-align: center; }
+    .article-body hr { border: none; border-top: 1px solid var(--color-border); margin: 40px 0; }
+    .article-body img { max-width: 100%; height: auto; }
+    .article-body code { font-family: var(--font-mono, monospace); font-size: 0.9em; background: var(--color-bg-alt, #f5f2ee); padding: 2px 6px; border-radius: 4px; }
+
+    .article-foot { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--color-border); text-align: center; }
+
+    .article-state { text-align: center; padding: 48px 0; color: var(--color-text-light); }
+
+    @media (max-width: 600px) {
+      .article { padding: 32px 18px 64px; }
+      .article-body { font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="page-loader"><div class="loader-spinner"></div></div>
+
+  <!-- Header (generated by js/nav.js) -->
+  <header class="header"></header>
+
+  <main class="article-page">
+    <article class="article">
+      <div class="article-hero">
+        <a class="article-hero__back" href="journal.html">&larr; The Scent Journal</a>
+        <p class="article-hero__tag" data-article="tag"></p>
+        <h1 class="article-hero__title" data-article="title">Loading&hellip;</h1>
+        <p class="article-hero__byline" data-article="byline"></p>
+      </div>
+      <figure class="article-hero__cover" data-article="cover"><!--ARTICLE_COVER--></figure>
+      <div class="article-body" data-article="body"><!--ARTICLE_BODY--></div>
+      <div class="article-foot">
+        <a class="btn btn--outline-dark" href="journal.html">&larr; Back to the Journal</a>
+      </div>
+    </article>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer"></footer>
+
+  <!-- Cart Panel -->
+  <div class="cart-overlay"></div>
+  <div class="cart-panel" aria-label="Shopping cart" role="dialog">
+    <div class="cart-panel__header">
+      <h3>Your Selection</h3>
+      <button class="cart-panel__close" aria-label="Close cart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="js-cart-nudge"></div>
+    <div class="cart-panel__items"></div>
+    <div class="cart-panel__footer">
+      <div class="cart-panel__total">
+        <span>Subtotal</span>
+        <span class="cart-panel__total-amount">R0</span>
+      </div>
+      <a href="cart.html" class="btn btn--dark btn--full" style="margin-bottom:8px;">View Cart</a>
+      <a href="checkout.html" class="btn btn--primary btn--full">Checkout</a>
+    </div>
+  </div>
+
+  <button class="back-to-top" aria-label="Back to top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
+  </button>
+
+  <script src="js/app.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/footer.js"></script>
+  <script src="js/cookie-consent.js"></script>
+  <script src="js/content.js"></script>
+  <script src="js/journal-article.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/header.js"></script>
+</body>
+</html>

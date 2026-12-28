@@ -11,6 +11,11 @@ import { useAuth } from '../context/AuthContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { getChartColors } from '../utils/chartTheme';
 import { KpiCard } from '../components/KpiCard';
+import { WorkspaceHero } from '../components/WorkspaceHero';
+import { WorkspaceCard } from '../components/WorkspaceCard';
+import { WorkspaceTabs } from '../components/WorkspaceTabs';
+import { WorkspaceFields } from '../components/WorkspaceFields';
+import { useHashTab } from '../hooks/useHashTab';
 import {
   Wallet,
   ShoppingCart,
@@ -26,7 +31,12 @@ import {
   ShoppingBag,
   Star,
   AlertTriangle,
-  Ban
+  Ban,
+  LayoutDashboard,
+  TrendingUp,
+  Gauge,
+  Activity,
+  ArrowRight
 } from 'lucide-react';
 import { Line } from 'react-chartjs-2';
 import {
@@ -58,6 +68,15 @@ const PERIOD_OPTIONS = [
   { value: 'ytd', label: 'Year to date' },
 ];
 
+// Workspace tabs — same pattern as Settings: each tab shows its own stack of
+// collapsible cards. The active tab is kept in the URL hash (#orders etc.).
+const TABS = [
+  { id: 'performance', label: 'Performance', icon: TrendingUp },
+  { id: 'orders', label: 'Orders & Activity', icon: ShoppingCart },
+  { id: 'products', label: 'Products & Stock', icon: Package },
+  { id: 'customers', label: 'Customers', icon: Users },
+];
+
 function daysForPeriod(period) {
   if (period === 'ytd') {
     const start = new Date(new Date().getFullYear(), 0, 1);
@@ -78,6 +97,9 @@ export function Dashboard() {
   const { showMessage } = useMessaging();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [activeTab, setActiveTab, tabsScrollRef] = useHashTab(TABS, TABS[0].id);
+  const [collapsed, setCollapsed] = useState({});
+  const toggle = (id) => setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }));
   const { appearance } = useAppearance();
   // AppearanceProvider applies its <html> classes in a useLayoutEffect, which
   // React guarantees flushes before this component's (passive) useEffect —
@@ -227,300 +249,399 @@ export function Dashboard() {
 
   if (loading) return <LoadingState label="Loading dashboard..." />;
 
+  const firstName = (user?.name || 'Administrator').split(' ')[0];
+  const periodLabel = (PERIOD_OPTIONS.find((o) => o.value === period)?.label || '').toLowerCase();
+  const retention = analytics?.retention;
+  const topProducts = analytics?.topProducts || [];
+
+  // Shared collapse wiring for every card on the page — same behaviour as the
+  // Settings cards (click the header to fold a card away).
+  const cardProps = (id) => ({
+    id,
+    bodyIdPrefix: 'dash-body',
+    collapsed: !!collapsed[id],
+    onToggle: () => toggle(id),
+  });
+
+  const linkButton = (label, to, primary = true) => (
+    <button type="button" className={`btn ${primary ? 'btn--primary' : 'btn--outline'}`} onClick={() => navigate(to)}>
+      <span>{label}</span> <ArrowRight size={14} />
+    </button>
+  );
+
   return (
-    <div className="dashboard-page">
-      <div className="page-head">
-        <div>
-          <ol className="crumbs"><li>Insight</li><li aria-current="page">Analytics overview</li></ol>
-          <h1>{greetingWord()}, <em>{(user?.name || 'Administrator').split(' ')[0]}</em></h1>
-          <p className="sub">
-            {DateTime.now().toFormat('cccc, d LLLL yyyy')} — {unfulfilled} order{unfulfilled === 1 ? '' : 's'} await fulfilment
-            {data.lowStock > 0 && <> and <AlertTriangle size={13} className="sub-icon" /> {data.lowStock} item{data.lowStock === 1 ? ' is' : 's are'} below reorder point</>}.
-          </p>
-        </div>
-        <div className="head-actions">
-          <label className="vh" htmlFor="range">Reporting period</label>
-          <select className="select" id="range" value={period} onChange={(e) => setPeriod(e.target.value)}>
-            {PERIOD_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-          <button type="button" className="btn-outline btn-sm" onClick={handleExport}>
-            <Download size={14} /> Export
-          </button>
-          <button type="button" className="btn-primary btn-sm" onClick={() => navigate('/products')}>
-            <Plus size={14} /> New product
-          </button>
-        </div>
+    <div className="ws-page">
+      <WorkspaceHero
+        icon={LayoutDashboard}
+        eyebrow="Business Overview"
+        title="Dashboard"
+        sub={`${greetingWord()}, ${firstName}. ${unfulfilled} ${unfulfilled === 1 ? 'order awaits' : 'orders await'} fulfilment.`}
+        note={`${DateTime.now().toFormat('cccc, d LLLL yyyy')} · ${data.lowStock > 0
+          ? `${data.lowStock} ${data.lowStock === 1 ? 'item is' : 'items are'} below reorder point`
+          : 'Stock levels are healthy'}`}
+      />
+
+      <div className="ws-list-actions">
+        <label className="vh" htmlFor="dash-period">Reporting period</label>
+        <select id="dash-period" className="form-input dash-period" value={period} onChange={(e) => setPeriod(e.target.value)}>
+          {PERIOD_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+        </select>
+        <button type="button" className="btn btn--outline" onClick={handleExport}>
+          <Download size={16} /> Export CSV
+        </button>
+        <button type="button" className="btn btn--primary" onClick={() => navigate('/products')}>
+          <Plus size={16} /> New Product
+        </button>
       </div>
 
-      <div className={`kpi-grid-responsive mb-6${analyticsLoading ? ' is-loading' : ''}`}>
-        <KpiCard
-          label="Net revenue"
-          value={`R ${data.revenue.toLocaleString()}`}
-          icon={<Wallet size={16} />}
-          delta={revenueGrowth === null
-            ? { direction: 'flat', value: '—' }
-            : { direction: revenueGrowth >= 0 ? 'up' : 'down', value: `${Math.abs(revenueGrowth)}%` }
-          }
-          footnote="vs. previous month"
-          sparkline={dailyRevenue}
-        />
-        <KpiCard
-          label="Orders"
-          value={data.orders.toLocaleString()}
-          icon={<ShoppingCart size={16} />}
-          delta={{ direction: 'flat', value: `${unfulfilled} unfulfilled` }}
-          sparkline={dailyOrders}
-        />
-        <KpiCard
-          label="Avg. order value"
-          value={`R ${Number(analytics?.revenue?.average || 0).toLocaleString()}`}
-          icon={<DollarSign size={16} />}
-          footnote="Across paid orders"
-          sparkline={dailyAOV}
-          sparkTone="mute"
-        />
-        <KpiCard
-          label="Stock value"
-          value={`R ${data.stockValue.toLocaleString()}`}
-          icon={<Package size={16} />}
-          delta={{ direction: data.lowStock > 0 ? 'down' : 'flat', value: `${data.lowStock} low · ${data.outOfStock} out` }}
-        />
-        <KpiCard
-          label="Total customers"
-          value={data.customers.toLocaleString()}
-          icon={<Users size={16} />}
-          footnote="Registered accounts"
-        />
-        <KpiCard
-          label="Low stock items"
-          value={String(data.lowStock)}
-          icon={<AlertTriangle size={16} />}
-          delta={{ direction: data.lowStock > 0 ? 'down' : 'flat', value: data.lowStock > 0 ? 'At or below reorder level' : 'Inventory healthy' }}
-        />
-        <KpiCard
-          label="Out of stock"
-          value={String(data.outOfStock)}
-          icon={<Ban size={16} />}
-          delta={{ direction: data.outOfStock > 0 ? 'down' : 'flat', value: 'Available stock at zero' }}
-        />
-      </div>
+      <WorkspaceTabs
+        tabs={TABS}
+        activeId={activeTab}
+        onChange={setActiveTab}
+        scrollRef={tabsScrollRef}
+        ariaLabel="Dashboard sections"
+        panelIdPrefix="dash-panel"
+      />
 
-      <div className="grid g-83 mb-6">
-        <section className="card">
-          <div className="card-head">
-            <div><h3>Revenue <em>trajectory</em></h3><p className="hint">Net of refunds and discounts · ZAR</p></div>
-          </div>
-          <div className="card-body">
-            <div style={{ aspectRatio: '16/5', minHeight: '200px' }}>
-              <Line
-                key={`${appearance.finish}-${appearance.accent}-${period}`}
-                data={revenueChartData}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  scales: {
-                    y: {
-                      grid: { color: chartColors.grid },
-                      ticks: { color: chartColors.textMuted }
-                    },
-                    x: {
-                      grid: { display: false },
-                      ticks: { color: chartColors.textMuted }
-                    }
-                  },
-                  plugins: {
-                    legend: {
-                      labels: { color: chartColors.heading }
-                    }
+      <div
+        className={`ws-stack${analyticsLoading ? ' dash-loading' : ''}`}
+        role="tabpanel"
+        id={`dash-panel-${activeTab}`}
+        aria-labelledby={`ws-tab-${activeTab}`}
+      >
+        {/* ── Performance ── */}
+        {activeTab === 'performance' && (
+          <>
+            <WorkspaceCard
+              {...cardProps('metrics')}
+              icon={Gauge}
+              title="Key Metrics"
+              subtitle="Revenue, orders, stock and customers at a glance"
+            >
+              <div className="kpi-grid-responsive">
+                <KpiCard
+                  label="Net revenue"
+                  value={`R ${data.revenue.toLocaleString()}`}
+                  icon={<Wallet size={16} />}
+                  delta={revenueGrowth === null
+                    ? { direction: 'flat', value: '—' }
+                    : { direction: revenueGrowth >= 0 ? 'up' : 'down', value: `${Math.abs(revenueGrowth)}%` }
                   }
-                }}
-              />
-            </div>
-          </div>
-        </section>
+                  footnote="vs. previous month"
+                  sparkline={dailyRevenue}
+                />
+                <KpiCard
+                  label="Orders"
+                  value={data.orders.toLocaleString()}
+                  icon={<ShoppingCart size={16} />}
+                  delta={{ direction: 'flat', value: `${unfulfilled} unfulfilled` }}
+                  sparkline={dailyOrders}
+                />
+                <KpiCard
+                  label="Avg. order value"
+                  value={`R ${Number(analytics?.revenue?.average || 0).toLocaleString()}`}
+                  icon={<DollarSign size={16} />}
+                  footnote="Across paid orders"
+                  sparkline={dailyAOV}
+                  sparkTone="mute"
+                />
+                <KpiCard
+                  label="Stock value"
+                  value={`R ${data.stockValue.toLocaleString()}`}
+                  icon={<Package size={16} />}
+                  delta={{ direction: data.lowStock > 0 ? 'down' : 'flat', value: `${data.lowStock} low · ${data.outOfStock} out` }}
+                />
+                <KpiCard
+                  label="Total customers"
+                  value={data.customers.toLocaleString()}
+                  icon={<Users size={16} />}
+                  footnote="Registered accounts"
+                />
+                <KpiCard
+                  label="Low stock items"
+                  value={String(data.lowStock)}
+                  icon={<AlertTriangle size={16} />}
+                  delta={{ direction: data.lowStock > 0 ? 'down' : 'flat', value: data.lowStock > 0 ? 'At or below reorder level' : 'Inventory healthy' }}
+                />
+                <KpiCard
+                  label="Out of stock"
+                  value={String(data.outOfStock)}
+                  icon={<Ban size={16} />}
+                  delta={{ direction: data.outOfStock > 0 ? 'down' : 'flat', value: 'Available stock at zero' }}
+                />
+              </div>
+            </WorkspaceCard>
 
-        <section className="card">
-          <div className="card-head"><div><h3><PieChart size={16} className="card-head-ic" /> Order <em>status</em></h3><p className="hint">Share of all orders</p></div></div>
-          <div className="card-body">
-            <div className="bars">
-              {funnel.map((f) => {
-                const pct = data.orders > 0 ? Math.round((f.count / data.orders) * 100) : 0;
-                return (
-                  <div key={f.status} className="bar-row">
-                    <span className="lbl"><StatusBadge tone={STATUS_TONE[f.status] || 'neutral'} label={f.status?.toUpperCase()} /></span>
-                    <span className="bar-track"><span className="bar-fill" style={{ width: `${pct}%` }} role="img" aria-label={`${pct} percent`} /></span>
-                    <span className="num">{f.count}</span>
-                  </div>
-                );
-              })}
-              {funnel.length === 0 && <EmptyState title="No orders yet" description="Order status breakdown will appear here once orders start coming in." />}
-            </div>
-            {analytics?.retention?.rate != null && (
-              <ul className="stat-list" style={{ marginTop: 'var(--sp-6)' }}>
-                <li>Repeat purchase rate <span className="v">{analytics.retention.rate}%</span></li>
-                <li>Active customers ({period === 'ytd' ? 'YTD' : `${daysForPeriod(period)}d`}) <span className="v">{analytics.retention.activeCustomers}</span></li>
-                <li>Total customers <span className="v">{data.customers.toLocaleString()}</span></li>
-              </ul>
-            )}
-          </div>
-        </section>
-      </div>
-
-      <div className="grid g-83 mb-6">
-        <section className="card">
-          <div className="card-head"><div><h3>Best-selling <em>fragrances</em></h3><p className="hint">All time, by units sold</p></div></div>
-          <div className="card-body flush">
-            <div className="t-scroll">
-              <table className="tbl">
-                <caption className="vh">Best-selling products by units and revenue</caption>
-                <thead><tr><th scope="col">Product</th><th scope="col">SKU</th><th scope="col" className="num">Units</th><th scope="col" className="num">Revenue</th></tr></thead>
-                <tbody>
-                  {(analytics?.topProducts || []).map((p) => (
-                    <tr key={p.variantId || p.sku || p.name}>
-                      <td><span className="mono-thumb" aria-hidden="true">{p.name?.charAt(0) || '?'}</span> {p.name}</td>
-                      <td className="mono">{p.sku}</td>
-                      <td className="num">{p.totalUnits}</td>
-                      <td className="num strong">R {Number(p.totalRevenue).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {(!analytics?.topProducts || analytics.topProducts.length === 0) && (
-                <EmptyState title="Not enough sales yet" description="Top products appear once orders start coming in." />
+            <WorkspaceCard
+              {...cardProps('revenue')}
+              icon={Wallet}
+              title="Revenue Trajectory"
+              subtitle="Daily revenue, net of refunds and discounts · ZAR"
+              footer={(
+                <button type="button" className="btn btn--outline" onClick={handleExport}>
+                  <Download size={14} /> Export CSV
+                </button>
               )}
-            </div>
-          </div>
-        </section>
+            >
+              <div className="dash-chart">
+                <Line
+                  key={`${appearance.finish}-${appearance.accent}-${period}`}
+                  data={revenueChartData}
+                  options={{
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                      y: {
+                        grid: { color: chartColors.grid },
+                        ticks: { color: chartColors.textMuted }
+                      },
+                      x: {
+                        grid: { display: false },
+                        ticks: { color: chartColors.textMuted }
+                      }
+                    },
+                    plugins: {
+                      legend: {
+                        labels: { color: chartColors.heading }
+                      }
+                    }
+                  }}
+                />
+              </div>
+            </WorkspaceCard>
 
-        <section className="card">
-          <div className="card-head"><div><h3>Live <em>activity</em></h3></div><span className="pill ok">Live</span></div>
-          <div className="card-body flush">
-            <ul className="feed">
-              {activity.map((item) => (
-                <li key={item.id}>
-                  <span className="fi" aria-hidden="true">{item.icon}</span>
-                  <span className="ft">{item.text}</span>
-                  <time dateTime={item.time}>{DateTime.fromISO(item.time).toRelative()}</time>
-                </li>
-              ))}
-              {activity.length === 0 && <EmptyState title="No recent activity" description="Orders and testimonials will appear here as they come in." />}
-            </ul>
-          </div>
-        </section>
-      </div>
-
-      <div className="dashboard-charts-grid">
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-            <Zap size={20} color="var(--y-base)" />
-            <h3 style={{ margin: 0 }}>Predictive Replenishment</h3>
-          </div>
-          <div className="notif-list">
-             {data.predictions.map((p, idx) => (
-               <div key={idx} className="notif-item" style={{ borderLeft: p.daysRemaining < 10 ? '3px solid var(--error)' : '3px solid var(--y-base)' }}>
-                  <p style={{ fontWeight: 400 }}>{p.productName} ({p.size})</p>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Out of stock in approx. <strong>{p.daysRemaining} days</strong> ({new Date(p.predictionDate).toLocaleDateString()})
-                  </p>
-               </div>
-             ))}
-             {data.predictions.length === 0 && <EmptyState title="Not enough data yet" description="Predictions appear once there's enough sales history to model." />}
-          </div>
-        </div>
-
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-            <Users size={20} color="var(--y-base)" />
-            <h3 style={{ margin: 0 }}>Customer Retention</h3>
-          </div>
-           {analytics?.retention?.rate === null || analytics?.retention == null ? (
-             <EmptyState title="Not enough data yet" description="Retention appears once repeat customers start ordering." />
-           ) : (
-             <div style={{ padding: '24px', textAlign: 'center' }}>
-                <div style={{ width: '120px', height: '120px', borderRadius: '50%', border: '8px solid var(--y-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px', fontSize: '1.5rem', fontFamily: 'var(--f-display)', fontWeight: 400 }}>
-                   {analytics.retention.rate}%
+            <WorkspaceCard
+              {...cardProps('status')}
+              icon={PieChart}
+              title="Order Status"
+              subtitle="Share of all orders by fulfilment stage"
+              headerRight={unfulfilled > 0 ? <StatusBadge tone="warning" label={`${unfulfilled} to fulfil`} /> : null}
+              footer={linkButton('View Orders', '/orders')}
+            >
+              {funnel.length === 0 ? (
+                <EmptyState title="No orders yet" description="Order status breakdown will appear here once orders start coming in." />
+              ) : (
+                <div className="dash-bars">
+                  {funnel.map((f) => {
+                    const pct = data.orders > 0 ? Math.round((f.count / data.orders) * 100) : 0;
+                    return (
+                      <div key={f.status} className="dash-bar-row">
+                        <span className="dash-bar-label"><StatusBadge tone={STATUS_TONE[f.status] || 'neutral'} label={f.status?.toUpperCase()} /></span>
+                        <span className="dash-bar-track"><span className="dash-bar-fill" style={{ width: `${pct}%` }} role="img" aria-label={`${pct} percent`} /></span>
+                        <span className="dash-bar-num">{f.count}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-                  {analytics.retention.rate}% of customers in the selected period are returning purchasers ({analytics.retention.returning} of {analytics.retention.activeCustomers}).
-                </p>
-             </div>
-           )}
-        </div>
-      </div>
+              )}
+            </WorkspaceCard>
+          </>
+        )}
 
-      <div className="dashboard-charts-grid">
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-            <ListOrdered size={20} color="var(--y-base)" />
-            <h3 style={{ margin: 0 }}>Recent Orders</h3>
-          </div>
-          <DataTable
-            columns={[
-              { key: 'id', label: 'Order', render: (val) => <span style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>#{val.slice(0, 8).toUpperCase()}</span> },
-              { key: 'customer', label: 'Customer', render: (val) => val?.name || val?.email || 'Guest' },
-              { key: 'totalAmount', label: 'Total', render: (val) => `R${Number(val).toLocaleString()}` },
-              { key: 'status', label: 'Status', render: (val) => <StatusBadge tone={STATUS_TONE[val] || 'neutral'} label={val?.toUpperCase()} /> },
-              { key: 'createdAt', label: 'Date', render: (val) => new Date(val).toLocaleDateString() },
-            ]}
-            data={recentOrders}
-            emptyState={<EmptyState title="No orders yet" description="New orders will appear here as they come in." />}
-            mobileCardRenderer={(o) => (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+        {/* ── Orders & Activity ── */}
+        {activeTab === 'orders' && (
+          <>
+            <WorkspaceCard
+              {...cardProps('recent')}
+              icon={ListOrdered}
+              title="Recent Orders"
+              subtitle="The six most recent orders across all channels"
+              footer={linkButton('View All Orders', '/orders')}
+            >
+              <DataTable
+                columns={[
+                  { key: 'id', label: 'Order', render: (val) => <span className="dash-mono">#{val.slice(0, 8).toUpperCase()}</span> },
+                  { key: 'customer', label: 'Customer', render: (val) => val?.name || val?.email || 'Guest' },
+                  { key: 'totalAmount', label: 'Total', render: (val) => `R${Number(val).toLocaleString()}` },
+                  { key: 'status', label: 'Status', render: (val) => <StatusBadge tone={STATUS_TONE[val] || 'neutral'} label={val?.toUpperCase()} /> },
+                  { key: 'createdAt', label: 'Date', render: (val) => new Date(val).toLocaleDateString() },
+                ]}
+                data={recentOrders}
+                emptyState={<EmptyState title="No orders yet" description="New orders will appear here as they come in." />}
+                mobileCardRenderer={(o) => (
                   <div>
-                    <div style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.9rem', marginBottom: '2px' }}>#{o.id?.slice(0, 8).toUpperCase()}</div>
-                    <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{o.customer?.name || o.customer?.email || 'Guest'}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                      <div>
+                        <div style={{ fontFamily: 'var(--f-mono)', fontWeight: 600, fontSize: '.9rem', marginBottom: '2px' }}>#{o.id?.slice(0, 8).toUpperCase()}</div>
+                        <div style={{ fontSize: '.84rem', color: 'var(--text-primary)' }}>{o.customer?.name || o.customer?.email || 'Guest'}</div>
+                      </div>
+                      <StatusBadge tone={STATUS_TONE[o.status] || 'neutral'} label={o.status?.toUpperCase()} />
+                    </div>
+                    <div style={{ display: 'flex', gap: 'var(--sp-5)', fontSize: '.83rem', color: 'var(--text-secondary)' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(o.totalAmount).toLocaleString()}</span>
+                      <span style={{ color: 'var(--text-muted)' }}>{new Date(o.createdAt).toLocaleDateString()}</span>
+                    </div>
                   </div>
-                  <StatusBadge tone={STATUS_TONE[o.status] || 'neutral'} label={o.status?.toUpperCase()} />
-                </div>
-                <div style={{ display: 'flex', gap: 'var(--sp-5)', fontSize: '.83rem', color: 'var(--text-secondary)' }}>
-                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>R{Number(o.totalAmount).toLocaleString()}</span>
-                  <span style={{ color: 'var(--text-muted)' }}>{new Date(o.createdAt).toLocaleDateString()}</span>
-                </div>
-              </div>
-            )}
-          />
-        </div>
-      </div>
+                )}
+              />
+            </WorkspaceCard>
 
-      {!isAuditor && (
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '20px' }}>
-           <Mail size={20} color="var(--y-base)" />
-           <h3 style={{ margin: 0 }}>Abandoned Cart Recovery Opportunities</h3>
-        </div>
-        <DataTable
-          columns={[
-            { key: 'customer', label: 'Customer', render: (val) => val?.name || val?.email || 'Guest' },
-            { key: 'createdAt', label: 'Abandoned Since', render: (val) => new Date(val).toLocaleString() },
-            { key: 'totalAmount', label: 'Potential Value', render: (val) => `R${Number(val).toLocaleString()}` },
-            { key: 'items', label: 'Items', render: (val) => `${val.length} items` },
-          ]}
-          data={data.abandoned}
-          emptyState={<EmptyState title="No abandoned carts" description="Recoverable checkouts will appear here." />}
-          mobileCardRenderer={(order, _cols, actions) => (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
-                <div>
-                  <div style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>{order.customer?.name || order.customer?.email || 'Guest'}</div>
-                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(order.createdAt).toLocaleString()}</div>
+            {!isAuditor && (
+              <WorkspaceCard
+                {...cardProps('abandoned')}
+                icon={Mail}
+                title="Abandoned Cart Recovery"
+                subtitle={data.abandoned.length > 0
+                  ? `${data.abandoned.length} checkout${data.abandoned.length === 1 ? '' : 's'} you can still recover`
+                  : 'Checkouts started but never paid'}
+                headerRight={data.abandoned.length > 0 ? <StatusBadge tone="warning" label={`${data.abandoned.length} open`} /> : null}
+              >
+                <DataTable
+                  columns={[
+                    { key: 'customer', label: 'Customer', render: (val) => val?.name || val?.email || 'Guest' },
+                    { key: 'createdAt', label: 'Abandoned Since', render: (val) => new Date(val).toLocaleString() },
+                    { key: 'totalAmount', label: 'Potential Value', render: (val) => `R${Number(val).toLocaleString()}` },
+                    { key: 'items', label: 'Items', render: (val) => `${val.length} item${val.length === 1 ? '' : 's'}` },
+                  ]}
+                  data={data.abandoned}
+                  emptyState={<EmptyState title="No abandoned carts" description="Recoverable checkouts will appear here." />}
+                  mobileCardRenderer={(order, _cols, actions) => (
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)', marginBottom: 'var(--sp-3)' }}>
+                        <div>
+                          <div style={{ fontSize: '.84rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>{order.customer?.name || order.customer?.email || 'Guest'}</div>
+                          <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{new Date(order.createdAt).toLocaleString()}</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontWeight: 700, fontSize: '.9rem', color: 'var(--text-primary)' }}>R{Number(order.totalAmount).toLocaleString()}</div>
+                          <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{order.items?.length ?? 0} item{order.items?.length === 1 ? '' : 's'}</div>
+                        </div>
+                      </div>
+                      {actions && <div>{actions(order)}</div>}
+                    </div>
+                  )}
+                  actions={(order) => (
+                    <button type="button" className="btn btn--primary btn--sm" onClick={() => handleRecovery(order.id)}>
+                      <Mail size={14} /> Send Recovery Email
+                    </button>
+                  )}
+                />
+              </WorkspaceCard>
+            )}
+
+            <WorkspaceCard
+              {...cardProps('activity')}
+              icon={Activity}
+              title="Live Activity"
+              subtitle="Latest orders and testimonials, newest first"
+              headerRight={<StatusBadge tone="success" label="Live" />}
+            >
+              {activity.length === 0 ? (
+                <EmptyState title="No recent activity" description="Orders and testimonials will appear here as they come in." />
+              ) : (
+                <ul className="dash-feed">
+                  {activity.map((item) => (
+                    <li key={item.id}>
+                      <span className="dash-feed-icon" aria-hidden="true">{item.icon}</span>
+                      <span className="dash-feed-text">{item.text}</span>
+                      <time dateTime={item.time}>{DateTime.fromISO(item.time).toRelative()}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </WorkspaceCard>
+          </>
+        )}
+
+        {/* ── Products & Stock ── */}
+        {activeTab === 'products' && (
+          <>
+            <WorkspaceCard
+              {...cardProps('bestsellers')}
+              icon={ShoppingBag}
+              title="Best-Selling Fragrances"
+              subtitle="All time, ranked by units sold"
+              footer={linkButton('Manage Products', '/products')}
+            >
+              <DataTable
+                columns={[
+                  { key: 'name', label: 'Product' },
+                  { key: 'sku', label: 'SKU', render: (val) => <span className="dash-mono">{val || '—'}</span> },
+                  { key: 'totalUnits', label: 'Units' },
+                  { key: 'totalRevenue', label: 'Revenue', render: (val) => `R${Number(val).toLocaleString()}` },
+                ]}
+                data={topProducts}
+                emptyState={<EmptyState title="Not enough sales yet" description="Top products appear once orders start coming in." />}
+                mobileCardRenderer={(p) => (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '.87rem', color: 'var(--text-primary)' }}>{p.name}</div>
+                      <div className="dash-mono" style={{ fontSize: '.74rem', color: 'var(--text-muted)' }}>{p.sku}</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: 700, fontSize: '.9rem', color: 'var(--text-primary)' }}>R{Number(p.totalRevenue).toLocaleString()}</div>
+                      <div style={{ fontSize: '.74rem', color: 'var(--text-muted)' }}>{p.totalUnits} units</div>
+                    </div>
+                  </div>
+                )}
+              />
+            </WorkspaceCard>
+
+            <WorkspaceCard
+              {...cardProps('replenish')}
+              icon={Zap}
+              title="Predictive Replenishment"
+              subtitle="Projected stock-outs based on recent sales velocity"
+              headerRight={data.predictions.some((p) => p.daysRemaining < 10)
+                ? <StatusBadge tone="error" label="Urgent" />
+                : null}
+              footer={linkButton('Open Inventory', '/inventory')}
+            >
+              <DataTable
+                columns={[
+                  { key: 'productName', label: 'Product' },
+                  { key: 'size', label: 'Size' },
+                  { key: 'daysRemaining', label: 'Stock Left', render: (val) => <StatusBadge tone={val < 10 ? 'error' : 'warning'} label={`${val} days`} /> },
+                  { key: 'predictionDate', label: 'Expected Stock-Out', render: (val) => new Date(val).toLocaleDateString() },
+                ]}
+                data={data.predictions}
+                emptyState={<EmptyState title="Not enough data yet" description="Predictions appear once there's enough sales history to model." />}
+                mobileCardRenderer={(p) => (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--sp-3)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: '.87rem', color: 'var(--text-primary)' }}>{p.productName} ({p.size})</div>
+                      <div style={{ fontSize: '.74rem', color: 'var(--text-muted)' }}>Out of stock around {new Date(p.predictionDate).toLocaleDateString()}</div>
+                    </div>
+                    <StatusBadge tone={p.daysRemaining < 10 ? 'error' : 'warning'} label={`${p.daysRemaining} days`} />
+                  </div>
+                )}
+              />
+            </WorkspaceCard>
+          </>
+        )}
+
+        {/* ── Customers ── */}
+        {activeTab === 'customers' && (
+          <WorkspaceCard
+            {...cardProps('retention')}
+            icon={Users}
+            title="Customer Retention"
+            subtitle={`Repeat purchasing over the ${periodLabel}`}
+            footer={linkButton('View Customers', '/customers')}
+          >
+            {retention?.rate == null ? (
+              <EmptyState title="Not enough data yet" description="Retention appears once repeat customers start ordering." />
+            ) : (
+              <>
+                <div className="dash-fields-4">
+                  <WorkspaceFields items={[
+                    { label: 'Repeat purchase rate', value: `${retention.rate}%` },
+                    { label: 'Returning customers', value: retention.returning },
+                    { label: `Active customers (${period === 'ytd' ? 'YTD' : `${daysForPeriod(period)}d`})`, value: retention.activeCustomers },
+                    { label: 'Registered customers', value: data.customers.toLocaleString() },
+                  ]} />
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontWeight: 700, fontSize: '.9rem', color: 'var(--text-primary)' }}>R{Number(order.totalAmount).toLocaleString()}</div>
-                  <div style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{order.items?.length ?? 0} items</div>
+                <div className="ws-info-box">
+                  <Users size={14} />
+                  <span>
+                    {retention.rate}% of customers who ordered in the {periodLabel} are returning purchasers ({retention.returning} of {retention.activeCustomers}).
+                  </span>
                 </div>
-              </div>
-              {actions && <div>{actions(order)}</div>}
-            </div>
-          )}
-          actions={(order) => (
-            <button className="btn btn--primary btn--sm" onClick={() => handleRecovery(order.id)}>
-              Send Recovery Email
-            </button>
-          )}
-        />
+              </>
+            )}
+          </WorkspaceCard>
+        )}
       </div>
-      )}
 
       <style dangerouslySetInnerHTML={{ __html: `
         .vh {
@@ -528,105 +649,38 @@ export function Dashboard() {
           overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
         }
 
-        .dashboard-page .card { border-color: var(--border-low); }
-
-        .page-head {
-          display: flex; align-items: flex-end; justify-content: space-between;
-          gap: var(--sp-5); flex-wrap: wrap;
-          padding-bottom: var(--sp-5); margin-bottom: var(--sp-6);
-          border-bottom: 1px solid var(--border-low);
-        }
-        .page-head h1 { font-size: 2rem; }
-        .page-head .sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--text-muted); font-size: .9rem; margin-top: var(--sp-2); }
-        .sub-icon { color: var(--warning); vertical-align: -2px; margin: 0 2px; }
-        .crumbs { display: flex; align-items: center; gap: var(--sp-2); font-size: .72rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 var(--sp-3); padding: 0; }
-        .crumbs li { list-style: none; display: flex; align-items: center; gap: var(--sp-2); }
-        .crumbs li + li::before { content: "/"; color: var(--border-strong); }
-        .crumbs [aria-current] { color: var(--y-base); }
-        .head-actions { display: flex; align-items: center; gap: var(--sp-3); }
-
-        .select {
-          height: var(--tap); padding: 0 36px 0 var(--sp-4);
-          background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: var(--r);
-          color: var(--text-primary); font-family: var(--f-body); font-weight: 300; font-size: .86rem;
-          appearance: none;
-          background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-          background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
-          background-size: 5px 5px; background-repeat: no-repeat;
-        }
-        .select:hover { border-color: var(--border-strong); }
-        .select:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus)); }
-
-        .btn-primary, .btn-outline {
-          display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
-          min-height: var(--tap); padding: 0 var(--sp-5);
-          border-radius: var(--r); font-size: .86rem; font-weight: 400;
-          letter-spacing: .06em; text-transform: uppercase;
-          border: 1px solid transparent; cursor: pointer;
-          transition: all var(--t-fast) var(--ease); white-space: nowrap;
-        }
-        .btn-primary { background: var(--y-base); color: var(--text-inverse); font-weight: 500; }
-        .btn-primary:hover { background: var(--y-hover); box-shadow: 0 6px 22px rgba(var(--y-rgb), .3); }
-        .btn-outline { border-color: var(--border-strong); color: var(--text-primary); background: none; }
-        .btn-outline:hover { border-color: var(--y-base); background: var(--y-base); color: var(--text-inverse); }
-        .btn-sm { min-height: 36px; padding: 0 var(--sp-4); font-size: .74rem; }
-        .btn-primary:focus-visible, .btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--y-glow, var(--color-border-focus)); }
-
-        .g-83 { display: grid; gap: var(--sp-5); grid-template-columns: 2.1fr 1fr; }
-        .mb-6 { margin-bottom: var(--sp-6); }
-        .is-loading { opacity: .55; pointer-events: none; transition: opacity var(--t-fast) var(--ease); }
-        @media (max-width: 1180px) { .g-83 { grid-template-columns: 1fr; } }
-
-        .card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-5) var(--sp-5) var(--sp-4); border-bottom: 1px solid var(--border-low); flex-wrap: wrap; }
-        .card-head h3 { font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
-        .card-head-ic { color: var(--y-base); }
-        .card-head .hint { font-size: .76rem; color: var(--text-muted); margin-top: 2px; }
-        .card-body.flush { padding: 0; }
-
-        .bars { display: flex; flex-direction: column; gap: var(--sp-4); }
-        .bar-row { display: grid; grid-template-columns: 130px 1fr 50px; align-items: center; gap: var(--sp-4); font-size: .84rem; }
-        .bar-track { height: 8px; background: var(--bg-elevated); border-radius: var(--r-pill); overflow: hidden; }
-        .bar-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--y-dark), var(--y-base)); border-radius: var(--r-pill); }
-        .bar-row .num { text-align: right; font-family: var(--f-mono); font-size: .8rem; color: var(--text-muted); }
-        .bar-row .lbl { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-        .stat-list { list-style: none; margin: 0; padding: 0; }
-        .stat-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border-low); font-size: .86rem; color: var(--text-secondary); }
-        .stat-list li:last-child { border-bottom: 0; }
-        .stat-list .v { font-family: var(--f-mono); color: var(--text-primary); font-size: .88rem; }
-
-        .tbl { width: 100%; border-collapse: collapse; }
-        .tbl th { text-align: left; font-weight: 400; font-size: .66rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border-default); white-space: nowrap; background: var(--bg-section); }
-        .tbl th.num, .tbl td.num { text-align: right; }
-        .tbl td { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border-low); color: var(--text-secondary); vertical-align: middle; }
-        .tbl tbody tr:hover { background: rgba(var(--y-rgb), .03); }
-        .tbl tbody tr:last-child td { border-bottom: 0; }
-        .tbl .strong { color: var(--text-primary); }
-        .tbl .num, .tbl .mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: .83rem; }
-        .mono-thumb {
-          display: inline-grid; place-items: center; width: 28px; height: 28px;
-          border-radius: 50%;
-          background: linear-gradient(160deg, rgba(var(--y-rgb), .18), rgba(var(--y-rgb), .04));
-          font-family: var(--f-display); font-size: .85rem; color: var(--y-light);
-          margin-right: 8px; vertical-align: middle;
+        /* Period picker sits in the page action row beside the buttons. */
+        .dash-period { min-height: 44px; }
+        @media (min-width: 640px) {
+          .dash-period { width: auto; min-width: 180px; min-height: 40px; height: 40px; }
         }
 
-        .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: var(--r-pill); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; border: 1px solid; white-space: nowrap; }
-        .pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
-        .pill.ok { color: var(--success); border-color: rgba(var(--ok-rgb), .4); background: rgba(var(--ok-rgb), .09); }
+        .dash-loading { opacity: .55; pointer-events: none; transition: opacity var(--t-fast) var(--ease); }
 
-        .feed { list-style: none; margin: 0; padding: 0; }
-        .feed li { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border-low); }
-        .feed li:last-child { border-bottom: 0; }
-        .feed .fi { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgba(var(--y-rgb), .08); color: var(--y-base); }
-        .feed .ft { flex: 1; min-width: 0; font-size: .86rem; color: var(--text-secondary); line-height: 1.45; }
-        .feed .ft b { color: var(--text-primary); font-weight: 400; }
-        .feed time { font-family: var(--f-mono); font-size: .7rem; color: var(--text-muted); white-space: nowrap; }
+        .dash-chart { position: relative; height: 280px; }
+        @media (max-width: 480px) { .dash-chart { height: 220px; } }
 
-        .dashboard-charts-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; margin-bottom: 24px; }
-        .dashboard-charts-grid > .card { min-width: 0; }
-        @media (max-width: 900px) {
-          .dashboard-charts-grid { grid-template-columns: 1fr; }
+        .dash-mono { font-family: var(--f-mono); font-size: .8rem; }
+
+        .dash-bars { display: flex; flex-direction: column; gap: var(--sp-4); }
+        .dash-bar-row { display: grid; grid-template-columns: 130px 1fr 50px; align-items: center; gap: var(--sp-4); font-size: .84rem; }
+        .dash-bar-track { height: 8px; background: var(--bg-elevated); border-radius: var(--r-pill); overflow: hidden; }
+        .dash-bar-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--y-dark), var(--y-base)); border-radius: var(--r-pill); }
+        .dash-bar-num { text-align: right; font-family: var(--f-mono); font-size: .8rem; color: var(--text-muted); }
+        .dash-bar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        @media (max-width: 480px) { .dash-bar-row { grid-template-columns: 100px 1fr 36px; gap: var(--sp-3); } }
+
+        .dash-feed { list-style: none; margin: 0; padding: 0; }
+        .dash-feed li { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border-low); }
+        .dash-feed li:first-child { padding-top: 0; }
+        .dash-feed li:last-child { border-bottom: 0; padding-bottom: 0; }
+        .dash-feed-icon { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: rgba(var(--y-rgb), .08); color: var(--y-base); }
+        .dash-feed-text { flex: 1; min-width: 0; font-size: .86rem; color: var(--text-secondary); line-height: 1.45; }
+        .dash-feed-text b { color: var(--text-primary); font-weight: 500; }
+        .dash-feed time { font-family: var(--f-mono); font-size: .7rem; color: var(--text-muted); white-space: nowrap; }
+
+        @media (min-width: 1024px) {
+          .dash-fields-4 .ws-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         }
       `}} />
     </div>

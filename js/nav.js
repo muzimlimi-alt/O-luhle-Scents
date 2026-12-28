@@ -35,7 +35,7 @@
     },
     { href: 'sale.html', label: 'Sale', match: ['sale.html'] },
     { href: 'discover.html', label: 'Discover', match: ['discover.html'] },
-    { href: 'journal.html', label: 'Journal', match: ['journal.html', 'guide.html'] },
+    { href: 'journal.html', label: 'Journal', match: ['journal.html', 'journal-article.html', 'guide.html'] },
     { href: 'quotes.html', label: 'Professional', match: ['quotes.html'] },
     { href: 'track.html', label: 'Track Order', match: ['track.html'] },
   ];

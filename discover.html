@@ -450,6 +450,51 @@
   (function () {
     'use strict';
 
+    // The scent-family step lists the fragrance families managed under
+    // Catalog → Scent Discovery: each one switched on for the quiz that has
+    // live products, in the admin's order, so no answer leads to an empty
+    // shop. The cards in the HTML above are the fallback if the list can't
+    // be loaded. Clicks are handled on the options container, so swapping
+    // the cards needs no new listeners.
+    (function loadQuizFamilies() {
+      var wrap = document.querySelector('.quiz-options[data-key="scentFamily"]');
+      if (!wrap || !window.fetch) return;
+      var ICONS = {
+        floral: 0x1F338, woody: 0x1F333, oriental: 0x1F31E, fresh: 0x1F343, fruity: 0x1F347,
+        aquatic: 0x1F30A, herbal: 0x1F33F, chypre: 0x1F48E, citrus: 0x1F34B, gourmand: 0x1F36B
+      };
+      fetch('/api/scent-discovery/families')
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          var families = ((data && data.families) || []).filter(function (f) { return f.products > 0; });
+          // Keep the fallback cards if nothing comes back, or if a visitor
+          // has already picked one.
+          if (!families.length || wrap.querySelector('.quiz-option.selected')) return;
+          wrap.innerHTML = '';
+          families.forEach(function (f) {
+            var card = document.createElement('div');
+            card.className = 'quiz-option';
+            card.setAttribute('data-value', f.name);
+            var icon = document.createElement('span');
+            icon.className = 'quiz-option__icon';
+            icon.textContent = String.fromCodePoint(ICONS[String(f.name).toLowerCase()] || 0x2728);
+            var label = document.createElement('div');
+            label.className = 'quiz-option__label';
+            label.textContent = f.name;
+            card.appendChild(icon);
+            card.appendChild(label);
+            if (f.description) {
+              var desc = document.createElement('div');
+              desc.className = 'quiz-option__desc';
+              desc.textContent = f.description;
+              card.appendChild(desc);
+            }
+            wrap.appendChild(card);
+          });
+        })
+        .catch(function () { /* keep the fallback cards */ });
+    }());
+
     var STEPS = document.querySelectorAll('.quiz-step');
     var TOTAL = STEPS.length;
     var current = 0;

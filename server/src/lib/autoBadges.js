@@ -1,102 +1,127 @@
 import prisma from './prisma.js'
 import { newArrivalWhere, SALES_STATUSES, salesSince } from './merchandising.js'
+import { getBadgeRules } from './merchRules.js'
 
 const BADGE_CACHE_TTL = 5 * 60 * 1000
 let badgeCache = null
 let badgeCacheTime = 0
 
+const FAMILY_LABELS = {
+  PERFUME: 'perfumes',
+  CANDLE: 'candles',
+  BATH_SALT: 'bath salts',
+  GIFT_SET: 'gift sets',
+  HOME_FRAGRANCE: 'home fragrances',
+  ACCESSORY: 'accessories',
+}
+
+// What the automatic badges are worked out from, over the rules' windows:
+// paid-for units and revenue per product in the sales window (the same sales
+// rule as the sales-ranked sorts, see lib/merchandising.js), wishlist saves,
+// and which products count as new (the homepage New Arrivals rule).
+async function loadBadgeSignals(now, rules) {
+  const since = salesSince(new Date(now), rules.salesWindowDays)
+  const [salesData, wishlistData, newProducts] = await Promise.all([
+    prisma.$queryRaw`
+      SELECT pv.product_id AS "productId", p.family,
+             COALESCE(SUM(oi.quantity), 0)::int AS "totalSold",
+             COALESCE(SUM(oi.quantity * oi.price_at_purchase), 0)::float AS "revenue"
+      FROM order_items oi
+      JOIN product_variants pv ON pv.id = oi.variant_id
+      JOIN orders o ON o.id = oi.order_id
+      JOIN products p ON p.id = pv.product_id
+      WHERE o.status = ANY(${SALES_STATUSES})
+        AND o.created_at >= ${since}
+      GROUP BY pv.product_id, p.family
+      ORDER BY "totalSold" DESC
+    `,
+    prisma.$queryRaw`
+      SELECT wi.product_id AS "productId", p.family, COUNT(*)::int AS "saves"
+      FROM wishlist_items wi
+      JOIN products p ON p.id = wi.product_id
+      GROUP BY wi.product_id, p.family
+      ORDER BY "saves" DESC
+    `,
+    prisma.product.findMany({
+      where: { status: 'ACTIVE', ...newArrivalWhere(new Date(now), rules.newDays) },
+      select: { id: true },
+    }),
+  ])
+  return { since, salesData, wishlistData, newIds: new Set(newProducts.map((p) => p.id)) }
+}
+
+// The badge rules (lib/merchRules.js) applied to those signals.
+//
+// Within each product family, the products that sold anything are ranked by
+// units. Bestseller: the top bestsellerTopPercent of that ranking (always at
+// least the top product, ties included) that also sold bestsellerMinUnits or
+// more. Popular: the rest of the top popularTopPercent with popularMinUnits
+// or more, or any product saved to popularMinSaves wishlists. New: launched
+// within newDays; it replaces Popular but never Bestseller.
+//
+// Returns { badges: Map id → { badge, reason }, ranks: Map id → { rank, of } }.
+function applyBadgeRules({ salesData, wishlistData, newIds }, rules) {
+  const badges = new Map()
+  const ranks = new Map()
+
+  const byFamily = new Map()
+  for (const r of salesData) {
+    if (!(r.totalSold > 0)) continue
+    const family = r.family || 'PERFUME'
+    if (!byFamily.has(family)) byFamily.set(family, [])
+    byFamily.get(family).push(r)
+  }
+
+  for (const [family, rows] of byFamily) {
+    rows.sort((a, b) => b.totalSold - a.totalSold)
+    const n = rows.length
+    const cutoff = (percent) => rows[Math.min(n, Math.max(1, Math.ceil((n * percent) / 100))) - 1].totalSold
+    const bestsellerCut = cutoff(rules.bestsellerTopPercent)
+    const popularCut = cutoff(rules.popularTopPercent)
+    const label = FAMILY_LABELS[family] || 'products'
+    let rank = 0
+    rows.forEach((r, i) => {
+      if (i === 0 || r.totalSold !== rows[i - 1].totalSold) rank = i + 1
+      ranks.set(r.productId, { rank, of: n })
+      const why = `#${rank} of ${n} ${label} by units sold (${r.totalSold} in ${rules.salesWindowDays} days)`
+      if (rules.bestsellerEnabled && r.totalSold >= bestsellerCut && r.totalSold >= rules.bestsellerMinUnits) {
+        badges.set(r.productId, { badge: 'BESTSELLER', reason: why })
+      } else if (rules.popularEnabled && r.totalSold >= popularCut && r.totalSold >= rules.popularMinUnits) {
+        badges.set(r.productId, { badge: 'POPULAR', reason: why })
+      }
+    })
+  }
+
+  if (rules.popularEnabled && rules.popularMinSaves > 0) {
+    for (const r of wishlistData) {
+      if (!badges.has(r.productId) && r.saves >= rules.popularMinSaves) {
+        badges.set(r.productId, { badge: 'POPULAR', reason: `Saved to ${r.saves} wishlists` })
+      }
+    }
+  }
+
+  if (rules.newEnabled) {
+    for (const id of newIds) {
+      const current = badges.get(id)
+      if (!current || current.badge === 'POPULAR') {
+        badges.set(id, { badge: 'NEW', reason: `Launched in the last ${rules.newDays} days` })
+      }
+    }
+  }
+
+  return { badges, ranks }
+}
+
 async function computeAutoBadges() {
   const now = Date.now()
   if (badgeCache && now - badgeCacheTime < BADGE_CACHE_TTL) return badgeCache
 
-  const since = salesSince(new Date(now))
+  const rules = await getBadgeRules()
+  const { badges } = applyBadgeRules(await loadBadgeSignals(now, rules), rules)
 
-  // Sales per product WITH its family, so we can rank within each category.
-  // Same sales rule as the sales-ranked sorts (see lib/merchandising.js).
-  const salesData = await prisma.$queryRaw`
-    SELECT pv.product_id AS "productId", p.family, COALESCE(SUM(oi.quantity), 0)::int AS "totalSold"
-    FROM order_items oi
-    JOIN product_variants pv ON pv.id = oi.variant_id
-    JOIN orders o ON o.id = oi.order_id
-    JOIN products p ON p.id = pv.product_id
-    WHERE o.status = ANY(${SALES_STATUSES})
-      AND o.created_at >= ${since}
-    GROUP BY pv.product_id, p.family
-    ORDER BY "totalSold" DESC
-  `
-
-  // Wishlist saves per product with family
-  const wishlistData = await prisma.$queryRaw`
-    SELECT wi.product_id AS "productId", p.family, COUNT(*)::int AS "saves"
-    FROM wishlist_items wi
-    JOIN products p ON p.id = wi.product_id
-    GROUP BY wi.product_id, p.family
-    ORDER BY "saves" DESC
-  `
-
-  // New products — same rule as the homepage New Arrivals section
-  const newProducts = await prisma.product.findMany({
-    where: { status: 'ACTIVE', ...newArrivalWhere(new Date(now)) },
-    select: { id: true },
-  })
-
-  const newSet = new Set(newProducts.map(p => p.id))
-
-  // Group sales by family to compute per-category thresholds
-  const salesByFamily = new Map()
-  for (const r of salesData) {
-    const fam = r.family || 'PERFUME'
-    if (!salesByFamily.has(fam)) salesByFamily.set(fam, [])
-    salesByFamily.get(fam).push(r)
-  }
-
-  const badges = new Map()
-
-  for (const [family, familySales] of salesByFamily) {
-    const sorted = familySales.filter(r => r.totalSold > 0).sort((a, b) => b.totalSold - a.totalSold)
-
-    const topThreshold = sorted.length >= 3
-      ? sorted[Math.max(0, Math.floor(sorted.length * 0.15) - 1)].totalSold
-      : 5
-    const popularThreshold = sorted.length >= 5
-      ? sorted[Math.max(0, Math.floor(sorted.length * 0.4) - 1)].totalSold
-      : 2
-
-    for (const r of sorted) {
-      if (r.totalSold >= topThreshold) {
-        badges.set(r.productId, 'BESTSELLER')
-      } else if (r.totalSold >= popularThreshold) {
-        badges.set(r.productId, 'POPULAR')
-      }
-    }
-  }
-
-  // Wishlist-based POPULAR — also per family
-  const wishByFamily = new Map()
-  for (const r of wishlistData) {
-    const fam = r.family || 'PERFUME'
-    if (!wishByFamily.has(fam)) wishByFamily.set(fam, [])
-    wishByFamily.get(fam).push(r)
-  }
-  for (const [family, familyWish] of wishByFamily) {
-    const minSaves = Math.max(2, Math.ceil(familyWish.length * 0.3))
-    for (const r of familyWish) {
-      if (!badges.has(r.productId) && r.saves >= minSaves) {
-        badges.set(r.productId, 'POPULAR')
-      }
-    }
-  }
-
-  // New: launched in the last 30 days (overrides popular, not bestseller)
-  for (const id of newSet) {
-    if (!badges.has(id) || badges.get(id) === 'POPULAR') {
-      badges.set(id, 'NEW')
-    }
-  }
-
-  badgeCache = badges
+  badgeCache = new Map([...badges].map(([id, b]) => [id, b.badge]))
   badgeCacheTime = now
-  return badges
+  return badgeCache
 }
 
 function invalidateBadgeCache() {
@@ -180,6 +205,8 @@ async function enrichProductsWithBadges(products) {
 
 export {
   computeAutoBadges,
+  loadBadgeSignals,
+  applyBadgeRules,
   invalidateBadgeCache,
   getProductBadge,
   enrichProductsWithBadges,

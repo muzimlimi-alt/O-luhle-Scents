@@ -142,6 +142,30 @@ export function collectionPage({ name, description, url, products }) {
   }
 }
 
+// The Scent Journal article: a BlogPosting. Author defaults to the brand as an
+// Organization when no byline was entered; dates/image are omitted when absent
+// rather than fabricated.
+export function article({ title, description, url, images, datePublished, dateModified, authorName }) {
+  return {
+    '@context': CONTEXT,
+    '@type': 'BlogPosting',
+    '@id': `${url}#article`,
+    headline: title,
+    url,
+    mainEntityOfPage: url,
+    ...(description ? { description } : {}),
+    ...(images && images.length ? { image: images } : {}),
+    inLanguage: BRAND.language,
+    isPartOf: { '@id': ids.website() },
+    publisher: { '@id': ids.organization() },
+    author: authorName
+      ? { '@type': 'Person', name: authorName }
+      : { '@type': 'Organization', name: BRAND.name, '@id': ids.organization() },
+    ...(datePublished ? { datePublished: new Date(datePublished).toISOString() } : {}),
+    ...(dateModified ? { dateModified: new Date(dateModified).toISOString() } : {}),
+  }
+}
+
 export function webPage({ name, description, url, dateModified, datePublished, type = 'WebPage' }) {
   return {
     '@context': CONTEXT,

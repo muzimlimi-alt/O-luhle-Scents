@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { DateTime } from 'luxon';
 import { productsApi, categoriesApi, testimonialsApi } from '../services/api';
 import {
@@ -145,6 +146,26 @@ export function Products() {
       .catch(() => { if (mounted) setPendingReviews([]); });
     return () => { mounted = false; };
   }, []);
+
+  // ?edit=<id> (from Catalog → Scent Discovery) opens that product's advanced
+  // editor, wherever it sits in the paged list.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const editId = searchParams.get('edit');
+  useEffect(() => {
+    if (!editId) return undefined;
+    let cancelled = false;
+    productsApi.get(editId)
+      .then((product) => {
+        if (cancelled || !product?.id) return;
+        setEditingProduct(product);
+        setIsModalOpen(true);
+      })
+      .catch(() => { if (!cancelled) showMessage('error', 'Product not found', 'That product could not be opened.'); })
+      .finally(() => {
+        if (!cancelled) setSearchParams((params) => { params.delete('edit'); return params; }, { replace: true });
+      });
+    return () => { cancelled = true; };
+  }, [editId, setSearchParams, showMessage]);
 
   const handleCreate = () => { setEditingProduct(null); setIsDrawerOpen(true); };
   const handleEdit = (product) => { setEditingProduct(product); setIsDrawerOpen(true); };

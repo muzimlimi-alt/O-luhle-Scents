@@ -1,8 +1,10 @@
 import { WorkspaceHero } from '../components/WorkspaceHero';
 import { WorkspaceTabs } from '../components/WorkspaceTabs';
 import { useHashTab } from '../hooks/useHashTab';
-import { EmptyState } from '../components/EmptyState';
-import { TrendingUp, Star, Sparkles } from 'lucide-react';
+import { BestsellersTab } from '../components/merchandising/BestsellersTab';
+import { FeaturedTab } from '../components/merchandising/FeaturedTab';
+import { TrendingUp, Star } from 'lucide-react';
+import '../styles/merchandising.css';
 
 const TABS = [
   { id: 'bestsellers', label: 'Bestsellers', icon: TrendingUp },
@@ -23,25 +25,9 @@ export function BestsellersAndFeatured() {
 
       <WorkspaceTabs tabs={TABS} activeId={activeTab} onChange={setActiveTab} scrollRef={scrollRef} ariaLabel="Bestsellers & Featured tabs" />
 
-      {activeTab === 'bestsellers' && (
-        <div style={{ padding: 'var(--sp-6, 24px) var(--sp-5, 20px)' }}>
-          <EmptyState
-            icon={<Sparkles size={40} style={{ color: 'var(--y-base)' }} />}
-            title="Coming soon"
-            description="Bestseller tracking and auto-ranking rules are being built. Products that meet your sales thresholds will be automatically promoted."
-          />
-        </div>
-      )}
-
-      {activeTab === 'featured' && (
-        <div style={{ padding: 'var(--sp-6, 24px) var(--sp-5, 20px)' }}>
-          <EmptyState
-            icon={<Sparkles size={40} style={{ color: 'var(--y-base)' }} />}
-            title="Coming soon"
-            description="Featured product pinning is being built. You'll be able to manually select which products appear in featured sections on the storefront."
-          />
-        </div>
-      )}
+      {/* Both tabs stay mounted, so unsaved edits survive a tab switch. */}
+      <div hidden={activeTab !== 'bestsellers'}><BestsellersTab /></div>
+      <div hidden={activeTab !== 'featured'}><FeaturedTab /></div>
     </div>
   );
 }

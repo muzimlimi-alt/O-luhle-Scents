@@ -606,7 +606,7 @@ export function Content() {
 
         {inActiveTab('new_arrivals') && (
           <SectionCard section={section('new_arrivals')}>
-            <p className="content-note">Even when switched on, this section only appears while a product has launched in the last 30 days.</p>
+            <p className="content-note">Even when switched on, this section only appears while something is new: launched within the New window set under Catalog → Bestsellers &amp; Featured (30 days unless you change it).</p>
             <Field label="Section Label" k="new_arrivals_label" placeholder="Recently Discovered" />
             <Field label="Section Heading" k="new_arrivals_heading" placeholder="New Arrivals" />
             <CharCountField label="Intro line" k="new_arrivals_text" max={200} placeholder={'The newest additions to the TOCA collection. Be among the first to discover them.'} />

@@ -24,7 +24,7 @@ const ORDER_KEY = 'homepage_section_order';
 const SECTIONS = [
   { id: 'features', name: 'Features strip', about: 'Four short promises under the hero.', tab: 'storefront' },
   { id: 'collections', name: 'Our Collections', about: 'The perfume, candle and bath salt cards.', tab: 'storefront' },
-  { id: 'new_arrivals', name: 'New Arrivals', about: 'Products launched in the last 30 days.', note: 'Only appears while something is new.', tab: 'storefront' },
+  { id: 'new_arrivals', name: 'New Arrivals', about: 'Recently launched products (the New window is set under Bestsellers & Featured).', note: 'Only appears while something is new.', tab: 'storefront' },
   { id: 'gifts', name: 'Gifted by TOCA', about: 'Gift sets and gift picks.', note: 'Shows "Discover Our Favourites" until 3 gift items are live.', tab: 'storefront' },
   { id: 'mood', name: 'Shop by Mood', about: 'Collections ticked for the homepage.', note: 'Only appears when a collection is ticked for the homepage.', tab: 'storefront' },
   { id: 'story', name: 'Our Story', about: 'The brand story and its two buttons.', tab: 'storefront' },

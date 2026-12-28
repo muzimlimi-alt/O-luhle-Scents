@@ -763,7 +763,7 @@ async function updateShopBanner() {
     if (shopState.family === 'new') {
       heading = site.new_arrivals_heading || 'New Arrivals';
       description = shopNewFallback
-        ? 'Nothing new has launched in the last 30 days, so here is the whole collection, newest first.'
+        ? 'Nothing new has launched recently, so here is the whole collection, newest first.'
         : site.new_arrivals_text || 'The newest additions to the TOCA collection. Be among the first to discover them.';
     }
     if (shopState.family === 'gift_set') {

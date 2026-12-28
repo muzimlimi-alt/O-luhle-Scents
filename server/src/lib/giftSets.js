@@ -27,6 +27,21 @@ const CONTENTS_INCLUDE = {
   },
 }
 
+/** Prisma filter: visitors only see gift sets inside their launch/retirement window. */
+export function giftSetWindow(now = new Date()) {
+  return {
+    OR: [
+      { family: { not: 'GIFT_SET' } },
+      {
+        AND: [
+          { OR: [{ launchDate: null }, { launchDate: { lte: now } }] },
+          { OR: [{ retirementDate: null }, { retirementDate: { gt: now } }] },
+        ],
+      },
+    ],
+  }
+}
+
 /** 'scheduled' | 'expired' | 'live' for a product's launch/retirement window. */
 export function scheduleState(product, now = new Date()) {
   if (product.launchDate && new Date(product.launchDate) > now) return 'scheduled'

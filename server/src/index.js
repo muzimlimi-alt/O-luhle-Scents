@@ -43,8 +43,11 @@ import adminPolicyRoutes from './routes/admin_policies.js'
 import backInStockRoutes from './routes/backInStock.js'
 import scentProfileRoutes from './routes/scentProfile.js'
 import bundleRoutes from './routes/bundles.js'
+import journalRoutes from './routes/journal.js'
 import adminShippingRoutes from './routes/admin_shipping.js'
 import promotionRoutes from './routes/promotions.js'
+import merchandisingRoutes from './routes/merchandising.js'
+import scentDiscoveryRoutes from './routes/scentDiscovery.js'
 import { requireRole, requireAdmin } from './middleware/auth.js'
 
 import { errorHandler } from './middleware/errorHandler.js'
@@ -162,12 +165,18 @@ app.use('/api/categories', categoryRoutes)
 // the router — unauthed only sees isActive=true), admin-gated inside the
 // router for mutations.
 app.use('/api/collections', collectionsRoutes)
+// The Scent Journal: public GET for the storefront blog (unauthed sees
+// PUBLISHED only), admin-gated mutations via requirePerm('journal', …).
+app.use('/api/journal', journalRoutes)
 // Catalogue imports: fine-grained permissions on each route via requirePerm
 // — admin and shop_manager handle extraction/review/import, staff can view,
 // auditor is read-only. Mount gate is the broad "any valid admin role" check
 // so non-admin tokens never reach the per-route permission matrix.
 app.use('/api/admin/catalogue', requireAdmin, adminCatalogueRoutes)
 app.use('/api/admin/shipping', requireAdmin, adminShippingRoutes)
+// Bestsellers & Featured: badge rules, leaderboard, featured pins
+// (requirePerm('products', …) on each route).
+app.use('/api/admin/merchandising', requireAdmin, merchandisingRoutes)
 app.use('/api/webhooks', webhookRoutes)
 app.use('/api/tracking', trackingRoutes)
 app.use('/api/quotes', quoteRoutes)
@@ -199,6 +208,9 @@ app.use('/api/admin/policies', requireAdmin, adminPolicyRoutes)
 app.use('/api/back-in-stock', backInStockRoutes)
 // Scent profile: customer-only
 app.use('/api/scent-profile', scentProfileRoutes)
+// Scent Discovery: public GET /families for the Discover quiz; everything
+// under /admin is gated per route with requirePerm('products', …).
+app.use('/api/scent-discovery', scentDiscoveryRoutes)
 // Bundles: public GET, admin POST
 app.use('/api/bundles', bundleRoutes)
 // Promotions: public sale/validate-code, admin CRUD gated per-route
@@ -227,6 +239,7 @@ app.use('/images', express.static(path.join(rootDir, 'images')))
 app.use('/images/newsletter', express.static(path.join(rootDir, 'images/newsletter')))
 app.use('/images/collections', express.static(path.join(rootDir, 'images/collections')))
 app.use('/images/campaigns', express.static(path.join(rootDir, 'images/campaigns')))
+app.use('/images/journal', express.static(path.join(rootDir, 'images/journal')))
 app.use('/assets', express.static(path.join(rootDir, 'assets')))
 // /extra intentionally NOT served — contains business-sensitive documents
 // (price lists, catalogues, internal docs). Access via admin file management only.

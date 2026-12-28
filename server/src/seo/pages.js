@@ -26,8 +26,19 @@ import {
   loadProductForSeo, productImageUrls, productPath,
 } from './catalogue.js'
 import { POLICY_SLUGS, buildRobotsTxt, buildSitemap } from './sitemap.js'
+import { journalPlainText } from '../lib/journalContent.js'
 
 const NOINDEX = 'noindex, follow'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Byline for a journal article's server-rendered <head>-complementary heading.
+function articleByline(a) {
+  const parts = []
+  if (a.authorName) parts.push(`By ${a.authorName}`)
+  if (a.publishedAt) parts.push(new Date(a.publishedAt).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }))
+  if (a.readMinutes) parts.push(`${a.readMinutes} min read`)
+  return parts.join(' · ')
+}
 // "Name | TOCA" — admin-written meta titles often already end with the
 // brand, so the suffix is only added when it's missing.
 export const title = (name) => {
@@ -201,6 +212,62 @@ export function createSeoRouter({ rootDir }) {
     const sale = await getSaleProducts({ page: 1, limit: 1 })
     const live = (sale?.total || sale?.products?.length || 0) > 0
     return applyHead(html, { canonical: absoluteUrl('/sale.html'), robots: live ? 'index, follow' : NOINDEX })
+  }))
+
+  // ── Scent Journal article detail ───────────────────────────────────────
+  router.get('/journal-article.html', render('journal-article.html', async (html, req, res) => {
+    const raw = (typeof req.query.slug === 'string' && req.query.slug.trim())
+      || (typeof req.query.id === 'string' && req.query.id.trim()) || ''
+    if (!raw) { res.redirect(301, '/journal.html'); return null }
+
+    const article = await prisma.journalArticle.findUnique({
+      where: UUID_RE.test(raw) ? { id: raw } : { slug: raw },
+    })
+    if (!article || article.status !== 'PUBLISHED') {
+      // DRAFT/missing → 404; ARCHIVED (retired) → 410 Gone. The shell still
+      // renders so client JS can show a friendly "not found" state.
+      const status = article?.status === 'ARCHIVED' ? 410 : 404
+      return { status, html: applyHead(html, { title: title('Article not found'), robots: NOINDEX }) }
+    }
+
+    const canonical = absoluteUrl(`/journal-article.html?slug=${encodeURIComponent(article.slug)}`)
+    const description = truncate(
+      article.metaDescription || article.excerpt || journalPlainText(article.bodyHtml) || `${article.title} — ${BRAND.name}.`,
+      160,
+    )
+    const images = article.coverImage ? [absoluteUrl(`/images/journal/${encodeURIComponent(article.coverImage)}`)] : []
+    const crumbs = [
+      { name: 'Home', path: '/' },
+      { name: 'The Scent Journal', path: '/journal.html' },
+      { name: article.title, path: `/journal-article.html?slug=${encodeURIComponent(article.slug)}` },
+    ]
+
+    let out = applyHead(html, {
+      title: title(article.metaTitle || article.title),
+      description,
+      canonical,
+      ogType: 'article',
+      ...(images[0] ? { image: images[0] } : {}),
+      removeJsonLdTypes: ['BreadcrumbList', 'BlogPosting'],
+      jsonLd: [
+        ld.article({
+          title: article.title, description, url: canonical, images,
+          datePublished: article.publishedAt, dateModified: article.updatedAt, authorName: article.authorName,
+        }),
+        ld.breadcrumbList(crumbs),
+      ],
+    })
+
+    // Fill the initial HTML so crawlers and no-JS visitors get the full story.
+    out = setElementText(out, '<p class="article-hero__tag" data-article="tag">', 'p', article.tag || '')
+    out = setElementText(out, '<h1 class="article-hero__title" data-article="title">', 'h1', article.title)
+    out = setElementText(out, '<p class="article-hero__byline" data-article="byline">', 'p', articleByline(article))
+    if (article.coverImage) {
+      out = out.replace('<!--ARTICLE_COVER-->', () =>
+        `<img src="/images/journal/${escapeHtml(encodeURIComponent(article.coverImage))}" alt="${escapeHtml(article.title)}" fetchpriority="high">`)
+    }
+    out = out.replace('<!--ARTICLE_BODY-->', () => article.bodyHtml || '')
+    return out
   }))
 
   // ── Policy pages (clean URLs) ───────────────────────────────────────────

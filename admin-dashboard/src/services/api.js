@@ -110,6 +110,7 @@ export const giftSetsApi = {
 
 export const productsApi = {
   list: (params) => api.get('/products', { params }),
+  get: (id) => api.get(`/products/${id}`),
   create: (data) => api.post('/products', data, { 
     headers: { 'Content-Type': 'multipart/form-data' } 
   }),
@@ -119,6 +120,29 @@ export const productsApi = {
   delete: (id) => api.delete(`/products/${id}`),
   getCuratedPairings: (id) => api.get(`/products/${id}/pairings/curated`),
   setPairings: (id, productIds) => api.put(`/products/${id}/pairings`, { productIds }),
+  // What a product page's "Complete the Scent Experience" shows right now.
+  getPairings: (id) => api.get(`/products/${id}/pairings`),
+};
+
+// Catalog → Bestsellers & Featured. See server/src/routes/merchandising.js.
+export const merchandisingApi = {
+  getBestsellers: () => api.get('/admin/merchandising/bestsellers'),
+  previewBestsellers: (rules) => api.post('/admin/merchandising/bestsellers/preview', { rules }),
+  saveBestsellerRules: (rules) => api.put('/admin/merchandising/bestsellers/rules', { rules }),
+  getFeatured: () => api.get('/admin/merchandising/featured'),
+  saveFeatured: (productIds) => api.put('/admin/merchandising/featured', { productIds }),
+};
+
+// Catalog → Scent Discovery. See server/src/routes/scentDiscovery.js.
+export const scentDiscoveryApi = {
+  overview: () => api.get('/scent-discovery/admin/overview'),
+  families: () => api.get('/scent-discovery/admin/families'),
+  saveFamilies: (families) => api.put('/scent-discovery/admin/families', { families }),
+  setProductFamily: (id, scentFamily) => api.patch(`/scent-discovery/admin/products/${id}`, { scentFamily }),
+  addPairing: (productId, pairedProductId) => api.post('/scent-discovery/admin/pairings', { productId, pairedProductId }),
+  removePairing: (id) => api.delete(`/scent-discovery/admin/pairings/${id}`),
+  savePairingRules: (rules) => api.put('/scent-discovery/admin/pairing-rules', { rules }),
+  previewPairings: (productId, rules) => api.post('/scent-discovery/admin/pairing-preview', { productId, rules }),
 };
 
 export const promotionsApi = {
@@ -182,6 +206,25 @@ export const collectionsApi = {
     });
   },
   removeImage: (id) => api.delete(`/collections/${id}/image`),
+};
+
+// The Scent Journal: editorial articles for the storefront blog. list() returns
+// a light projection (no body); get() returns the full article incl. rendered
+// HTML. Mirrors collectionsApi.
+export const journalApi = {
+  list: () => api.get('/journal'),
+  get: (slugOrId) => api.get(`/journal/${slugOrId}`),
+  create: (data) => api.post('/journal', data),
+  update: (id, data) => api.patch(`/journal/${id}`, data),
+  delete: (id) => api.delete(`/journal/${id}`),
+  uploadImage: (id, file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    return api.post(`/journal/${id}/image`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  removeImage: (id) => api.delete(`/journal/${id}/image`),
 };
 
 // Catalogue import pipeline — Sources -> Imports -> ExtractedProducts.

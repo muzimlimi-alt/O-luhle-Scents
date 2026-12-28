@@ -7,7 +7,7 @@ import prisma from '../lib/prisma.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { adjustStock } from '../lib/inventoryService.js'
-import { applyDerivedStock, attachGiftSetStock, isGiftSet, scheduleState } from '../lib/giftSets.js'
+import { applyDerivedStock, attachGiftSetStock, giftSetWindow, isGiftSet, scheduleState } from '../lib/giftSets.js'
 
 import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
@@ -15,21 +15,8 @@ import { storedUploadName } from '../lib/uploadNames.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
 import { badgeFacets, computeAutoBadges, enrichProductsWithBadges, getProductBadge, invalidateBadgeCache, productIdsWithBadge } from '../lib/autoBadges.js'
 import { giftWhere, newArrivalWhere, SALES_STATUSES, salesSince } from '../lib/merchandising.js'
-
-// Visitors only see gift sets inside their launch/retirement window.
-function giftSetWindow(now = new Date()) {
-  return {
-    OR: [
-      { family: { not: 'GIFT_SET' } },
-      {
-        AND: [
-          { OR: [{ launchDate: null }, { launchDate: { lte: now } }] },
-          { OR: [{ retirementDate: null }, { retirementDate: { gt: now } }] },
-        ],
-      },
-    ],
-  }
-}
+import { familyCharacter, getBadgeRules, getPairingRules } from '../lib/merchRules.js'
+import { loadPairingCandidates, loadPairingLinks, PAIRING_SELECT, selectPairings } from '../lib/pairings.js'
 
 const PRODUCT_STATUSES = ['ACTIVE', 'DRAFT', 'ARCHIVED']
 
@@ -44,15 +31,15 @@ const PRICE_BUCKETS = [
 const inBucket = (price, b) => price >= b.min && (b.max == null || price < b.max)
 
 const RANKED_SORTS = ['price-low', 'price-high', 'bestselling', 'newest', 'favourites', 'gifts']
-const PAIRING_LIMIT = 4
 
 // Units sold per product under the shared best-seller rule (paid-for units in
-// the last 90 days, see lib/merchandising.js), the same rule the
-// Bestseller/Popular badges use.
+// the sales window, see lib/merchandising.js and lib/merchRules.js), the same
+// rule the Bestseller/Popular badges use.
 async function unitsSoldByProduct(productIds) {
+  const { salesWindowDays } = await getBadgeRules()
   const rows = await prisma.orderItem.findMany({
     where: {
-      order: { status: { in: SALES_STATUSES }, createdAt: { gte: salesSince() } },
+      order: { status: { in: SALES_STATUSES }, createdAt: { gte: salesSince(new Date(), salesWindowDays) } },
       variant: { productId: { in: productIds } },
     },
     select: { quantity: true, variant: { select: { productId: true } } },
@@ -96,17 +83,8 @@ const TYPE_PROFILES = {
   'Eau de Senteur': { oilConcentration: null, longevity: 'Short, depends on solvents' },
   'Splash & Aftershave': { oilConcentration: null, longevity: '1–3 hours' },
 }
-const SCENT_CHARACTERISTICS = {
-  Floral: 'Sweet, Soft, Feminine',
-  Citrus: 'Fresh, Bright, Uplifting',
-  Fresh: 'Fresh, Bright, Uplifting',
-  Fruity: 'Sweet, Juicy, Fun',
-  Woody: 'Warm, Masculine, Deep',
-  Oriental: 'Warm, Exotic, Sensual',
-  Aquatic: 'Clean, Fresh, Airy',
-  Herbal: 'Fresh, Herbal, Clean',
-  Chypre: 'Complex, Structured, Timeless',
-}
+// A product's character line ("Warm, Masculine, Deep") comes from its scent
+// family, managed under Catalog → Scent Discovery (lib/merchRules.js).
 const typeProfile = (type) => TYPE_PROFILES[type] || { oilConcentration: null, longevity: null }
 const blankToNull = (v) => (v === undefined ? undefined : (String(v).trim() || null))
 // Note lists arrive as JSON arrays; an empty list is stored as null so the
@@ -217,7 +195,7 @@ router.get('/', async (req, res, next) => {
     if (featured === 'true') where.isFeatured = true
     // Homepage sections: "Gifted by TOCA" and "New Arrivals".
     if (gifts === 'true') where.AND = [...(where.AND || []), giftWhere()]
-    if (newArrivals === 'true') where.AND = [...(where.AND || []), newArrivalWhere()]
+    if (newArrivals === 'true') where.AND = [...(where.AND || []), newArrivalWhere(new Date(), (await getBadgeRules()).newDays)]
 
     // If admin explicitly requests a status
     if (isAdmin && status && status !== 'all') {
@@ -657,60 +635,29 @@ router.get('/:id', async (req, res, next) => {
 })
 
 // GET /api/products/:id/pairings — "Complete the Scent Experience".
-// Curated pairings first (shown in both directions), then other-category
-// products that share this product's scent family. Real data only.
+// Curated pairings first (shown in both directions), then automatic
+// suggestions under the pairing rules from Catalog → Scent Discovery. The
+// choice itself is lib/pairings.js, shared with the admin's preview.
 router.get('/:id/pairings', async (req, res, next) => {
   try {
     const { currency = 'ZAR' } = req.query
     const id = req.params.id
-    const product = await prisma.product.findUnique({
-      where: { id },
-      select: { id: true, categoryId: true, scentFamily: true, status: true },
-    })
+    const product = await prisma.product.findUnique({ where: { id }, select: PAIRING_SELECT })
     if (!product || product.status !== 'ACTIVE') return res.json({ products: [] })
 
+    const rules = await getPairingRules()
+    const [candidates, links] = await Promise.all([loadPairingCandidates(), loadPairingLinks(id)])
+    const sold = rules.autoFill && rules.autoOrder === 'bestselling'
+      ? await unitsSoldByProduct(candidates.map((c) => c.id))
+      : new Map()
+    const picked = selectPairings(product, candidates, links, rules, sold)
+    if (!picked.length) return res.json({ products: [] })
+
     const include = { category: true, variants: { include: { inventory: true }, orderBy: { price: 'asc' } } }
-    const links = await prisma.productPairing.findMany({
-      where: { OR: [{ productId: id }, { pairedProductId: id }] },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    })
-    const curatedIds = [...new Set(links.map((l) => (l.productId === id ? l.pairedProductId : l.productId)))]
-    const curatedRows = curatedIds.length
-      ? await prisma.product.findMany({ where: { id: { in: curatedIds }, status: 'ACTIVE' }, include })
-      : []
-    const curatedById = new Map(curatedRows.map((p) => [p.id, p]))
-    const curated = curatedIds.map((pid) => curatedById.get(pid)).filter(Boolean)
-
-    let automatic = []
-    if (product.scentFamily && curated.length < PAIRING_LIMIT) {
-      const candidates = await prisma.product.findMany({
-        where: {
-          status: 'ACTIVE',
-          id: { notIn: [id, ...curatedIds] },
-          ...(product.categoryId ? { categoryId: { not: product.categoryId } } : {}),
-          scentFamily: { equals: product.scentFamily, mode: 'insensitive' },
-        },
-        include,
-        orderBy: { createdAt: 'desc' },
-      })
-      // One per category first so the suggestions span product types.
-      const seen = new Set()
-      const firstPerCategory = []
-      const rest = []
-      for (const c of candidates) {
-        if (seen.has(c.categoryId)) rest.push(c)
-        else { seen.add(c.categoryId); firstPerCategory.push(c) }
-      }
-      automatic = [...firstPerCategory, ...rest]
-    }
-
-    const picked = [
-      ...curated.map((p) => ({ p, reason: 'curated' })),
-      ...automatic.map((p) => ({ p, reason: 'scentFamily' })),
-    ].slice(0, PAIRING_LIMIT)
-
-    const products = await Promise.all(picked.map(async ({ p, reason }) => ({
-      ...publicProduct(await withCurrency(p, currency)),
+    const rows = await prisma.product.findMany({ where: { id: { in: picked.map((p) => p.id) } }, include })
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    const products = await Promise.all(picked.filter((p) => byId.has(p.id)).map(async ({ id: pid, reason }) => ({
+      ...publicProduct(await withCurrency(byId.get(pid), currency)),
       pairingReason: reason,
     })))
     res.json({ products })
@@ -786,7 +733,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), v
     } = req.body
 
     const { oilConcentration, longevity } = typeProfile(type)
-    const characteristic = SCENT_CHARACTERISTICS[scentFamily] || null
+    const characteristic = await familyCharacter(scentFamily)
 
     const files = req.files || []
     const filenames = files.map(f => f.filename)
@@ -962,7 +909,7 @@ router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10
     const typeChanged = nextType !== undefined && nextType !== previous.type
     const scentChanged = nextScentFamily !== undefined && nextScentFamily !== previous.scentFamily
     const { oilConcentration, longevity } = typeChanged ? typeProfile(nextType) : {}
-    const characteristic = scentChanged ? (SCENT_CHARACTERISTICS[nextScentFamily] || null) : undefined
+    const characteristic = scentChanged ? await familyCharacter(nextScentFamily) : undefined
 
     // Manage image orchestration
     let currentImages = []
