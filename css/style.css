@@ -209,7 +209,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 
 .nav-links {
   display: none;
-  gap: 32px;
+  gap: 22px;
 }
 
 @media (min-width: 992px) {
@@ -219,11 +219,13 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 .nav-links a {
   font-size: 0.78rem;
   font-weight: 400;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--color-text);
   position: relative;
   padding: 4px 0;
+  /* A label is one word on one line — "Track Order" never breaks in two. */
+  white-space: nowrap;
 }
 
 .nav-links a::after {

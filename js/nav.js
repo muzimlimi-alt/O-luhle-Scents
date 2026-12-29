@@ -34,8 +34,18 @@
       ]
     },
     { href: 'sale.html', label: 'Sale', match: ['sale.html'] },
-    { href: 'discover.html', label: 'Discover', match: ['discover.html'] },
-    { href: 'journal.html', label: 'Journal', match: ['journal.html', 'journal-article.html', 'guide.html'] },
+    {
+      // Editorial/content grouped under Journal so the top bar stays short.
+      // Discover lives here (it's a content experience, not a category), which
+      // frees a top-level slot and keeps the centred logo room to breathe.
+      href: 'journal.html', label: 'Journal',
+      match: ['journal.html', 'journal-article.html', 'guide.html', 'discover.html'],
+      dropdown: [
+        { href: 'journal.html', label: 'The Scent Journal' },
+        { href: 'discover.html', label: 'Discover Your Scent' },
+        { href: 'guide.html', label: 'Fragrance Guide' },
+      ]
+    },
     { href: 'quotes.html', label: 'Professional', match: ['quotes.html'] },
     { href: 'track.html', label: 'Track Order', match: ['track.html'] },
   ];
