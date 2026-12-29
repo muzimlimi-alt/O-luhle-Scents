@@ -97,6 +97,7 @@ export const NAV_GROUPS = [
       { path: '/suppliers', label: 'Suppliers' },
       { path: '/purchases', label: 'Purchases' },
       { path: '/shipping-methods', label: 'Shipping Methods' },
+      { path: '/shipment-exceptions', label: 'Shipment Exceptions' },
       { path: '/tax-rates', label: 'Tax Rates' },
     ],
   },

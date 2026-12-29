@@ -39,6 +39,7 @@ const Content            = lazy(() => n(import('./pages/Content'),            'C
 const Newsletters        = lazy(() => n(import('./pages/Newsletters'),        'Newsletters'));
 const Testimonials       = lazy(() => import('./pages/Testimonials'));
 const ShippingMethods    = lazy(() => n(import('./pages/ShippingMethods'),    'ShippingMethods'));
+const ShipmentExceptions = lazy(() => n(import('./pages/ShipmentExceptions'), 'ShipmentExceptions'));
 const TaxRates           = lazy(() => n(import('./pages/TaxRates'),           'TaxRates'));
 const GeneralLedger      = lazy(() => n(import('./pages/GeneralLedger'),      'GeneralLedger'));
 const Journals           = lazy(() => n(import('./pages/Journals'),           'Journals'));
@@ -149,6 +150,7 @@ function App() {
               <Route path="wishlists" element={<Wishlists />} />
               <Route path="legal-policies" element={<LegalPolicies />} />
               <Route path="shipping-methods" element={<ShippingMethods />} />
+              <Route path="shipment-exceptions" element={<ShipmentExceptions />} />
               <Route path="tax-rates" element={<TaxRates />} />
               <Route path="finance/ledger" element={<GeneralLedger />} />
               <Route path="finance/journals" element={<Journals />} />

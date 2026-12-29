@@ -415,6 +415,7 @@ export const adminOpsApi = {
     create: (data) => api.post('/admin/ops/exchanges', data),
   },
   couponValidate: (code, subtotal) => api.post('/admin/ops/coupons/validate', { code, subtotal }),
+  shipmentExceptions: (params) => api.get('/admin/ops/shipment-exceptions', { params }),
   shippingMethods: {
     list: () => api.get('/admin/ops/shipping-methods'),
     create: (data) => api.post('/admin/ops/shipping-methods', data),

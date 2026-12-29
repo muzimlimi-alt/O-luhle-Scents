@@ -22,6 +22,7 @@ dotenv.config({ path: path.join(__dirname, '../.env') })
 delete process.env.TCG_WEBHOOK_SECRET // start from a known state
 
 const { buildOrderDispatchedEmail, buildOrderDeliveredEmail, sendOrderDispatched } = await import('../src/utils/email.js')
+const { detectShipmentExceptions } = await import('../src/lib/shipmentExceptions.js')
 const prisma = (await import('../src/lib/prisma.js')).default
 const tcgWebhookRouter = (await import('../src/routes/tcg_webhooks.js')).default
 const trackingRouter = (await import('../src/routes/tracking.js')).default
@@ -158,6 +159,46 @@ describe('dispatch notification status recording', () => {
       assert.match(fresh.dispatchEmailError || '', /email/i, 'reason recorded')
     } finally {
       await prisma.order.delete({ where: { id: order.id } })
+    }
+  })
+})
+
+// ── Shipment exception detection ──────────────────────────────────────────────
+// Computed live view over order/logistics data. We create throwaway orders that
+// each trip a specific rule, then assert on exactly those order ids (real data
+// in the dev DB must not sway the result). Cleaned up in finally.
+describe('shipment exception detection', () => {
+  test('flags the right type/severity per rule and excludes cancelled orders', async () => {
+    const tag = `TEST-EXC-${Date.now()}`
+    const sixDaysAgo = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000)
+    const mk = (over) => prisma.order.create({ data: { orderNumber: `${tag}-${over._n}`, totalAmount: 0, ...stripN(over) }, select: { id: true } })
+    const stripN = ({ _n, ...rest }) => rest
+
+    const a = await mk({ _n: 'A', status: 'shipped', trackingNumber: null })                                   // SHIPPED_NO_TRACKING (high)
+    const b = await mk({ _n: 'B', status: 'processing', trackingNumber: 'EXC-B', dispatchEmailStatus: 'FAILED', dispatchEmailError: 'smtp 550' }) // DISPATCH_EMAIL_FAILED (low)
+    const c = await mk({ _n: 'C', status: 'paid', paymentStatus: 'paid', trackingNumber: null, createdAt: sixDaysAgo }) // AWAITING_FULFILMENT (high)
+    const d = await mk({ _n: 'D', status: 'cancelled', shippingStatus: 'RETURNED', trackingNumber: 'EXC-D' })   // excluded (cancelled)
+    const ids = new Set([a.id, b.id, c.id, d.id])
+
+    try {
+      const { exceptions } = await detectShipmentExceptions()
+      const mine = Object.fromEntries(exceptions.filter((e) => ids.has(e.orderId)).map((e) => [e.orderId, e]))
+
+      assert.ok(mine[a.id], 'shipped-without-tracking order is flagged')
+      assert.equal(mine[a.id].issues[0].type, 'SHIPPED_NO_TRACKING')
+      assert.equal(mine[a.id].worstSeverity, 'high')
+
+      assert.ok(mine[b.id], 'dispatch-email-failed order is flagged')
+      assert.equal(mine[b.id].issues[0].type, 'DISPATCH_EMAIL_FAILED')
+      assert.equal(mine[b.id].worstSeverity, 'low')
+
+      assert.ok(mine[c.id], 'paid-but-unshipped order is flagged')
+      assert.equal(mine[c.id].issues[0].type, 'AWAITING_FULFILMENT')
+      assert.equal(mine[c.id].worstSeverity, 'high', '6 days old → high')
+
+      assert.ok(!mine[d.id], 'cancelled order is NOT flagged')
+    } finally {
+      await prisma.order.deleteMany({ where: { id: { in: [a.id, b.id, c.id, d.id] } } })
     }
   })
 })

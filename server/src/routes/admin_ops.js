@@ -17,6 +17,7 @@ import { validateCoupon } from '../lib/couponService.js'
 import configStore from '../lib/configStore.js'
 import { createApprovalRequest } from '../lib/approvalService.js'
 import { generateInvoicePDF } from '../utils/pdfGenerator.js'
+import { detectShipmentExceptions } from '../lib/shipmentExceptions.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const router = Router()
@@ -1293,6 +1294,19 @@ router.get('/orders/:id', requireAdmin, async (req, res, next) => {
     })
 
     res.json({ ...order, auditLogs })
+  } catch (err) { next(err) }
+})
+
+// GET /api/admin/ops/shipment-exceptions — live shipment-exception queue.
+// Computed on demand from order + logistics data (no stored "exceptions" table),
+// so it is always current and self-clears when the underlying issue is fixed.
+// Optional ?staleDays= & ?fulfilHours= override the detection thresholds.
+router.get('/shipment-exceptions', requireAdmin, async (req, res, next) => {
+  try {
+    const staleDays = Math.min(60, Math.max(1, parseInt(req.query.staleDays, 10) || 5))
+    const fulfilMaxHours = Math.min(720, Math.max(1, parseInt(req.query.fulfilHours, 10) || 48))
+    const result = await detectShipmentExceptions({ staleDays, fulfilMaxHours })
+    res.json(result)
   } catch (err) { next(err) }
 })
 
