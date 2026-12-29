@@ -27,7 +27,7 @@ services:
       npx prisma migrate resolve --rolled-back 20261213000000_add_policy_sections 2>/dev/null || true &&
       npx prisma migrate resolve --rolled-back 20261212000000_create_legal_policies 2>/dev/null || true &&
       npx prisma migrate deploy) &&
-      (cd admin-dashboard && npm install --legacy-peer-deps && npm run build)
+      (cd admin-dashboard && npm install --legacy-peer-deps --include=dev && npm run build)
     startCommand: cd server && npm start
     healthCheckPath: /api/health
     disk:
