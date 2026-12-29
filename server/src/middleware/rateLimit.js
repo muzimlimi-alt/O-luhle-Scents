@@ -81,3 +81,19 @@ export const cartLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many requests. Please slow down.' },
 })
+
+// Courier webhooks are unauthenticated public endpoints (TCG does not sign its
+// webhooks), so they're a spoofing/flood target. express-rate-limit keys by IP,
+// and every legitimate TCG webhook arrives from TCG's own address — so a flood
+// from an attacker IP lands in its own bucket and gets capped without starving
+// real TCG traffic. The handler re-verifies each event against TCG's API anyway;
+// this just stops an abuser turning the endpoint into a free way to make us hammer
+// TCG. Generous enough for a busy day's status changes, tight enough to stop spam.
+export const webhookLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // Webhook senders ignore bodies; 429 status alone tells them to back off.
+  message: { ok: false, error: 'rate limited' },
+})

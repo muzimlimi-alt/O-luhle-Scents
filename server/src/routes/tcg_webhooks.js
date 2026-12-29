@@ -1,106 +1,157 @@
 /**
  * TCG Webhook Routes — /api/webhooks/tcg
  *
- * Receives tracking event webhooks from The Courier Guy.
- * Subscribe to these at Settings → Webhook subscriptions in TCG's portal.
+ * Receives shipment webhooks from The Courier Guy (Shiplogic). TCG does NOT
+ * sign its webhooks — the TCG API collection documents the payloads but offers
+ * no signature header or HMAC — so these are, by the courier's design,
+ * unauthenticated public POSTs. They are hardened three ways:
  *
- * No auth middleware — TCG sends unauthenticated POSTs. We validate by
- * matching the tracking reference to an existing order.
+ *   1. Webhook-as-trigger (main defence). We never trust the status or events
+ *      in the POST body. The body only tells us *which* shipment changed; we
+ *      then re-fetch the authoritative state from TCG's API with our own API
+ *      key and apply that. A forged "delivered" POST therefore does nothing —
+ *      we ask TCG, and TCG tells us the real status.
+ *   2. Optional shared secret. If TCG_WEBHOOK_SECRET is set, the request must
+ *      present it (?token=<secret> or an X-Webhook-Token header) or it 404s
+ *      before any work is done. Register the webhook URL in the TCG portal with
+ *      the token appended.
+ *   3. Rate limiting (webhookLimiter) so the endpoint can't be flooded.
+ *
+ * Shipment notes cannot be re-fetched from the tracking API, so note text is
+ * trusted only when the shared secret is configured; either way it is stripped
+ * of markup/control characters and truncated before it is stored or shown.
  */
 
 import { Router } from 'express'
+import { timingSafeEqual } from 'crypto'
 import prisma from '../lib/prisma.js'
+import tcg from '../lib/couriers/tcg.js'
 import { addTrackingEvent } from '../lib/logisticsService.js'
+import { webhookLimiter } from '../middleware/rateLimit.js'
 
 const router = Router()
 
-const TCG_STATUS_MAP = {
-  'submitted': 'PENDING',
-  'collection-assigned': 'PENDING',
-  'collection-accepted': 'PENDING',
-  'collected': 'PICKED_UP',
-  'at-hub': 'IN_TRANSIT',
-  'in-transit': 'IN_TRANSIT',
-  'manifested': 'IN_TRANSIT',
-  'at-destination-hub': 'IN_TRANSIT',
-  'out-for-delivery': 'OUT_FOR_DELIVERY',
-  'delivery-assigned': 'OUT_FOR_DELIVERY',
-  'delivered': 'DELIVERED',
-  'collected-from-locker': 'DELIVERED',
-  'collected-from-counter': 'DELIVERED',
-  'cancelled': 'CANCELLED',
-  'returned-to-sender': 'RETURNED',
-  'delivery-failed-attempt': 'DELIVERY_FAILED',
-  'delivery-exception': 'DELIVERY_FAILED',
+// Cap request volume per IP first — a flood never reaches the handlers.
+router.use(webhookLimiter)
+
+let warnedNoSecret = false
+
+// Reject the request unless it presents the configured shared secret. If no
+// secret is configured we let it through (so an already-registered webhook
+// keeps working) and lean on re-verification — but warn once at runtime so the
+// operator knows to set TCG_WEBHOOK_SECRET for defence in depth.
+function verifyWebhookSecret(req, res, next) {
+  const secret = (process.env.TCG_WEBHOOK_SECRET || '').trim()
+  if (!secret) {
+    if (!warnedNoSecret) {
+      console.warn('[TCG Webhook] TCG_WEBHOOK_SECRET is not set — webhook endpoints are unauthenticated (events are still re-verified against TCG). Set it and append ?token=<secret> to the webhook URL in the TCG portal for defence in depth.')
+      warnedNoSecret = true
+    }
+    return next()
+  }
+  const presented = (req.query.token || req.get('x-webhook-token') || '').toString()
+  const a = Buffer.from(presented)
+  const b = Buffer.from(secret)
+  const ok = a.length === b.length && timingSafeEqual(a, b)
+  // 404 rather than 401 — don't confirm the endpoint exists to an unauthorised caller.
+  if (!ok) return res.status(404).json({ ok: false })
+  next()
 }
 
-function mapStatus(tcgStatus) {
-  return TCG_STATUS_MAP[tcgStatus] || 'IN_TRANSIT'
+router.use(verifyWebhookSecret)
+
+// Strip control characters and markup and cap length on any courier-supplied
+// free text before we store or display it.
+function cleanText(s, max = 500) {
+  return String(s || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ') // control chars
+    .replace(/[<>]/g, '')                    // neutralise accidental/injected markup
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
 }
 
-// POST /tracking-event — TCG sends this when a shipment status changes
+// POST /tracking-event — TCG pings us when a shipment status changes. We use it
+// only as a trigger: the authoritative status and events come from TCG's API.
 router.post('/tracking-event', async (req, res) => {
   try {
-    const payload = req.body
+    const payload = req.body || {}
     const ref = payload.custom_tracking_reference || payload.short_tracking_reference
-    if (!ref) return res.status(200).json({ ok: true, skipped: 'no tracking reference' })
+    if (!ref) return res.json({ ok: true, skipped: 'no tracking reference' })
 
     const order = await prisma.order.findFirst({ where: { trackingNumber: ref } })
-    if (!order) return res.status(200).json({ ok: true, skipped: 'unknown tracking reference' })
+    if (!order) return res.json({ ok: true, skipped: 'unknown tracking reference' })
 
-    const events = payload.tracking_events || []
-    const existing = await prisma.logisticsEvent.findMany({
-      where: { orderId: order.id },
-      select: { message: true },
-    })
-    const existingMessages = new Set(existing.map(e => e.message))
+    // Re-verify against TCG rather than trusting the POST body.
+    let tracking
+    try {
+      tracking = await tcg.trackShipment(ref)
+    } catch (err) {
+      console.error('[TCG Webhook] re-verify failed for', ref, '-', err.message)
+      // Never fall back to the untrusted payload. A later webhook or a manual
+      // "Sync from TCG" will catch up.
+      return res.json({ ok: true, deferred: 'tcg lookup failed' })
+    }
+
+    // trackShipment() returns [] when the shipment isn't found at TCG.
+    if (!tracking || Array.isArray(tracking) || !Array.isArray(tracking.events)) {
+      return res.json({ ok: true, skipped: 'not found at courier' })
+    }
+
+    // Apply any events we don't already have, oldest first so the timeline reads
+    // in order. These are pure timeline rows; the order's summary status is set
+    // once, authoritatively, below.
+    const existing = await prisma.logisticsEvent.findMany({ where: { orderId: order.id }, select: { message: true } })
+    const seen = new Set(existing.map(e => e.message))
+    const ordered = tracking.events.slice().sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0))
 
     let synced = 0
-    for (const event of events) {
-      const msg = `[TCG] ${event.message || event.status}`
-      if (existingMessages.has(msg)) continue
-
+    for (const ev of ordered) {
+      const msg = `[TCG] ${cleanText(ev.message || ev.tcgStatus || ev.status, 300)}`
+      if (seen.has(msg)) continue
+      seen.add(msg)
       await addTrackingEvent(order.id, {
-        status: mapStatus(event.status),
+        status: ev.status || 'IN_TRANSIT',
         message: msg,
-        location: event.location || null,
-        advanceOrderStatus: true,
+        location: ev.location ? cleanText(ev.location, 120) : null,
+        advanceOrderStatus: false,
       })
       synced++
     }
 
-    const latestStatus = payload.status
-    if (latestStatus) {
-      const mapped = mapStatus(latestStatus)
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          shippingStatus: mapped,
-          ...(mapped === 'DELIVERED' ? { status: 'delivered' } : {}),
-          ...(payload.estimated_delivery_from ? { estimatedDelivery: new Date(payload.estimated_delivery_to || payload.estimated_delivery_from) } : {}),
-        },
-      })
-    }
+    // Authoritative summary update from TCG's current status.
+    const latest = tracking.status || 'IN_TRANSIT'
+    const estTo = tracking.estimatedDeliveryTo || tracking.estimatedDeliveryFrom
+    await prisma.order.update({
+      where: { id: order.id },
+      data: {
+        shippingStatus: latest,
+        ...(latest === 'DELIVERED' ? { status: 'delivered' } : {}),
+        ...(estTo ? { estimatedDelivery: new Date(estTo) } : {}),
+      },
+    })
 
-    res.json({ ok: true, synced })
+    res.json({ ok: true, synced, status: latest, source: 'tcg-verified' })
   } catch (err) {
     console.error('[TCG Webhook] Error:', err.message)
-    res.status(200).json({ ok: true, error: err.message })
+    res.json({ ok: true, error: err.message })
   }
 })
 
-// POST /shipment-note — TCG sends notes about shipments
+// POST /shipment-note — free-text note about a shipment. Not re-fetchable from
+// the tracking API, so the note's authenticity relies on the shared secret
+// (above). Text is sanitised and truncated regardless.
 router.post('/shipment-note', async (req, res) => {
   try {
-    const { shipment_custom_tracking_reference, message } = req.body
-    if (!shipment_custom_tracking_reference || !message) {
-      return res.status(200).json({ ok: true, skipped: 'missing data' })
-    }
+    const ref = req.body?.shipment_custom_tracking_reference
+    const rawMessage = req.body?.message
+    if (!ref || !rawMessage) return res.json({ ok: true, skipped: 'missing data' })
 
-    const order = await prisma.order.findFirst({
-      where: { trackingNumber: shipment_custom_tracking_reference },
-    })
-    if (!order) return res.status(200).json({ ok: true, skipped: 'unknown tracking reference' })
+    const order = await prisma.order.findFirst({ where: { trackingNumber: ref } })
+    if (!order) return res.json({ ok: true, skipped: 'unknown tracking reference' })
+
+    const message = cleanText(rawMessage, 500)
+    if (!message) return res.json({ ok: true, skipped: 'empty message' })
 
     await prisma.logisticsEvent.create({
       data: {
@@ -113,7 +164,7 @@ router.post('/shipment-note', async (req, res) => {
     res.json({ ok: true })
   } catch (err) {
     console.error('[TCG Webhook] Note error:', err.message)
-    res.status(200).json({ ok: true, error: err.message })
+    res.json({ ok: true, error: err.message })
   }
 })
 
