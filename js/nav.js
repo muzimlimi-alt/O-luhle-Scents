@@ -28,12 +28,14 @@
         { href: 'shop.html?cat=bath-salts', label: 'Bath Salts' },
         { href: 'shop.html?family=gift_set', label: 'Gift Sets' },
         { divider: true },
-        { href: 'sale.html', label: 'Sale' },
+        { href: 'sale.html', label: 'Sale', saleOnly: true },
         { href: 'shop.html?sort=favourites', label: 'Favourites' },
         { href: 'shop.html?family=new', label: 'New Arrivals' },
       ]
     },
-    { href: 'sale.html', label: 'Sale', match: ['sale.html'] },
+    // saleOnly: hidden until a live sale is confirmed (see loadSaleState), so
+    // customers are never sent to an empty "no items on sale" page.
+    { href: 'sale.html', label: 'Sale', match: ['sale.html'], saleOnly: true },
     {
       // Editorial/content grouped under Journal so the top bar stays short.
       // Discover lives here (it's a content experience, not a category), which
@@ -57,7 +59,7 @@
     { href: 'shop.html?cat=candles', label: 'Scented Candles' },
     { href: 'shop.html?cat=bath-salts', label: 'Bath Salts' },
     { href: 'shop.html?family=gift_set', label: 'Gift Sets' },
-    { href: 'sale.html', label: 'Sale' },
+    { href: 'sale.html', label: 'Sale', saleOnly: true },
     { href: 'discover.html', label: 'Discover Your Scent' },
     { href: 'journal.html', label: 'Scent Journal' },
     { href: 'guide.html', label: 'Fragrance Guide' },
@@ -78,29 +80,52 @@
     return link.href === page;
   }
 
+  // Whether this session has already confirmed a live sale, so saleOnly links
+  // can render visible straight away (no flash-in) on later pages. The first
+  // page of a session starts hidden and loadSaleState() reveals it if active.
+  function saleKnownActive() {
+    try { return sessionStorage.getItem('toca_has_sale') === '1'; } catch (e) { return false; }
+  }
+
+  // Extra attributes for a saleOnly link: a hook class to toggle, plus `hidden`
+  // until a sale is known active this session.
+  function saleOnlyAttrs(link) {
+    if (!link.saleOnly) return { cls: '', hidden: '' };
+    return { cls: 'js-sale-link', hidden: saleKnownActive() ? '' : ' hidden' };
+  }
+
   function buildDesktopLinks() {
     var page = currentPage();
     return NAV_LINKS.map(function (link) {
-      var active = isActive(link) ? ' class="active"' : '';
+      var classes = isActive(link) ? ['active'] : [];
       if (link.dropdown) {
         var items = link.dropdown.map(function (item) {
           if (item.divider) return '<li class="nav-dropdown__divider"></li>';
-          return '<li><a href="' + item.href + '">' + item.label + '</a></li>';
+          var sa = saleOnlyAttrs(item);
+          var liCls = sa.cls ? ' class="' + sa.cls + '"' : '';
+          return '<li' + liCls + sa.hidden + '><a href="' + item.href + '">' + item.label + '</a></li>';
         }).join('');
+        var dropCls = classes.length ? ' class="' + classes.join(' ') + '"' : '';
         return '<div class="nav-dropdown-wrap">' +
-          '<a href="' + link.href + '"' + active + '>' + link.label + ' <svg class="nav-dropdown__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M6 9l6 6 6-6"/></svg></a>' +
+          '<a href="' + link.href + '"' + dropCls + '>' + link.label + ' <svg class="nav-dropdown__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M6 9l6 6 6-6"/></svg></a>' +
           '<ul class="nav-dropdown">' + items + '</ul>' +
           '</div>';
       }
-      return '<a href="' + link.href + '"' + active + '>' + link.label + '</a>';
+      var sa = saleOnlyAttrs(link);
+      if (sa.cls) classes.push(sa.cls);
+      var clsAttr = classes.length ? ' class="' + classes.join(' ') + '"' : '';
+      return '<a href="' + link.href + '"' + clsAttr + sa.hidden + '>' + link.label + '</a>';
     }).join('');
   }
 
   function buildMobileMenu() {
     var page = currentPage();
     var links = MOBILE_LINKS.map(function (link) {
-      var active = link.href === page ? ' class="active"' : '';
-      return '<a href="' + link.href + '"' + active + '>' + link.label + '</a>';
+      var classes = link.href === page ? ['active'] : [];
+      var sa = saleOnlyAttrs(link);
+      if (sa.cls) classes.push(sa.cls);
+      var clsAttr = classes.length ? ' class="' + classes.join(' ') + '"' : '';
+      return '<a href="' + link.href + '"' + clsAttr + sa.hidden + '>' + link.label + '</a>';
     }).join('');
 
     return '<div class="mobile-menu">' +
@@ -155,28 +180,42 @@
     // back when the header had a selector, so prices aren't shown as "$1 299".
     try { localStorage.removeItem('toca_currency'); } catch (e) { /* private browsing */ }
 
-    // Announcement bar — show active campaign or sale promotion
-    loadAnnouncementBar(header);
+    // One request decides both the "Sale" nav link and the announcement bar.
+    loadSaleState(header);
   }
 
-  function loadAnnouncementBar(header) {
+  // Show or hide every saleOnly link (top-level, Shop dropdown, mobile menu).
+  function applySaleLinks(hasSale) {
+    var els = document.querySelectorAll('.js-sale-link');
+    for (var i = 0; i < els.length; i++) els[i].hidden = !hasSale;
+  }
+
+  function showAnnouncementBar(header) {
     if (sessionStorage.getItem('toca_announcement_dismissed')) return;
+    var bar = document.createElement('div');
+    bar.className = 'announcement-bar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>Limited Time Offer — <a href="sale.html">Shop the Sale</a></span>' +
+      '<button class="announcement-bar__close" aria-label="Dismiss">&times;</button>';
+    header.parentNode.insertBefore(bar, header);
+    bar.querySelector('.announcement-bar__close').addEventListener('click', function () {
+      bar.remove();
+      sessionStorage.setItem('toca_announcement_dismissed', '1');
+    });
+  }
+
+  // The "Sale" nav link only exists while at least one product is actually on
+  // sale, so customers are never sent to an empty sale page. One call to the
+  // public sale API answers both that and whether to show the announcement bar.
+  function loadSaleState(header) {
     fetch('/api/promotions/sale?limit=1').then(function (r) {
-      if (!r.ok) return;
-      return r.json();
+      return r.ok ? r.json() : null;
     }).then(function (data) {
-      if (!data || !data.products || !data.products.length) return;
-      var bar = document.createElement('div');
-      bar.className = 'announcement-bar';
-      bar.setAttribute('role', 'status');
-      bar.innerHTML = '<span>Limited Time Offer — <a href="sale.html">Shop the Sale</a></span>' +
-        '<button class="announcement-bar__close" aria-label="Dismiss">&times;</button>';
-      header.parentNode.insertBefore(bar, header);
-      bar.querySelector('.announcement-bar__close').addEventListener('click', function () {
-        bar.remove();
-        sessionStorage.setItem('toca_announcement_dismissed', '1');
-      });
-    }).catch(function () { /* silent — no bar shown */ });
+      var hasSale = !!(data && data.products && data.products.length);
+      try { sessionStorage.setItem('toca_has_sale', hasSale ? '1' : '0'); } catch (e) { /* private browsing */ }
+      applySaleLinks(hasSale);
+      if (hasSale) showAnnouncementBar(header);
+    }).catch(function () { /* offline/error — leave the cached/default state as-is */ });
   }
 
   // Run synchronously if DOM is ready, otherwise on DOMContentLoaded

@@ -212,7 +212,10 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   gap: 22px;
 }
 
-@media (min-width: 992px) {
+/* Show the inline nav only where all the links fit around the centred logo
+   (~1100px up); narrower windows use the hamburger. Paired with the same
+   breakpoint on .hamburger below. */
+@media (min-width: 1100px) {
   .nav-links { display: flex; }
 }
 
@@ -241,6 +244,15 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 
 .nav-links a:hover::after,
 .nav-links a.active::after { width: 100%; }
+
+/* Narrower desktops (1100–1199px): the centred logo leaves the links only half
+   the bar, so tighten their spacing a touch to keep all of them on one line
+   with clear air around the logo. Above 1200px the roomier spacing applies;
+   below 1100px the nav collapses to the hamburger. */
+@media (max-width: 1199px) {
+  .nav-links { gap: 14px; }
+  .nav-links a { letter-spacing: 0.04em; }
+}
 
 /* ── Shop dropdown ─────────────────────────────────────────── */
 .nav-dropdown-wrap { position: relative; display: inline-block; }
@@ -353,7 +365,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 .hamburger.active span:nth-child(2) { opacity: 0; }
 .hamburger.active span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
 
-@media (min-width: 992px) {
+@media (min-width: 1100px) {
   .hamburger { display: none; }
 }
 
