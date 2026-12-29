@@ -109,6 +109,25 @@
     .order-card__ship-track { font-family: monospace; font-size: 0.85rem; color: var(--color-text); letter-spacing: 0.02em; }
     .order-card__ship-meta { font-size: 0.72rem; color: var(--color-text-light); margin-top: 5px; }
     .order-card__track { white-space: nowrap; flex-shrink: 0; }
+    /* In-place order-lifecycle timeline (shown in the expanded order detail) */
+    .order-timeline-wrap { margin: 0 0 20px; }
+    .order-timeline-title { font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-text-light); margin: 0 0 14px; font-weight: 600; }
+    .order-timeline { list-style: none; margin: 0; padding: 0; }
+    .otl-node { display: flex; gap: 14px; }
+    .otl-marker { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+    .otl-dot { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--color-border); background: var(--color-bg); margin-top: 3px; box-sizing: border-box; transition: background 0.2s ease, border-color 0.2s ease; }
+    .otl-line { width: 2px; flex: 1; min-height: 20px; background: var(--color-border-light); margin: 4px 0; }
+    .otl-body { display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px; }
+    .otl-label { font-size: 0.86rem; color: var(--color-text); line-height: 1.3; }
+    .otl-date { font-size: 0.72rem; color: var(--color-text-light); }
+    .otl-done .otl-dot { background: var(--color-gold); border-color: var(--color-gold); }
+    .otl-done .otl-line { background: var(--color-gold); }
+    .otl-current .otl-dot { background: var(--color-gold); border-color: var(--color-gold); box-shadow: 0 0 0 4px rgba(184, 155, 106, 0.18); }
+    .otl-current .otl-label { font-weight: 600; }
+    .otl-upcoming .otl-label { color: var(--color-text-light); }
+    .otl-cancelled .otl-dot { background: #b0413a; border-color: #b0413a; box-shadow: none; }
+    .otl-cancelled .otl-label { color: #b0413a; font-weight: 600; }
+    .order-timeline-note { font-size: 0.78rem; color: var(--color-text-light); margin: 2px 0 0; font-style: italic; }
 
     .address-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .address-card__text { font-size: 0.85rem; line-height: 1.6; }
@@ -924,6 +943,82 @@
               </div>`;
     }
 
+    // Canonical order-lifecycle timeline, shown in the expanded order detail so
+    // a customer sees the whole journey in place — no tracking number needed.
+    // Derived from the authoritative order + logistics fields (same source the
+    // live courier page uses). Cancelled orders get an honest short timeline.
+    function renderTimelineNodes(nodes, footnote) {
+      const items = nodes.map((n, i) => {
+        const isLast = i === nodes.length - 1;
+        const state = n.state || (n.done ? 'done' : n.current ? 'current' : 'upcoming');
+        const date = n.at ? `<span class="otl-date">${escShip(fmtShipDate(n.at))}</span>` : '';
+        return `
+              <li class="otl-node otl-${state}">
+                <span class="otl-marker"><span class="otl-dot"></span>${isLast ? '' : '<span class="otl-line"></span>'}</span>
+                <span class="otl-body"><span class="otl-label">${escShip(n.label)}</span>${date}</span>
+              </li>`;
+      }).join('');
+      return `
+            <div class="order-timeline-wrap">
+              <h4 class="order-timeline-title">Order progress</h4>
+              <ul class="order-timeline" aria-label="Order progress">${items}</ul>
+              ${footnote ? `<p class="order-timeline-note">${escShip(footnote)}</p>` : ''}
+            </div>`;
+    }
+
+    function orderTimelineHtml(order) {
+      const ss = order.shippingStatus || null;
+      const events = Array.isArray(order.logisticsEvents) ? order.logisticsEvents : [];
+      // Events arrive newest-first; the earliest match of a status is when that
+      // stage began.
+      const firstEventAt = (statuses) => {
+        for (let i = events.length - 1; i >= 0; i--) {
+          if (statuses.includes(events[i].status)) return events[i].createdAt;
+        }
+        return null;
+      };
+
+      if (order.status === 'cancelled') {
+        return renderTimelineNodes([
+          { label: 'Order placed', at: order.createdAt, done: true },
+          { label: 'Order cancelled', state: 'cancelled' },
+        ]);
+      }
+
+      const paid = order.paymentStatus === 'paid';
+      const shippedVals = ['PICKED_UP', 'SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURNED', 'DELIVERY_FAILED'];
+      const dispatched = !!order.shippedAt || order.status === 'shipped' || order.status === 'delivered' || shippedVals.includes(ss);
+      const inTransit = ['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'].includes(ss) || !!firstEventAt(['IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED']);
+      const outForDelivery = ['OUT_FOR_DELIVERY', 'DELIVERED'].includes(ss) || !!firstEventAt(['OUT_FOR_DELIVERY', 'DELIVERED']);
+      const delivered = ss === 'DELIVERED' || order.status === 'delivered';
+
+      const stages = [
+        { label: 'Order placed',      reached: true,                                              at: order.createdAt },
+        { label: 'Payment confirmed', reached: paid || dispatched || order.status === 'processing', at: null },
+        { label: 'Processing',        reached: dispatched || order.status === 'processing',         at: null },
+        { label: 'Dispatched',        reached: dispatched,     at: order.shippedAt || firstEventAt(['SHIPPED', 'PICKED_UP']) },
+        { label: 'In transit',        reached: inTransit,      at: firstEventAt(['IN_TRANSIT']) },
+        { label: 'Out for delivery',  reached: outForDelivery, at: firstEventAt(['OUT_FOR_DELIVERY']) },
+        { label: 'Delivered',         reached: delivered,      at: firstEventAt(['DELIVERED']) },
+      ];
+
+      let currentIdx = 0;
+      stages.forEach((s, i) => { if (s.reached) currentIdx = i; });
+
+      let footnote = '';
+      if (ss === 'RETURNED') footnote = 'This shipment was returned to sender — our team will be in touch.';
+      else if (ss === 'DELIVERY_FAILED') footnote = 'A delivery attempt was unsuccessful — the courier will try again.';
+
+      const nodes = stages.map((s, i) => ({
+        label: s.label,
+        at: s.at,
+        done: i < currentIdx || (i === currentIdx && delivered),
+        current: i === currentIdx && !delivered,
+      }));
+
+      return renderTimelineNodes(nodes, footnote);
+    }
+
     async function loadOrders() {
       const listEl = document.getElementById('orders-list');
       try {
@@ -978,7 +1073,7 @@
           <span>R${(Number(item.priceAtPurchase) * item.quantity).toLocaleString()}</span>
         </div>`).join('');
 
-      detailEl.innerHTML = `<div class="order-items-detail">${itemsHtml}</div><p class="eft-amount-due-note" style="display:none;font-size:0.82rem;margin:10px 0 0;"></p><div class="eft-widget-slot"></div>`;
+      detailEl.innerHTML = `${orderTimelineHtml(order)}<div class="order-items-detail">${itemsHtml}</div><p class="eft-amount-due-note" style="display:none;font-size:0.82rem;margin:10px 0 0;"></p><div class="eft-widget-slot"></div>`;
 
       // Active EFT payment — see loadOrders() above for why this can't just
       // take payments[0] once a deposit order has a second (balance) row.
