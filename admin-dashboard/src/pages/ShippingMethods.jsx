@@ -1077,6 +1077,9 @@ function IntegrationsTab() {
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState(null)
+  const [bobgoSaving, setBobgoSaving] = useState(false)
+  const [bobgoTesting, setBobgoTesting] = useState(false)
+  const [bobgoResult, setBobgoResult] = useState(null)
 
   useEffect(() => {
     settingsApi.list().then(grouped => {
@@ -1090,7 +1093,10 @@ function IntegrationsTab() {
 
   const val = (k) => settings[k] ?? ''
   const set = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setTestResult(null) }
-  const dirty = JSON.stringify(settings) !== JSON.stringify(saved)
+  const setBobgo = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setBobgoResult(null) }
+  // Per-card dirty tracking so each courier card saves independently.
+  const tcgDirty = ['tcg_api_key', 'tcg_account_number'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
+  const bobgoDirty = ['bobgo_api_key', 'bobgo_environment'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
 
   async function handleSave(e) {
     e.preventDefault()
@@ -1134,6 +1140,40 @@ function IntegrationsTab() {
     } finally { setTesting(false) }
   }
 
+  async function handleSaveBobgo(e) {
+    e.preventDefault()
+    setBobgoSaving(true)
+    try {
+      await settingsApi.update([
+        { key: 'bobgo_api_key', value: settings.bobgo_api_key || '', group: 'integrations' },
+        { key: 'bobgo_environment', value: settings.bobgo_environment || 'sandbox', group: 'integrations' },
+      ])
+      setSaved(s => ({ ...s, bobgo_api_key: settings.bobgo_api_key || '', bobgo_environment: settings.bobgo_environment || 'sandbox' }))
+      showMessage('success', 'Saved', 'Bob Go integration settings saved')
+    } catch {
+      showMessage('error', 'Error', 'Failed to save integration settings')
+    } finally { setBobgoSaving(false) }
+  }
+
+  async function handleTestBobgo() {
+    setBobgoTesting(true)
+    setBobgoResult(null)
+    try {
+      const res = await adminOpsApi.bobgo.test()
+      if (res?.ok) {
+        let msg = res.cheapest
+          ? `Connected (${res.environment}) — ${res.rateCount} rate(s); cheapest ${res.cheapest.providerName} R${res.cheapest.price}`
+          : `Connected (${res.environment})${res.rateNote ? ` — ${res.rateNote}` : ''}`
+        setBobgoResult({ ok: true, msg })
+      } else {
+        setBobgoResult({ ok: false, msg: res?.message || 'Connection failed' })
+      }
+    } catch (err) {
+      const msg = err?.response?.data?.error || err.message || 'Connection failed'
+      setBobgoResult({ ok: false, msg })
+    } finally { setBobgoTesting(false) }
+  }
+
   function copyToClipboard(text) {
     navigator.clipboard.writeText(text).then(
       () => showMessage('success', 'Copied', 'Copied to clipboard'),
@@ -1165,7 +1205,7 @@ function IntegrationsTab() {
             >
               {testing ? <><Loader2 size={14} className="spin" /> Testing…</> : 'Test connection'}
             </button>
-            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || !dirty}>
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || !tcgDirty}>
               {saving ? 'Saving…' : 'Save changes'}
             </button>
           </>
@@ -1227,15 +1267,83 @@ function IntegrationsTab() {
       </WorkspaceCard>
 
       <WorkspaceCard
+        as="form"
+        onSubmit={handleSaveBobgo}
+        icon={Truck}
+        title="Bob Go (multi-courier aggregator)"
+        subtitle="One integration, live rates across several SA courier partners"
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--outline"
+              onClick={handleTestBobgo}
+              disabled={bobgoTesting || !val('bobgo_api_key')}
+            >
+              {bobgoTesting ? <><Loader2 size={14} className="spin" /> Testing…</> : 'Test connection'}
+            </button>
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={bobgoSaving || !bobgoDirty}>
+              {bobgoSaving ? 'Saving…' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="Environment" htmlFor="bobgo-env" hint="Use Sandbox for testing (no billing, fake shipments). Switch to Production only with a live Bob Go account.">
+            <select
+              id="bobgo-env"
+              className="form-input"
+              value={val('bobgo_environment') || 'sandbox'}
+              onChange={e => setBobgo('bobgo_environment', e.target.value)}
+            >
+              <option value="sandbox">Sandbox (testing)</option>
+              <option value="production">Production (live)</option>
+            </select>
+          </FormField>
+
+          <FormField label="API Key" htmlFor="bobgo-api-key" hint="Your Bob Go access key. Found in Bob Go under Settings → API keys.">
+            <input
+              id="bobgo-api-key"
+              type="password"
+              className="form-input"
+              value={val('bobgo_api_key')}
+              onChange={e => setBobgo('bobgo_api_key', e.target.value)}
+              placeholder="Enter your Bob Go API key"
+              autoComplete="new-password"
+            />
+          </FormField>
+
+          {bobgoResult && (
+            <div className={`ws-info-box ${bobgoResult.ok ? 'ws-info-box--success' : 'ws-info-box--error'}`}>
+              {bobgoResult.ok ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+              <span>{bobgoResult.msg}</span>
+            </div>
+          )}
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>How it works</p>
+            <ul style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, paddingLeft: '20px', lineHeight: 1.7 }}>
+              <li><strong>Aggregated rates</strong> — one call returns live rates across every courier partner enabled on your Bob Go plan</li>
+              <li><strong>Origin</strong> — quotes collect from your active collection point (Shipping → Collection Points)</li>
+              <li><strong>Asynchronous booking</strong> — a shipment is only confirmed once Bob Go’s submission status reports success</li>
+              <li><strong>Tracking</strong> — synced from Bob Go; signed tracking webhooks are added in a later step</li>
+            </ul>
+          </div>
+        </div>
+      </WorkspaceCard>
+
+      <WorkspaceCard
         icon={Truck}
         title="Other Couriers"
-        subtitle="Aramex, Paxi, Pargo, BobGo and more"
+        subtitle="Aramex, Paxi, Pargo and more"
         nested
       >
         <EmptyState
           icon={<Plug size={36} />}
           title="More integrations coming soon"
-          description="Additional courier API integrations will appear here. Manual shipping methods can be configured in the Service Levels tab."
+          description="Additional direct courier API integrations will appear here. Manual shipping methods can be configured in the Service Levels tab."
         />
       </WorkspaceCard>
     </div>

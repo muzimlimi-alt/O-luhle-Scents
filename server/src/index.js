@@ -25,6 +25,7 @@ import adminBudgetsRoutes from './routes/admin_budgets.js'
 import adminApprovalsRoutes from './routes/admin_approvals.js'
 import adminSarsRoutes from './routes/admin_sars.js'
 import analyticsRoutes from './routes/analytics.js'
+import customerEventRoutes from './routes/customerEvents.js'
 import trackingRoutes from './routes/tracking.js'
 import quoteRoutes from './routes/quotes.js'
 import settingsRoutes from './routes/settings.js'
@@ -48,6 +49,7 @@ import bundleRoutes from './routes/bundles.js'
 import journalRoutes from './routes/journal.js'
 import adminShippingRoutes from './routes/admin_shipping.js'
 import adminTcgRoutes from './routes/admin_tcg.js'
+import adminBobgoRoutes from './routes/admin_bobgo.js'
 import tcgWebhookRoutes from './routes/tcg_webhooks.js'
 import promotionRoutes from './routes/promotions.js'
 import merchandisingRoutes from './routes/merchandising.js'
@@ -164,6 +166,7 @@ app.use('/api/admin/approvals', requireRole('admin'), adminApprovalsRoutes)
 // of finance.
 app.use('/api/admin/sars', requireRole('admin', 'auditor'), adminSarsRoutes)
 app.use('/api/admin/analytics', analyticsRoutes)
+app.use('/api/analytics', customerEventRoutes)
 
 app.use('/api/categories', categoryRoutes)
 // Collections: public GET for storefront landing pages (filter is inside
@@ -180,6 +183,7 @@ app.use('/api/journal', journalRoutes)
 app.use('/api/admin/catalogue', requireAdmin, adminCatalogueRoutes)
 app.use('/api/admin/shipping', requireAdmin, adminShippingRoutes)
 app.use('/api/admin/tcg', requireAdmin, adminTcgRoutes)
+app.use('/api/admin/bobgo', requireAdmin, adminBobgoRoutes)
 // Bestsellers & Featured: badge rules, leaderboard, featured pins
 // (requirePerm('products', …) on each route).
 app.use('/api/admin/merchandising', requireAdmin, merchandisingRoutes)

@@ -453,6 +453,9 @@ export const adminOpsApi = {
     getLabel: (id) => api.get(`/admin/tcg/shipments/${id}/label`),
     syncTracking: (ref) => api.post(`/admin/tcg/track/${ref}`),
   },
+  bobgo: {
+    test: () => api.post('/admin/bobgo/test'),
+  },
   taxRates: {
     list: () => api.get('/admin/ops/tax-rates'),
     create: (data) => api.post('/admin/ops/tax-rates', data),
