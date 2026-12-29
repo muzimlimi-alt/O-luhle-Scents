@@ -456,6 +456,9 @@ export const adminOpsApi = {
   bobgo: {
     test: () => api.post('/admin/bobgo/test'),
   },
+  aramex: {
+    test: () => api.post('/admin/aramex/test'),
+  },
   // Provider-neutral dispatch — quotes/books/labels/cancels across every
   // configured courier (TCG, Bob Go, …). The drawer uses this, not tcg.* above.
   dispatch: {

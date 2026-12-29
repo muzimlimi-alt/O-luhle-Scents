@@ -1080,6 +1080,9 @@ function IntegrationsTab() {
   const [bobgoSaving, setBobgoSaving] = useState(false)
   const [bobgoTesting, setBobgoTesting] = useState(false)
   const [bobgoResult, setBobgoResult] = useState(null)
+  const [aramexSaving, setAramexSaving] = useState(false)
+  const [aramexTesting, setAramexTesting] = useState(false)
+  const [aramexResult, setAramexResult] = useState(null)
 
   useEffect(() => {
     settingsApi.list().then(grouped => {
@@ -1094,9 +1097,11 @@ function IntegrationsTab() {
   const val = (k) => settings[k] ?? ''
   const set = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setTestResult(null) }
   const setBobgo = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setBobgoResult(null) }
+  const setAramex = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setAramexResult(null) }
   // Per-card dirty tracking so each courier card saves independently.
   const tcgDirty = ['tcg_api_key', 'tcg_account_number'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
   const bobgoDirty = ['bobgo_api_key', 'bobgo_environment', 'bobgo_webhook_secret'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
+  const aramexDirty = ['aramex_email', 'aramex_password', 'aramex_account_number'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
 
   async function handleSave(e) {
     e.preventDefault()
@@ -1173,6 +1178,34 @@ function IntegrationsTab() {
       const msg = err?.response?.data?.error || err.message || 'Connection failed'
       setBobgoResult({ ok: false, msg })
     } finally { setBobgoTesting(false) }
+  }
+
+  async function handleSaveAramex(e) {
+    e.preventDefault()
+    setAramexSaving(true)
+    try {
+      await settingsApi.update([
+        { key: 'aramex_email', value: settings.aramex_email || '', group: 'integrations' },
+        { key: 'aramex_password', value: settings.aramex_password || '', group: 'integrations' },
+        { key: 'aramex_account_number', value: settings.aramex_account_number || '', group: 'integrations' },
+      ])
+      setSaved(s => ({ ...s, aramex_email: settings.aramex_email || '', aramex_password: settings.aramex_password || '', aramex_account_number: settings.aramex_account_number || '' }))
+      showMessage('success', 'Saved', 'Aramex integration settings saved')
+    } catch {
+      showMessage('error', 'Error', 'Failed to save integration settings')
+    } finally { setAramexSaving(false) }
+  }
+
+  async function handleTestAramex() {
+    setAramexTesting(true)
+    setAramexResult(null)
+    try {
+      const res = await adminOpsApi.aramex.test()
+      setAramexResult({ ok: !!res?.ok, msg: res?.message || (res?.ok ? 'Connected' : 'Connection failed') })
+    } catch (err) {
+      const msg = err?.response?.data?.error || err.message || 'Connection failed'
+      setAramexResult({ ok: false, msg })
+    } finally { setAramexTesting(false) }
   }
 
   function copyToClipboard(text) {
@@ -1358,9 +1391,89 @@ function IntegrationsTab() {
       </WorkspaceCard>
 
       <WorkspaceCard
+        as="form"
+        onSubmit={handleSaveAramex}
+        icon={Truck}
+        title="Aramex"
+        subtitle="Aramex South Africa (nService) — overnight, economy & road express"
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--outline"
+              onClick={handleTestAramex}
+              disabled={aramexTesting || !val('aramex_email') || !val('aramex_account_number')}
+            >
+              {aramexTesting ? <><Loader2 size={14} className="spin" /> Testing…</> : 'Test connection'}
+            </button>
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={aramexSaving || !aramexDirty}>
+              {aramexSaving ? 'Saving…' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="Account email" htmlFor="aramex-email" hint="Your aramex.com login email, used to authenticate API calls.">
+            <input
+              id="aramex-email"
+              type="email"
+              className="form-input"
+              value={val('aramex_email')}
+              onChange={e => setAramex('aramex_email', e.target.value)}
+              placeholder="you@company.co.za"
+              autoComplete="off"
+            />
+          </FormField>
+
+          <FormField label="Password" htmlFor="aramex-password" hint="Your aramex.com API password. Stored server-side, never shown back in full.">
+            <input
+              id="aramex-password"
+              type="password"
+              className="form-input"
+              value={val('aramex_password')}
+              onChange={e => setAramex('aramex_password', e.target.value)}
+              placeholder="Enter your Aramex password"
+              autoComplete="new-password"
+            />
+          </FormField>
+
+          <FormField label="Account number" htmlFor="aramex-account" hint="Your Aramex account number.">
+            <input
+              id="aramex-account"
+              type="text"
+              className="form-input"
+              value={val('aramex_account_number')}
+              onChange={e => setAramex('aramex_account_number', e.target.value)}
+              placeholder="e.g. 1234567"
+              autoComplete="off"
+            />
+          </FormField>
+
+          {aramexResult && (
+            <div className={`ws-info-box ${aramexResult.ok ? 'ws-info-box--success' : 'ws-info-box--error'}`}>
+              {aramexResult.ok ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+              <span>{aramexResult.msg}</span>
+            </div>
+          )}
+
+          <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
+            <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>How it works</p>
+            <ul style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, paddingLeft: '20px', lineHeight: 1.7 }}>
+              <li><strong>Rates</strong> — Overnight, Economy and Road Express are quoted alongside TCG and Bob Go in the dispatch drawer</li>
+              <li><strong>Origin</strong> — quotes collect from your active collection point (Shipping → Collection Points)</li>
+              <li><strong>Booking</strong> — a waybill is created synchronously; the label URL is stored on the order</li>
+              <li><strong>Tracking</strong> — pulled from Aramex on demand (Aramex has no push webhook, so there is no signing secret)</li>
+            </ul>
+          </div>
+        </div>
+      </WorkspaceCard>
+
+      <WorkspaceCard
         icon={Truck}
         title="Other Couriers"
-        subtitle="Aramex, Paxi, Pargo and more"
+        subtitle="Paxi, Pargo and more"
         nested
       >
         <EmptyState

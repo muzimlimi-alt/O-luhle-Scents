@@ -23,6 +23,7 @@
 import prisma from './prisma.js'
 import tcg from './couriers/tcg.js'
 import bobgo from './couriers/bobgo.js'
+import aramex from './couriers/aramex.js'
 import { getCollectionAddress, getCollectionContact } from './shippingOrigin.js'
 import { addTrackingEvent } from './logisticsService.js'
 import { sendOrderDispatched } from '../utils/email.js'
@@ -31,6 +32,7 @@ import { sendWhatsAppNotification } from './invoiceService.js'
 export const PROVIDERS = {
   TCG: { code: 'TCG', name: 'The Courier Guy', adapter: tcg, async: false, defaultService: 'ECO' },
   BOBGO: { code: 'BOBGO', name: 'Bob Go', adapter: bobgo, async: true, defaultService: null },
+  ARAMEX: { code: 'ARAMEX', name: 'Aramex', adapter: aramex, async: false, defaultService: 'ONP' },
 }
 
 const DEFAULT_PARCEL = { description: 'Fragrance products', weightGrams: 500, lengthMm: 200, widthMm: 150, heightMm: 100 }
@@ -82,6 +84,7 @@ export function providerForOrder(order) {
   // Legacy orders booked before the dispatch snapshot existed.
   const courier = (order?.courierName || '').toLowerCase()
   if (courier.includes('bob go') || courier.includes('bobgo')) return 'BOBGO'
+  if (courier.includes('aramex')) return 'ARAMEX'
   if (courier.includes('courier guy') || courier.includes('tcg')) return 'TCG'
   return 'TCG'
 }
@@ -223,16 +226,7 @@ export async function bookShipment({ orderId, provider, serviceLevelCode, provid
   const priorStatus = order.status
   let result
 
-  if (provider === 'TCG') {
-    result = await tcg.createShipment({
-      collectionAddress, collectionContact, deliveryAddress, deliveryContact, parcels,
-      serviceLevelCode: serviceLevelCode || meta.defaultService,
-      customerReference: order.orderNumber,
-      specialInstructions,
-      declaredValue: value,
-    })
-    result.confirmed = true // TCG is synchronous — a successful response is a booked waybill.
-  } else {
+  if (provider === 'BOBGO') {
     result = await bobgo.createShipment({
       collectionAddress, collectionContact, deliveryAddress, deliveryContact, parcels,
       serviceLevelCode, providerSlug,
@@ -241,16 +235,28 @@ export async function bookShipment({ orderId, provider, serviceLevelCode, provid
       specialInstructions,
       declaredValue: value,
     })
+    // Bob Go is ASYNC — normalizeShipment sets `confirmed` from submission_status.
+  } else {
+    // TCG and Aramex are synchronous — a successful SubmitWaybill/createShipment
+    // response is a booked waybill. Both share the same adapter call shape.
+    result = await meta.adapter.createShipment({
+      collectionAddress, collectionContact, deliveryAddress, deliveryContact, parcels,
+      serviceLevelCode: serviceLevelCode || meta.defaultService,
+      customerReference: order.orderNumber,
+      specialInstructions,
+      declaredValue: value,
+    })
+    if (result.confirmed === undefined) result.confirmed = true
   }
 
   const { confirmed, failed, bookingState } = classifyBooking(result)
 
-  const courierName = provider === 'TCG' ? 'The Courier Guy' : 'Bob Go'
+  const courierName = meta.name
   const trackingReference = result.trackingNumber || null
 
   const dispatch = {
     provider,
-    carrier: result.providerSlug || (provider === 'TCG' ? 'TCG' : 'bobgo'),
+    carrier: result.providerSlug || meta.name,
     serviceLevelCode: serviceLevelCode || meta.defaultService || null,
     serviceName: result.service || null,
     quotedRate: result.rate != null ? Number(result.rate) : null,
@@ -259,6 +265,7 @@ export async function bookShipment({ orderId, provider, serviceLevelCode, provid
     providerSlug: result.providerSlug || providerSlug || null,
     providerShipmentId: result.shipmentId || null,
     trackingReference,
+    labelUrl: result.labelUrl || null,
     bookingState,
     submissionStatus: result.submissionStatus || null,
     providerStatus: result.bobgoStatus || result.status || null,
@@ -403,6 +410,12 @@ export async function getShipmentLabel(orderId) {
     if (!id) throw Object.assign(new Error('No shipment reference for label'), { status: 400 })
     return tcg.getLabel(id)
   }
+  if (provider === 'ARAMEX') {
+    // Aramex returns the label URL at booking time (long-lived 4x6 template);
+    // there is no get-label-by-waybill call, so serve the stored URL.
+    if (snap?.labelUrl) return { url: snap.labelUrl }
+    throw Object.assign(new Error('No Aramex label on file for this order'), { status: 400 })
+  }
   const ref = snap?.trackingReference || order.trackingNumber
   if (!ref) throw Object.assign(new Error('No shipment reference for label'), { status: 400 })
   return bobgo.getLabel(ref)
@@ -435,7 +448,7 @@ export async function cancelShipment(orderId, adminId) {
   return { ok: true, provider }
 }
 
-// ── Bob Go tracking sync ─────────────────────────────────────────────────────
+// ── Tracking sync (provider-neutral) ─────────────────────────────────────────
 
 function cleanEventText(s, max = 300) {
   return String(s || '')
@@ -447,33 +460,41 @@ function cleanEventText(s, max = 300) {
 }
 
 /**
- * Pull the authoritative tracking timeline for a Bob Go order and apply it:
- * append any new checkpoint events (deduped on message), update the summary
- * shipping status, and — if the order was still awaiting carrier confirmation —
- * advance it and send the dispatch notification exactly once. Used by both the
- * Bob Go webhook (body is only a trigger; this is the truth) and a manual sync.
- * Idempotent: repeated calls add nothing and never re-notify.
+ * Pull the authoritative tracking timeline for an order from its own provider
+ * and apply it: append any new checkpoint events (deduped on message), update
+ * the summary shipping status, and — if the order was still awaiting carrier
+ * confirmation — advance it and send the dispatch notification exactly once.
+ * Works for any provider whose adapter implements trackShipment (TCG, Bob Go,
+ * Aramex). Used by the Bob Go webhook (body is only a trigger; this is the
+ * truth) and the manual sync route. Idempotent: repeated calls add nothing and
+ * never re-notify.
  */
-export async function syncBobgoShipment(orderId) {
+export async function syncShipmentTracking(orderId) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: { logisticsEvents: { select: { message: true } } },
   })
   if (!order) throw Object.assign(new Error('Order not found'), { status: 404 })
-  if (providerForOrder(order) !== 'BOBGO') return { skipped: 'not a Bob Go shipment' }
+  const provider = providerForOrder(order)
+  const meta = PROVIDERS[provider]
+  if (!meta?.adapter?.trackShipment) return { skipped: 'provider has no tracking' }
   const snap = dispatchSnapshot(order)
   const ref = snap?.trackingReference || order.trackingNumber
   if (!ref) return { skipped: 'no tracking reference' }
 
-  const tracking = await bobgo.trackShipment(ref)
-  if (!tracking) return { skipped: 'not found at courier' }
+  const tracking = await meta.adapter.trackShipment(ref)
+  // Adapters return {} / [] / null when the shipment isn't found yet.
+  if (!tracking || Array.isArray(tracking) || !Array.isArray(tracking.events)) {
+    return { skipped: 'not found at courier' }
+  }
 
   // Append new checkpoints oldest-first so the timeline reads in order.
+  const label = meta.name
   const seen = new Set(order.logisticsEvents.map((e) => e.message))
   const ordered = (tracking.events || []).slice().sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0))
   let synced = 0
   for (const ev of ordered) {
-    const msg = `[Bob Go] ${cleanEventText(ev.message || ev.bobgoStatus || ev.status)}`
+    const msg = `[${label}] ${cleanEventText(ev.message || ev.status)}`
     if (seen.has(msg)) continue
     seen.add(msg)
     await addTrackingEvent(order.id, {
@@ -487,7 +508,7 @@ export async function syncBobgoShipment(orderId) {
 
   const latest = tracking.status || order.shippingStatus || 'IN_TRANSIT'
   const estTo = tracking.estimatedDeliveryTo || tracking.estimatedDeliveryFrom
-  // A live tracking status means Bob Go has accepted the shipment with a carrier.
+  // A live tracking status means the carrier has accepted the shipment.
   const wasPending = snap?.bookingState === 'BOOKING_PENDING' || order.shippingStatus === 'BOOKING_PENDING'
   const nowLive = !!latest && latest !== 'BOOKING_PENDING' && latest !== 'FAILED' && latest !== 'CANCELLED'
   const confirmedNow = wasPending && nowLive
@@ -509,3 +530,6 @@ export async function syncBobgoShipment(orderId) {
 
   return { synced, status: latest, confirmedNow }
 }
+
+// Backward-compatible name used by the Bob Go webhook and the manual sync route.
+export const syncBobgoShipment = syncShipmentTracking

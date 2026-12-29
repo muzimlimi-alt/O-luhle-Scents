@@ -50,6 +50,7 @@ import journalRoutes from './routes/journal.js'
 import adminShippingRoutes from './routes/admin_shipping.js'
 import adminTcgRoutes from './routes/admin_tcg.js'
 import adminBobgoRoutes from './routes/admin_bobgo.js'
+import adminAramexRoutes from './routes/admin_aramex.js'
 import tcgWebhookRoutes from './routes/tcg_webhooks.js'
 import bobgoWebhookRoutes from './routes/bobgo_webhooks.js'
 import promotionRoutes from './routes/promotions.js'
@@ -189,6 +190,7 @@ app.use('/api/admin/catalogue', requireAdmin, adminCatalogueRoutes)
 app.use('/api/admin/shipping', requireAdmin, adminShippingRoutes)
 app.use('/api/admin/tcg', requireAdmin, adminTcgRoutes)
 app.use('/api/admin/bobgo', requireAdmin, adminBobgoRoutes)
+app.use('/api/admin/aramex', requireAdmin, adminAramexRoutes)
 // Bestsellers & Featured: badge rules, leaderboard, featured pins
 // (requirePerm('products', …) on each route).
 app.use('/api/admin/merchandising', requireAdmin, merchandisingRoutes)
