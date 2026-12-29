@@ -31,6 +31,17 @@ test('classifyBooking: no submission status yet is PENDING (ambiguous, not faile
   assert.equal(r.failed, false)
 })
 
+test('classifyBooking: in-flight Bob Go statuses are PENDING, never FAILED', () => {
+  // Regression: the live sandbox returns submission_status "pending-rates"
+  // right after booking. An unfamiliar in-flight status must NOT be read as a
+  // failed booking — only an explicit failure status is FAILED.
+  for (const sub of ['pending-rates', 'pending-provider', 'processing', 'submitted', 'PENDING-RATES']) {
+    const r = classifyBooking({ confirmed: false, submissionStatus: sub })
+    assert.equal(r.bookingState, 'BOOKING_PENDING', `submissionStatus=${sub}`)
+    assert.equal(r.failed, false, `submissionStatus=${sub}`)
+  }
+})
+
 test('classifyBooking: success submission with confirmed flag is CONFIRMED', () => {
   const r = classifyBooking({ confirmed: true, submissionStatus: 'success' })
   assert.equal(r.bookingState, 'CONFIRMED')

@@ -167,18 +167,29 @@ export async function getRatesForOrder(orderId) {
 
 const ACTIVE_SHIPMENT_STATES = new Set(['BOOKING_PENDING', 'SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'])
 
+// Explicit Bob Go submission/shipment statuses that mean the booking will NOT
+// proceed. Everything NOT in this set (pending-rates, pending-provider,
+// processing, submitted, …) is treated as still-pending, never failed — a
+// booking is only failed when the provider says so, never merely because its
+// status is one we have not enumerated. "Do not assume a timeout (or an
+// unfamiliar in-flight status) means the carrier booking failed."
+const FAILURE_SUBMISSION = new Set([
+  'failed', 'error', 'rejected', 'cancelled', 'canceled',
+  'failed-collection', 'cancelled-by-courier', 'returned-to-sender',
+])
+
 /**
  * Classify a provider createShipment result into a booking state. Pure &
  * exported for testing. The guard that matters: a provider ACCEPTING a
  * submission (Bob Go) is NOT confirmation — only `result.confirmed` (set by the
  * adapter when submission_status === 'success' and the status is not a failure)
- * confirms a shipment. A still-processing async submission is PENDING, not
- * failed; an explicit non-processing, non-success submission status is FAILED.
+ * confirms a shipment. An in-flight/unknown async submission is PENDING; only an
+ * explicitly failed submission status is FAILED.
  */
 export function classifyBooking(result) {
   const confirmed = !!result?.confirmed
-  const sub = result?.submissionStatus
-  const failed = !confirmed && !!sub && !['processing', 'pending', 'success'].includes(sub)
+  const sub = (result?.submissionStatus || '').toLowerCase()
+  const failed = !confirmed && FAILURE_SUBMISSION.has(sub)
   return { confirmed, failed, bookingState: confirmed ? 'CONFIRMED' : failed ? 'FAILED' : 'BOOKING_PENDING' }
 }
 
