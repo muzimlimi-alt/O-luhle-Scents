@@ -36,6 +36,7 @@ import {
   TrendingUp,
   Gauge,
   Activity,
+  UserPlus,
   ArrowRight
 } from 'lucide-react';
 import { Line } from 'react-chartjs-2';
@@ -253,6 +254,26 @@ export function Dashboard() {
   const periodLabel = (PERIOD_OPTIONS.find((o) => o.value === period)?.label || '').toLowerCase();
   const retention = analytics?.retention;
   const topProducts = analytics?.topProducts || [];
+
+  // Account-conversion funnel — guest shoppers moving from an account prompt
+  // through to a created account. Event counts come from customer_events via
+  // the analytics endpoint (empty on a pre-migration DB).
+  const rf = analytics?.registrationFunnel || {};
+  const rfNum = (k) => Number(rf[k] || 0);
+  const regShown = rfNum('prompt_shown');
+  const regCompleted = rfNum('registration_completed');
+  const regStages = [
+    { key: 'prompt_shown', label: 'Prompt shown', count: regShown },
+    { key: 'cta_clicked', label: 'CTA clicked', count: rfNum('cta_clicked') },
+    { key: 'registration_started', label: 'Registration started', count: rfNum('registration_started') },
+    { key: 'registration_completed', label: 'Account created', count: regCompleted },
+  ];
+  const regDenom = Math.max(...regStages.map((s) => s.count), 1);
+  const regFunnelStages = regStages.map((s) => ({ ...s, pct: Math.round((s.count / regDenom) * 100) }));
+  const regFunnelTotal = regStages.reduce((a, s) => a + s.count, 0)
+    + rfNum('account_created_checkout') + rfNum('account_created_post_purchase')
+    + rfNum('signed_in') + rfNum('guest_order_claimed') + rfNum('prompt_dismissed');
+  const regOverallRate = regShown > 0 ? Math.round((regCompleted / regShown) * 100) : null;
 
   // Shared collapse wiring for every card on the page — same behaviour as the
   // Settings cards (click the header to fold a card away).
@@ -612,6 +633,7 @@ export function Dashboard() {
 
         {/* ── Customers ── */}
         {activeTab === 'customers' && (
+          <>
           <WorkspaceCard
             {...cardProps('retention')}
             icon={Users}
@@ -640,6 +662,48 @@ export function Dashboard() {
               </>
             )}
           </WorkspaceCard>
+
+          <WorkspaceCard
+            {...cardProps('regfunnel')}
+            icon={UserPlus}
+            title="Account Conversion"
+            subtitle={`Guest to account funnel over the ${periodLabel}`}
+            footer={linkButton('View Customers', '/customers')}
+          >
+            {regFunnelTotal === 0 ? (
+              <EmptyState title="No account prompts yet" description="Conversion appears once guests begin seeing the account invitations across the store." />
+            ) : (
+              <>
+                <div className="dash-bars">
+                  {regFunnelStages.map((s) => (
+                    <div className="dash-bar-row" key={s.key}>
+                      <span className="dash-bar-label">{s.label}</span>
+                      <span className="dash-bar-track"><span className="dash-bar-fill" style={{ width: `${s.pct}%` }} /></span>
+                      <span className="dash-bar-num">{s.count.toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="dash-fields-4" style={{ marginTop: 'var(--sp-5)' }}>
+                  <WorkspaceFields items={[
+                    { label: 'Created at checkout', value: rfNum('account_created_checkout').toLocaleString() },
+                    { label: 'Created after purchase', value: rfNum('account_created_post_purchase').toLocaleString() },
+                    { label: 'Guest orders claimed', value: rfNum('guest_order_claimed').toLocaleString() },
+                    { label: 'Sign-ins', value: rfNum('signed_in').toLocaleString() },
+                  ]} />
+                </div>
+                {regOverallRate != null && (
+                  <div className="ws-info-box">
+                    <UserPlus size={14} />
+                    <span>
+                      {regOverallRate}% of guests who saw an account invitation went on to create an account
+                      ({regCompleted.toLocaleString()} of {regShown.toLocaleString()}).
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </WorkspaceCard>
+          </>
         )}
       </div>
 
