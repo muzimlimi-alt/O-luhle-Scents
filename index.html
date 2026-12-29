@@ -199,6 +199,31 @@
     </div>
   </section>
 
+  <!-- Video Showcase -->
+  <section class="video-band" data-section="video_showcase" aria-label="TOCA in motion">
+    <video class="video-band__media" autoplay muted loop playsinline preload="none" aria-hidden="true">
+      <source src="/assets/perfume-bottle-wooden-post.mp4" type="video/mp4">
+    </video>
+    <div class="video-band__scrim" aria-hidden="true"></div>
+    <div class="container video-band__content reveal">
+      <p class="section-label" data-content="video_band_label">In Motion</p>
+      <h2 data-content="video_band_heading">Crafted to be felt</h2>
+      <p class="section-intro" data-content="video_band_text">A closer look at the detail in every bottle — the art of extrait de parfum, captured.</p>
+      <a href="shop.html" class="btn btn--primary mt-sm mi-arrow" data-content="video_band_cta_label" data-content-href="video_band_cta_href">Explore the Collection</a>
+    </div>
+    <style>
+      .video-band { position: relative; overflow: hidden; min-height: 60vh; display: grid; place-items: center; text-align: center; color: #fff; }
+      .video-band__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+      .video-band__scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.35) 45%, rgba(0,0,0,.62)); }
+      .video-band__content { position: relative; z-index: 2; max-width: 680px; padding: 5rem 1.5rem; }
+      .video-band__content .section-label { color: var(--color-gold, #b89b6a); }
+      .video-band__content h2 { color: #fff; margin-top: .4rem; }
+      .video-band__content .section-intro { color: rgba(255,255,255,.86); }
+      @media (max-width: 640px) { .video-band { min-height: 48vh; } .video-band__content { padding: 3.5rem 1.25rem; } }
+      @media (prefers-reduced-motion: reduce) { .video-band__media { display: none; } .video-band { background: #1a1512; } }
+    </style>
+  </section>
+
   <!-- Brand Story -->
   <section class="brand-story section" id="about" data-section="story">
     <div class="container">

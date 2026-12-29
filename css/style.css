@@ -2376,6 +2376,10 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   background-position: center;
   background-repeat: no-repeat;
   align-items: center;
+  /* Fill the viewport so the background is full-bleed and the footer stays
+     below the fold (the in-flow announcement bar, if shown, sits above this). */
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 /* A video background is injected as an element (js/auth-background.js) since
    it can't be a CSS background; it sits at the very back, under the overlay. */
