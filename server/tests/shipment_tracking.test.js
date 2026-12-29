@@ -101,12 +101,27 @@ describe('webhook + tracking endpoints', () => {
     assert.match(body.skipped || '', /unknown tracking reference/)
   })
 
-  test('forged note for an unknown reference is ignored', async () => {
-    const r = await post('/api/webhooks/tcg/shipment-note', {
+  test('shipment-note fails closed without a secret, skips an unknown reference once authenticated', async () => {
+    // Fail-closed: with no secret configured the note endpoint is 404 (notes
+    // can't be re-verified against the courier, so they rely on the shared
+    // secret — see the shipment-note hardening).
+    const noSecret = await post('/api/webhooks/tcg/shipment-note', {
       shipment_custom_tracking_reference: 'DOES-NOT-EXIST-9', message: '<script>alert(1)</script> hi',
     })
-    assert.equal(r.status, 200)
-    assert.match((await r.json()).skipped || '', /unknown tracking reference/)
+    assert.equal(noSecret.status, 404, 'rejected while no secret is set')
+
+    // With the secret set and the correct token, a forged note for an unknown
+    // reference is accepted-but-skipped (never stored against a real order).
+    process.env.TCG_WEBHOOK_SECRET = 'unit-test-secret'
+    try {
+      const r = await post('/api/webhooks/tcg/shipment-note', {
+        shipment_custom_tracking_reference: 'DOES-NOT-EXIST-9', message: '<script>alert(1)</script> hi',
+      }, '?token=unit-test-secret')
+      assert.equal(r.status, 200)
+      assert.match((await r.json()).skipped || '', /unknown tracking reference/)
+    } finally {
+      delete process.env.TCG_WEBHOOK_SECRET
+    }
   })
 
   test('secret gate: 404 without token, 404 wrong token, 200 correct token', async () => {

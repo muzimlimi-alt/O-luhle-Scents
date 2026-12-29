@@ -12,12 +12,14 @@
 
 import manual from './manual.js'
 import tcg from './tcg.js'
+import bobgo from './bobgo.js'
 import aramex from './aramex.js'
 import paxi from './paxi.js'
 
 const PROVIDERS = {
   MANUAL: manual,
   TCG: tcg,
+  BOBGO: bobgo,
   ARAMEX: aramex,
   PAXI: paxi,
 }
