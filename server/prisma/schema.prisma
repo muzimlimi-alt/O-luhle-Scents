@@ -428,6 +428,16 @@ model Customer {
   pendingEmail                 String?   @map("pending_email") @db.VarChar(150)
   emailChangeToken             String?   @unique @map("email_change_token") @db.VarChar(128)
   emailChangeTokenExpiresAt    DateTime? @map("email_change_token_expires_at") @db.Timestamptz(3)
+  // Email verification. A newly-registered account is unverified until the
+  // owner clicks the link we email them. Order history (which can include
+  // guest orders linked only by a shared, unverified email address) is hidden
+  // until emailVerifiedAt is set — so registering someone else's email never
+  // exposes their past orders. Token is SHA-256 hashed, same as the reset and
+  // email-change tokens above. Existing registered accounts are grandfathered
+  // (backfilled to verified) by the migration so they keep history access.
+  emailVerifiedAt              DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  emailVerifyToken             String?   @unique @map("email_verify_token") @db.VarChar(128)
+  emailVerifyExpiresAt         DateTime? @map("email_verify_expires_at") @db.Timestamptz(3)
   // POPIA deletion requests anonymise rather than hard-delete: name/email/phone
   // get overwritten with placeholder values and login is disabled, but the row
   // (and its Orders) survives for legally-required financial record-keeping.
@@ -1985,4 +1995,20 @@ model JournalArticleProduct {
   @@id([articleId, productId])
   @@index([productId])
   @@map("journal_article_products")
+}
+
+// Lightweight conversion-funnel analytics for the registration experience.
+// Deliberately minimal and PII-free: a type, an optional small JSON context
+// (placement, page), and a timestamp. No customer id, email, password, or
+// payment data is ever written here — the ingest endpoint whitelists types
+// and drops anything else. Used only to measure where account prompts are
+// shown/clicked and where registrations complete.
+model CustomerEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  type      String   @db.VarChar(60)
+  meta      Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([type, createdAt])
+  @@map("customer_events")
 }

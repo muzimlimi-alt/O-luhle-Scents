@@ -495,6 +495,7 @@
       getMyAddresses, createMyAddress, updateMyAddress, deleteMyAddress,
       getMyOrders, getMyOrder, uploadMyOrderProof,
       getMyConsent, setMyConsent, exportMyData, getMyDataRequests, createMyDataRequest,
+      resendVerification,
     } from './js/api.js';
     import { renderEftProofWidget } from './js/eft-proof-upload.js';
 
@@ -1049,8 +1050,54 @@
           btn.addEventListener('click', () => toggleOrderDetail(btn.dataset.toggle, btn));
         });
       } catch (err) {
+        if (err.code === 'email_unverified' || err.status === 403) {
+          renderVerifyEmailPrompt(listEl);
+          return;
+        }
         listEl.innerHTML = `<p style="color:#c0392b;font-size:0.85rem;">Failed to load orders: ${err.message}</p>`;
       }
+    }
+
+    // Shown in the order-history area when the account's email isn't confirmed
+    // yet — order history stays hidden until it is (it can include guest orders
+    // linked only by email, so we never reveal it to an unverified registrant).
+    function renderVerifyEmailPrompt(listEl) {
+      listEl.innerHTML = `
+        <div class="verify-email-prompt" style="padding:20px;background:rgba(184,155,106,0.06);border:1px solid rgba(184,155,106,0.22);border-radius:4px;">
+          <h3 style="font-family:var(--font-display);font-size:1.1rem;margin:0 0 8px;">Confirm your email to see your orders</h3>
+          <p style="font-size:0.85rem;color:var(--color-text-light);line-height:1.6;margin:0 0 14px;">
+            We’ve sent a confirmation link to your email address. Open it to unlock your order history.
+            Didn’t get it? We can send a fresh one.
+          </p>
+          <button class="btn btn--outline-dark btn--sm" id="resend-verify-btn" type="button">Resend confirmation email</button>
+          <p id="resend-verify-msg" role="status" aria-live="polite" style="font-size:0.82rem;margin:12px 0 0;display:none;"></p>
+        </div>`;
+      const btn = document.getElementById('resend-verify-btn');
+      const msg = document.getElementById('resend-verify-msg');
+      btn?.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Sending…';
+        try {
+          const res = await resendVerification();
+          msg.style.display = 'block';
+          if (res.alreadyVerified) {
+            msg.style.color = 'var(--color-text-light)';
+            msg.textContent = 'Your email is already confirmed — refreshing…';
+            setTimeout(() => location.reload(), 1200);
+          } else {
+            msg.style.color = 'var(--color-text-light)';
+            msg.textContent = 'Sent. Please check your inbox (and spam folder).';
+            btn.textContent = 'Resend confirmation email';
+            btn.disabled = false;
+          }
+        } catch (e) {
+          msg.style.display = 'block';
+          msg.style.color = '#c0392b';
+          msg.textContent = e.message || 'Could not send right now. Please try again shortly.';
+          btn.textContent = 'Resend confirmation email';
+          btn.disabled = false;
+        }
+      });
     }
 
     async function toggleOrderDetail(orderId, btn) {
@@ -1507,9 +1554,13 @@
               <div class="overview-order__total">R${Number(o.totalAmount || 0).toLocaleString()}</div>
             </div>`).join('');
         }
-      } catch {
+      } catch (err) {
         ordersCountEl.textContent = '—';
-        ordersEl.innerHTML = `<p class="overview-empty">Couldn't load your recent orders.</p>`;
+        if (err.code === 'email_unverified' || err.status === 403) {
+          ordersEl.innerHTML = `<p class="overview-empty">Confirm your email to see your orders — see the <a href="#" data-tab="orders" style="color:var(--color-gold);">Orders</a> tab.</p>`;
+        } else {
+          ordersEl.innerHTML = `<p class="overview-empty">Couldn't load your recent orders.</p>`;
+        }
       }
 
       // Wishlist count — union across lists (matches the header badge logic

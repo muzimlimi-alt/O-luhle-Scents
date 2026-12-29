@@ -86,6 +86,11 @@
           <p style="text-align:center;margin-top:12px;font-size:0.75rem;color:var(--color-text-light);">
             Free delivery on orders over R1,500
           </p>
+          <p id="cart-account-note" style="display:none;text-align:center;margin-top:14px;padding-top:14px;border-top:1px solid var(--color-border-light);font-size:0.78rem;color:var(--color-text-light);line-height:1.6;">
+            <a href="account-login.html?redirect=cart.html" id="cart-account-signin" style="color:var(--color-gold);">Sign in</a>
+            or <a href="account-register.html?redirect=cart.html" id="cart-account-register" style="color:var(--color-gold);">create an account</a>
+            to keep your order history in one place and check out faster next time.
+          </p>
         </div>
       </div>
     </div>
@@ -257,5 +262,19 @@
   })();
   </script>
   <script src="js/micro-interactions.js"></script>
+  <script type="module">
+    // Subtle account invitation for guests — never interferes with cart editing,
+    // promo entry, or checkout. Shown only when not signed in.
+    import { getToken, trackEvent } from './js/api.js';
+    if (!getToken()) {
+      const note = document.getElementById('cart-account-note');
+      if (note) {
+        note.style.display = 'block';
+        trackEvent('prompt_shown', { placement: 'cart' });
+        document.getElementById('cart-account-register')?.addEventListener('click', () => trackEvent('cta_clicked', { placement: 'cart' }));
+        document.getElementById('cart-account-signin')?.addEventListener('click', () => trackEvent('cta_clicked', { placement: 'cart' }));
+      }
+    }
+  </script>
 </body>
 </html>

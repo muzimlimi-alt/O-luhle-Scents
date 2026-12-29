@@ -7,7 +7,7 @@ import prisma from '../lib/prisma.js'
 import { asciiFilename } from '../lib/uploadNames.js'
 import { requireCustomer } from '../middleware/auth.js'
 import { loginLimiter, registrationLimiter, passwordResetLimiter } from '../middleware/rateLimit.js'
-import { sendPasswordResetEmail, sendEmailChangeConfirmation } from '../utils/email.js'
+import { sendPasswordResetEmail, sendEmailChangeConfirmation, sendEmailVerification } from '../utils/email.js'
 import { uploadProofMiddleware } from '../lib/eftUpload.js'
 import { uploadProof } from '../lib/eftPaymentService.js'
 
@@ -27,6 +27,35 @@ function signCustomerToken(customer) {
 // is fetched by hashing and matching. Same pattern as wishlist share tokens.
 function hashResetToken(raw) {
   return crypto.createHash('sha256').update(raw).digest('hex')
+}
+
+// Email-verification tokens reuse the reset-token pattern: a raw token in the
+// emailed link, its SHA-256 hash stored in email_verify_token. The new columns
+// are read/written via raw SQL because the Prisma client isn't regenerated for
+// them yet (EPERM on Windows while the server holds the query engine) — exactly
+// how passwordChangedAt / pendingEmail are already handled in this file.
+const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000
+
+// Generate + persist a fresh verification token for a customer and email the
+// link. Fire-and-forget on the send (a missing mailer is a no-op). Returns the
+// raw token for callers/tests that want it; never logs it.
+async function issueEmailVerification(customer) {
+  const rawToken = crypto.randomBytes(32).toString('hex')
+  const expires = new Date(Date.now() + EMAIL_VERIFY_TTL_MS)
+  await prisma.$executeRaw`
+    UPDATE customers
+       SET email_verify_token = ${hashResetToken(rawToken)},
+           email_verify_expires_at = ${expires}
+     WHERE id = ${customer.id}::uuid`
+  sendEmailVerification(customer, rawToken).catch(e =>
+    console.error('[Customers] Verification email failed:', e.message))
+  return rawToken
+}
+
+async function isEmailVerified(customerId) {
+  const rows = await prisma.$queryRaw`
+    SELECT email_verified_at FROM customers WHERE id = ${customerId}::uuid LIMIT 1`
+  return !!rows?.[0]?.email_verified_at
 }
 
 // Email-change tokens use the same hashing + hashed-lookup pattern. Separate
@@ -96,8 +125,17 @@ router.post('/register', registrationLimiter, async (req, res, next) => {
       return created
     })
 
+    // New accounts start unverified. We email a confirmation link; order
+    // history stays hidden until it's clicked (guest orders linked only by a
+    // shared, unverified email must never be exposed to whoever registers it).
+    await issueEmailVerification(customer)
+
     const token = signCustomerToken(customer)
-    res.status(201).json({ token, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
+    res.status(201).json({
+      token,
+      emailVerified: false,
+      customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone },
+    })
   } catch (err) {
     if (err.status === 409) return res.status(409).json({ error: err.message })
     // P2002 = unique-constraint violation; the race-winner already took the
@@ -119,7 +157,50 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     if (!valid) return res.status(401).json({ error: 'Invalid email or password' })
 
     const token = signCustomerToken(customer)
-    res.json({ token, customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone } })
+    res.json({
+      token,
+      emailVerified: await isEmailVerified(customer.id),
+      customer: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone },
+    })
+  } catch (err) { next(err) }
+})
+
+// POST /verify-email  — confirm ownership of the address via the emailed token.
+// Public (the customer may click the link while logged out). Idempotent: a
+// token that matches no live row returns a friendly already-verified/invalid
+// message rather than an error, so a double-click doesn't look like a failure.
+router.post('/verify-email', async (req, res, next) => {
+  try {
+    const { token } = req.body
+    if (!token) return res.status(400).json({ error: 'token is required' })
+    const rows = await prisma.$queryRaw`
+      SELECT id, email_verified_at, email_verify_expires_at
+      FROM customers WHERE email_verify_token = ${hashResetToken(token)} LIMIT 1`
+    const row = rows?.[0]
+    if (!row) {
+      return res.json({ ok: true, alreadyVerified: true, message: 'This link is no longer valid. Your email may already be confirmed — try signing in.' })
+    }
+    if (row.email_verify_expires_at && new Date(row.email_verify_expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'expired', message: 'This confirmation link has expired. Please request a new one from your account.' })
+    }
+    await prisma.$executeRaw`
+      UPDATE customers
+         SET email_verified_at = COALESCE(email_verified_at, now()),
+             email_verify_token = NULL,
+             email_verify_expires_at = NULL
+       WHERE id = ${row.id}::uuid`
+    res.json({ ok: true, verified: true })
+  } catch (err) { next(err) }
+})
+
+// POST /resend-verification  — logged-in customer asks for a fresh link.
+router.post('/resend-verification', requireCustomer, passwordResetLimiter, async (req, res, next) => {
+  try {
+    const customer = await prisma.customer.findUnique({ where: { id: req.customerId } })
+    if (!customer?.email) return res.status(404).json({ error: 'Account not found' })
+    if (await isEmailVerified(customer.id)) return res.json({ ok: true, alreadyVerified: true })
+    await issueEmailVerification(customer)
+    res.json({ ok: true, sent: true })
   } catch (err) { next(err) }
 })
 
@@ -328,7 +409,7 @@ router.get('/me', requireCustomer, async (req, res, next) => {
     // for the new columns) so the Profile tab can show the "unconfirmed —
     // check your inbox" state alongside the current email.
     const rows = await prisma.$queryRaw`
-      SELECT pending_email, email_change_token_expires_at
+      SELECT pending_email, email_change_token_expires_at, email_verified_at
       FROM customers WHERE id = ${customer.id}::uuid LIMIT 1`
     const pending = rows?.[0]
     const now = Date.now()
@@ -341,6 +422,7 @@ router.get('/me', requireCustomer, async (req, res, next) => {
       email: customer.email,
       phone: customer.phone,
       pendingEmail: pendingActive ? pending.pending_email : null,
+      emailVerified: !!pending?.email_verified_at,
     })
   } catch (err) { next(err) }
 })
@@ -481,6 +563,14 @@ router.delete('/me/addresses/:id', requireCustomer, async (req, res, next) => {
 // ── Order history ────────────────────────────────────────────────────────────
 router.get('/me/orders', requireCustomer, async (req, res, next) => {
   try {
+    // Gate on a verified email. Orders are linked to a Customer row by email —
+    // including guest orders placed before this account existed — so showing
+    // them to an unverified registrant would leak a stranger's order history
+    // to anyone who registers their address. 403 until verified; the account
+    // page turns this into a "confirm your email" prompt.
+    if (!(await isEmailVerified(req.customerId))) {
+      return res.status(403).json({ error: 'email_unverified', message: 'Please confirm your email address to view your order history.' })
+    }
     const orders = await prisma.order.findMany({
       where: { customerId: req.customerId },
       orderBy: { createdAt: 'desc' },
@@ -492,6 +582,9 @@ router.get('/me/orders', requireCustomer, async (req, res, next) => {
 
 router.get('/me/orders/:id', requireCustomer, async (req, res, next) => {
   try {
+    if (!(await isEmailVerified(req.customerId))) {
+      return res.status(403).json({ error: 'email_unverified', message: 'Please confirm your email address to view your order history.' })
+    }
     const order = await prisma.order.findUnique({
       where: { id: req.params.id },
       include: {

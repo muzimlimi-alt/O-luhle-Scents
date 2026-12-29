@@ -161,6 +161,25 @@
             </span>
           </label>
 
+          <!-- Optional account creation (guests only) — collapsed by default so
+               it adds no friction; a password only appears if the customer opts in. -->
+          <div class="checkout-create-account" id="checkout-create-account" style="display:none;margin-bottom:4px;">
+            <label class="newsletter-optin" id="create-account-label">
+              <input type="checkbox" id="create-account-optin" name="create-account-optin"
+                style="margin-top:3px;accent-color:var(--color-gold);width:15px;height:15px;flex-shrink:0;">
+              <span style="font-size:0.82rem;color:var(--color-text-light);line-height:1.6;">
+                <strong style="display:block;color:var(--color-text);font-size:0.85rem;margin-bottom:2px;">Create an account</strong>
+                Save this order to your history and check out faster next time. Optional — your order goes through either way.
+              </span>
+            </label>
+            <div class="form-group" id="create-account-password-group" style="display:none;margin-top:10px;">
+              <label for="create-account-password">Choose a password</label>
+              <input type="password" id="create-account-password" autocomplete="new-password"
+                placeholder="At least 8 characters" minlength="8">
+              <span style="font-size:0.76rem;color:var(--color-text-light);">We'll email you a link to confirm your address.</span>
+            </div>
+          </div>
+
           <p style="font-size:0.78rem;color:var(--color-text-light);margin:0 0 12px;line-height:1.5;">
             Your details are used to fulfil this order in line with our <a href="/privacy">Privacy Policy</a>.
           </p>
@@ -228,7 +247,7 @@
   <script src="js/footer.js"></script>
   <script src="js/cookie-consent.js"></script>
   <script type="module">
-    import { createOrder, getOrderPreview, getEftBankDetails, getEftDepositConfig } from './js/api.js';
+    import { createOrder, getOrderPreview, getEftBankDetails, getEftDepositConfig, getToken, registerCustomer, trackEvent } from './js/api.js';
     import { trackBeginCheckout } from './js/analytics.js';
 
     function getPlaceholderImage(name) {
@@ -245,6 +264,27 @@
       let cart = JSON.parse(localStorage.getItem('toca_cart') || '[]');
       if (cart.length > 0) trackBeginCheckout(cart);
       const itemsContainer = document.getElementById('checkout-items');
+
+      // --- Optional account creation (guests only) ---
+      // Reveal the opt-in only when the shopper isn't already signed in, and
+      // only expand the password field once they tick it — zero added friction
+      // for guests who ignore it.
+      if (!getToken()) {
+        const acctBlock = document.getElementById('checkout-create-account');
+        const acctOptIn = document.getElementById('create-account-optin');
+        const pwGroup   = document.getElementById('create-account-password-group');
+        if (acctBlock && acctOptIn && pwGroup) {
+          acctBlock.style.display = 'block';
+          trackEvent('prompt_shown', { placement: 'checkout' });
+          acctOptIn.addEventListener('change', () => {
+            pwGroup.style.display = acctOptIn.checked ? 'block' : 'none';
+            if (acctOptIn.checked) {
+              trackEvent('cta_clicked', { placement: 'checkout' });
+              document.getElementById('create-account-password')?.focus();
+            }
+          });
+        }
+      }
 
       // --- Payment method selection ---
       // Radio list where the selected option expands its own panel directly
@@ -528,6 +568,10 @@
         btn.disabled = true;
         btn.textContent = 'Processing…';
 
+        // Stash the email so checkout-success.html can prefill the post-purchase
+        // "Create account" invitation for guests who didn't opt in here.
+        try { sessionStorage.setItem('toca_checkout_email', email); } catch {}
+
         const paymentMethod = getSelectedPaymentMethod();
 
         try {
@@ -543,6 +587,27 @@
             paymentMethod,
             payDeposit: paymentMethod === 'manual_eft' && isPayingDeposit(),
           });
+
+          // Optional account creation — the order already exists server-side,
+          // so this never blocks or fails the purchase. Registering with the
+          // same email attaches this (and prior) guest order(s) to the new
+          // account once the customer confirms their email. Already-registered
+          // emails simply error out here and are ignored.
+          const wantsAccount = !getToken() && document.getElementById('create-account-optin')?.checked;
+          const acctPassword = document.getElementById('create-account-password')?.value || '';
+          if (wantsAccount && acctPassword.length >= 8) {
+            try {
+              await registerCustomer({
+                name: `${firstName} ${lastName}`.trim(),
+                email,
+                password: acctPassword,
+                phone,
+              });
+              trackEvent('account_created_checkout', { placement: 'checkout' });
+            } catch (regErr) {
+              console.warn('[Checkout] Optional account creation skipped:', regErr?.message || regErr);
+            }
+          }
 
           // Deliberately NOT clearing the cart here. The order exists
           // server-side now, but payment isn't confirmed yet — PayFast can

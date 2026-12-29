@@ -70,7 +70,7 @@
   <script src="js/header.js"></script>
   <script src="js/password-toggle.js"></script>
   <script type="module">
-    import { loginCustomer } from './js/api.js';
+    import { loginCustomer, trackEvent } from './js/api.js';
 
     document.querySelector('.page-loader')?.classList.add('hidden');
 
@@ -87,6 +87,7 @@
       btn.textContent = 'Signing in…';
       try {
         await loginCustomer(email, password);
+        trackEvent('signed_in', {});
         const params = new URLSearchParams(window.location.search);
         window.location.href = params.get('redirect') || 'account.html';
       } catch (err) {

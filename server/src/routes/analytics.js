@@ -157,6 +157,20 @@ router.get('/', requireAdmin, async (req, res, next) => {
         : null,
     }
 
+    // ── Registration conversion funnel (customer_events) ──────────────────────
+    // Counts of each account-prompt event over the selected period. The table
+    // may not exist on a DB that hasn't run the migration yet, so this is
+    // best-effort and never fails the whole report.
+    let registrationFunnel = {}
+    try {
+      const evRows = await prisma.$queryRaw`
+        SELECT type, COUNT(*)::int AS count
+        FROM customer_events
+        WHERE created_at >= ${since}
+        GROUP BY type`
+      registrationFunnel = Object.fromEntries(evRows.map(r => [r.type, r.count]))
+    } catch (_) { /* table absent / pre-migration — leave empty */ }
+
     res.json({
       period,
       revenue: {
@@ -172,6 +186,7 @@ router.get('/', requireAdmin, async (req, res, next) => {
       daily,
       topProducts,
       retention,
+      registrationFunnel,
     })
   } catch (err) {
     next(err)

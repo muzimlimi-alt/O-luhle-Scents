@@ -59,20 +59,26 @@ export async function apiFetch(path, options = {}) {
     if (!res.ok) {
       let message = `Request failed (${res.status})`
       let detail = ''
+      let code = ''
       try {
         const body = await res.json()
         message = body.error || body.message || message
         detail = body.detail || ''
+        code = body.error || ''
       } catch (jsonErr) {}
 
       const err = new Error(message)
       err.status = res.status
       err.detail = detail
-      
+      err.code = code
+
       // Global Interception for 5xx and other critical errors
       if (res.status >= 500) {
         dispatchMessage('error', 'System Interruption', 'The server encountered an artisanal error. We are working to restore the scent.')
-      } else if (res.status === 403) {
+      } else if (res.status === 403 && code !== 'email_unverified') {
+        // email_unverified is an expected, handled state (the account page
+        // shows its own "confirm your email" prompt) — don't scare the user
+        // with a generic access-denied toast.
         dispatchMessage('error', 'Access Restricted', 'You do not have the necessary permissions for this action.')
       } else if (res.status === 429) {
         dispatchMessage('warning', 'Rate Limited', 'Please take a moment to breathe before trying again.')
@@ -235,6 +241,30 @@ export function forgotPassword(email) {
 
 export function resetPassword(token, newPassword) {
   return apiFetch('/api/customers/reset-password', { method: 'POST', body: JSON.stringify({ token, newPassword }) })
+}
+
+export function verifyEmail(token) {
+  return apiFetch('/api/customers/verify-email', { method: 'POST', body: JSON.stringify({ token }) })
+}
+
+export function resendVerification() {
+  return apiFetch('/api/customers/resend-verification', { method: 'POST', body: JSON.stringify({}) })
+}
+
+// Fire-and-forget conversion-funnel analytics. Never throws, never blocks the
+// UI, and carries no personal data — just an event type and optional placement.
+export function trackEvent(type, meta) {
+  try {
+    const body = JSON.stringify({ type, meta })
+    const url = `${API_BASE}/api/analytics/event`
+    // sendBeacon survives page navigation (e.g. firing on a CTA that also
+    // navigates); fall back to fetch with keepalive where it's unavailable.
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([body], { type: 'application/json' }))
+    } else {
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {})
+    }
+  } catch { /* analytics must never break the page */ }
 }
 
 export function changeMyPassword(currentPassword, newPassword) {

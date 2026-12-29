@@ -13,6 +13,31 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
   <!-- Auth styles in css/style.css (.account-page--auth, .account-form-card) -->
+  <style>
+    .account-benefits {
+      list-style: none;
+      margin: 0 0 24px;
+      padding: 18px 20px;
+      background: rgba(184,155,106,0.06);
+      border: 1px solid rgba(184,155,106,0.18);
+      border-radius: 4px;
+    }
+    .account-benefits li {
+      position: relative;
+      padding: 4px 0 4px 26px;
+      font-size: 0.86rem;
+      color: var(--color-text);
+      line-height: 1.5;
+    }
+    .account-benefits li::before {
+      content: "";
+      position: absolute;
+      left: 4px; top: 10px;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--color-gold);
+    }
+  </style>
 </head>
 <body>
 
@@ -31,9 +56,16 @@
   <section class="section account-page--auth">
     <div class="container">
       <div class="account-form-card" style="max-width:440px;">
-        <p class="section-label">Join TOCA</p>
+        <p class="section-label">Your TOCA Experience</p>
         <h2>Create Your Account</h2>
-        <p class="account-form-card__subtitle">Track orders, manage EFT payments, and save your details for faster checkout.</p>
+        <p class="account-form-card__subtitle">A more personal way to shop — keep your orders together and make future purchases effortless.</p>
+
+        <ul class="account-benefits" aria-label="Account benefits">
+          <li>Follow every order and its delivery, start to finish</li>
+          <li>Save your favourite fragrances to your wishlist</li>
+          <li>Keep your details ready for faster checkout</li>
+          <li>Manage your addresses and account in one place</li>
+        </ul>
 
         <form id="register-form" novalidate>
           <div class="form-group">
@@ -65,8 +97,21 @@
         </form>
 
         <p class="account-form-links">
-          Already have an account? <a href="account-login.html">Sign in</a>
+          Already have an account? <a href="account-login.html" id="signin-link">Sign in</a>
         </p>
+      </div>
+
+      <!-- Shown after a successful registration: the account exists and the
+           customer is signed in, but their email needs confirming before order
+           history unlocks. -->
+      <div class="account-form-card" id="register-done" style="max-width:440px;display:none;text-align:center;">
+        <p class="section-label">Almost there</p>
+        <h2>Check your email</h2>
+        <p class="account-form-card__subtitle" id="register-done-msg">
+          Your account is ready. We’ve sent a confirmation link to your email —
+          open it to unlock your order history. You can keep shopping in the meantime.
+        </p>
+        <a class="btn btn--primary btn--full btn--lg" id="register-continue" href="account.html">Continue</a>
       </div>
     </div>
   </section>
@@ -79,11 +124,25 @@
   <script src="js/header.js"></script>
   <script src="js/password-toggle.js"></script>
   <script type="module">
-    import { registerCustomer } from './js/api.js';
+    import { registerCustomer, trackEvent } from './js/api.js';
 
     document.querySelector('.page-loader')?.classList.add('hidden');
 
     const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const params = new URLSearchParams(window.location.search);
+    // Where to send the customer after they're done here. Only same-origin
+    // relative paths are honoured, so ?redirect= can't bounce them off-site.
+    const rawRedirect = params.get('redirect') || '';
+    const redirect = /^[a-z0-9][a-z0-9._\-]*\.html(\?.*)?$/i.test(rawRedirect) ? rawRedirect : 'account.html';
+    // Preserve the destination on the "Sign in" link too, so switching to login
+    // doesn't lose the journey the customer came from.
+    const signinLink = document.getElementById('signin-link');
+    if (signinLink && redirect !== 'account.html') signinLink.href = `account-login.html?redirect=${encodeURIComponent(redirect)}`;
+    // Prefill the email when we know it (e.g. coming from order confirmation).
+    const presetEmail = params.get('email');
+    if (presetEmail) document.getElementById('email').value = presetEmail;
+
+    trackEvent('registration_started', { placement: params.get('from') || 'register_page' });
 
     document.getElementById('register-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -107,7 +166,19 @@
       btn.textContent = 'Creating account…';
       try {
         await registerCustomer({ name, email, phone, password });
-        window.location.href = 'account.html';
+        trackEvent('registration_completed', { placement: params.get('from') || 'register_page' });
+        // Account created + signed in, but email isn't confirmed yet. Show the
+        // "check your email" panel with a Continue button to the destination
+        // the customer came from, rather than bouncing them away immediately.
+        document.getElementById('register-form').style.display = 'none';
+        document.querySelector('.account-benefits')?.remove();
+        const card = btn.closest('.account-form-card');
+        if (card) card.style.display = 'none';
+        const done = document.getElementById('register-done');
+        const cont = document.getElementById('register-continue');
+        cont.href = redirect;
+        done.style.display = 'block';
+        done.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } catch (err) {
         errorEl.textContent = err.message || 'Something went wrong. Please try again.';
         errorEl.style.display = 'block';

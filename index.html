@@ -223,6 +223,21 @@
     </div>
   </section>
 
+  <!-- Account invitation (guests only; restrained, no popup) -->
+  <section class="section" id="home-account-invite" data-section="account_invite" style="display:none;">
+    <div class="container">
+      <div class="text-center reveal" style="max-width:640px;margin:0 auto;">
+        <p class="section-label">Your TOCA Experience</p>
+        <h2 style="margin-bottom:14px;">A more personal way to shop</h2>
+        <p style="color:var(--color-text-light);line-height:1.8;margin-bottom:28px;">
+          Create an account to keep track of your orders, save your favourite fragrances, and make future purchases easier.
+        </p>
+        <a href="account-register.html?redirect=account.html" id="home-account-register" class="btn btn--primary mi-arrow">Create Your Account</a>
+        <a href="shop.html" class="btn btn--outline-dark mi-arrow" style="margin-left:4px;">Continue Shopping</a>
+      </div>
+    </div>
+  </section>
+
   <!-- Testimonials -->
   <section class="testimonials section" id="testimonials" data-section="testimonials">
     <div class="container">
@@ -477,6 +492,19 @@
   <script src="js/nav.js"></script>
   <script src="js/header.js"></script>
   <script src="js/micro-interactions.js"></script>
+  <script type="module">
+    // Homepage account invitation — shown only to guests, never as a popup.
+    // The scroll-reveal engine (app.js) auto-watches the .reveal inside once shown.
+    import { getToken, trackEvent } from './js/api.js';
+    if (!getToken()) {
+      const invite = document.getElementById('home-account-invite');
+      if (invite) {
+        invite.style.display = '';
+        trackEvent('prompt_shown', { placement: 'homepage' });
+        document.getElementById('home-account-register')?.addEventListener('click', () => trackEvent('cta_clicked', { placement: 'homepage' }));
+      }
+    }
+  </script>
 </body>
 </html>
 

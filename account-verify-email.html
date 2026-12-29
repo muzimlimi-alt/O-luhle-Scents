@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, follow">
+  <title>Confirm Your Email | TOCA</title>
+  <link rel="stylesheet" href="css/bootstrap-grid.min.css">
+  <link rel="stylesheet" href="css/bootstrap-bridge.css">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/modern-extensions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+  <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+</head>
+<body>
+
+  <div class="page-loader"><div class="loader-spinner"></div></div>
+
+  <header class="header">
+    <nav class="navbar">
+      <div class="navbar__left">
+        <a href="account.html" style="font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--color-text-light);">← My Account</a>
+      </div>
+      <a href="index.html" class="navbar__logo">TOCA</a>
+      <div class="navbar__right"></div>
+    </nav>
+  </header>
+
+  <section class="section account-page--auth">
+    <div class="container">
+      <div class="account-form-card" style="text-align:center;">
+        <p class="section-label">Email Confirmation</p>
+        <h2 id="verify-title">Confirming your email…</h2>
+        <p class="account-form-card__subtitle" id="verify-message">One moment while we confirm your email address.</p>
+        <div id="verify-actions" style="display:none;margin-top:8px;">
+          <a class="btn btn--primary btn--full btn--lg" id="verify-primary" href="account.html">Go to My Account</a>
+        </div>
+        <p class="account-form-links" style="margin-top:18px;">
+          <a href="account-login.html">Back to Sign In</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer"></footer>
+
+  <script src="js/footer.js"></script>
+  <script src="js/cookie-consent.js"></script>
+  <script src="js/header.js"></script>
+  <script type="module">
+    import { verifyEmail, trackEvent } from './js/api.js';
+
+    document.querySelector('.page-loader')?.classList.add('hidden');
+
+    const titleEl = document.getElementById('verify-title');
+    const msgEl   = document.getElementById('verify-message');
+    const actions = document.getElementById('verify-actions');
+    const primary = document.getElementById('verify-primary');
+
+    const token = new URLSearchParams(window.location.search).get('token');
+
+    function show(title, message, { label, href } = {}) {
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      if (label) {
+        primary.textContent = label;
+        primary.href = href || 'account.html';
+        actions.style.display = 'block';
+      }
+    }
+
+    (async () => {
+      if (!token) {
+        show('Link not valid', 'This confirmation link is missing its token. Please use the link from your email, or request a new one from your account.');
+        return;
+      }
+      try {
+        const res = await verifyEmail(token);
+        if (res.verified) {
+          trackEvent('guest_order_claimed', { placement: 'verify_email' });
+          show('Email confirmed', 'Thank you — your email is confirmed and your order history is now available.', { label: 'Go to My Account', href: 'account.html' });
+        } else {
+          // alreadyVerified / no live token
+          show('Already confirmed', res.message || 'This email is already confirmed. You can sign in to view your account.', { label: 'Sign In', href: 'account-login.html' });
+        }
+      } catch (err) {
+        if (err.status === 400 && (err.code === 'expired' || /expired/i.test(err.message || ''))) {
+          show('Link expired', 'This confirmation link has expired. Sign in and request a fresh one from your account.', { label: 'Sign In', href: 'account-login.html' });
+        } else {
+          show('Couldn’t confirm', err.message || 'We couldn’t confirm your email. Please try again or request a new link from your account.', { label: 'Go to My Account', href: 'account.html' });
+        }
+      }
+    })();
+  </script>
+  <script src="js/micro-interactions.js"></script>
+</body>
+</html>

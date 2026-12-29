@@ -743,6 +743,42 @@ export async function sendPasswordResetEmail(customer, token) {
   })
 }
 
+// Confirm ownership of the address on a newly-registered account. Until the
+// link is clicked the account can't see order history (guest orders linked by
+// a shared, unverified email stay hidden) — see customers.js. Mirrors the
+// reset-email pattern: raw token in the link, SHA-256 hash stored in the DB.
+export async function sendEmailVerification(customer, token) {
+  if (!customer.email) return
+  const BASE = process.env.SERVER_URL || 'http://localhost:3000'
+  const verifyUrl = `${BASE}/account-verify-email.html?token=${token}`
+
+  const body = `
+    <h2 style="font-family:Georgia,serif;color:#1a1a1a;font-size:20px;margin:0 0 8px;">
+      Confirm your email
+    </h2>
+    <p style="color:#666;font-size:14px;line-height:1.7;margin:0 0 24px;">
+      Welcome to TOCA. Please confirm this is your email address to activate your
+      account and unlock your order history. This link expires in 24 hours.
+    </p>
+    <div style="text-align:center;margin:32px 0;">
+      <a href="${verifyUrl}"
+         style="display:inline-block;background:#1a1a1a;color:#fff;text-decoration:none;
+                padding:14px 36px;font-size:11px;letter-spacing:0.2em;text-transform:uppercase;
+                border-radius:2px;font-family:Georgia,serif;">
+        Confirm Email
+      </a>
+    </div>
+    <p style="color:#999;font-size:12px;line-height:1.6;margin:24px 0 0;">
+      If you didn't create a TOCA account, you can safely ignore this email.
+    </p>`
+
+  await send({
+    to: customer.email,
+    subject: `Confirm your TOCA email`,
+    html: emailShell('Confirm Your Email — TOCA', body),
+  })
+}
+
 // Sent to the NEW address when a customer asks to change their email —
 // delivering it there (not to the current address) is the whole point of the
 // verification step: the account owner has to prove control of the new inbox

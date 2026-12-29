@@ -53,7 +53,8 @@ export const PLAIN_PAGES = [
   'cart.html', 'checkout.html', 'checkout-success.html', 'track.html', 'quotes.html', 'guide.html',
   'discover.html', 'journal.html', 'contact.html', 'wishlist-shared.html', 'unsubscribe.html',
   'account.html', 'account-login.html', 'account-register.html', 'account-forgot-password.html',
-  'account-reset-password.html', 'account-email-change-confirm.html', 'policy.html',
+  'account-reset-password.html', 'account-email-change-confirm.html', 'account-verify-email.html',
+  'policy.html',
 ]
 
 export function createSeoRouter({ rootDir }) {
