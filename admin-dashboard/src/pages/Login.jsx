@@ -196,6 +196,7 @@ export function Login() {
         <style dangerouslySetInnerHTML={{ __html: `
           .login-container-classic {
             min-height: 100vh;
+            min-height: 100dvh;   /* handles mobile browser URL-bar chrome */
             background: var(--bg-page);
             display: flex;
             align-items: center; justify-content: center;
