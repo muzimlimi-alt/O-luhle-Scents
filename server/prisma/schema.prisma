@@ -499,6 +499,15 @@ model Order {
   estimatedDelivery DateTime?        @map("estimated_delivery")
   logisticsEvents   LogisticsEvent[]
 
+  // Dispatch-notification tracking — records whether the customer "order on its
+  // way" email was SENT / FAILED / SKIPPED at shipment time (null = never
+  // attempted). Lets admins see the outcome in the order drawer and re-send it
+  // WITHOUT rebooking the shipment. Not tied to the shipment booking itself: a
+  // failed email never undoes a booked waybill.
+  dispatchEmailStatus String?   @map("dispatch_email_status") @db.VarChar(20)
+  dispatchEmailAt     DateTime? @map("dispatch_email_at")
+  dispatchEmailError  String?   @map("dispatch_email_error")
+
   // Quote Integration
   quoteId String? @unique @map("quote_id") @db.Uuid
   quote   Quote?  @relation(fields: [quoteId], references: [id])

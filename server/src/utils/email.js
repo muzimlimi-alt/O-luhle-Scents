@@ -48,11 +48,14 @@ async function getTransporter() {
 const FROM = process.env.EMAIL_FROM || "TOCA <orders@toca.co.za>"
 
 // ── Safe send wrapper ─────────────────────────────────────────────────────────
+// Returns an outcome object so callers that need it (e.g. dispatch-notification
+// tracking) can record success/failure. Still never throws — every other caller
+// safely ignores the return, so this stays backward-compatible.
 async function send({ to, subject, html, replyTo }) {
   const mailer = await getTransporter()
   if (!mailer) {
     console.warn('[Email] No mailer configured — email not sent:', subject)
-    return
+    return { ok: false, skipped: true, error: 'No mailer configured' }
   }
   try {
     const info = await mailer.sendMail({
@@ -63,8 +66,10 @@ async function send({ to, subject, html, replyTo }) {
       ...(replyTo ? { replyTo } : {}),
     })
     console.log(`[Email] Sent "${subject}" to ${to} (MessageId: ${info.messageId})`)
+    return { ok: true, messageId: info.messageId }
   } catch (err) {
     console.error('[Email] Send failed:', err.message)
+    return { ok: false, error: err.message }
   }
 }
 
@@ -261,11 +266,36 @@ export function buildOrderDeliveredEmail(order) {
   return { subject: `Delivered — your TOCA order ${order.orderNumber}`, html: emailShell('Order Delivered — TOCA', body) }
 }
 
+// Sends the "your order is on its way" email AND records the outcome on the
+// order (dispatchEmailStatus / dispatchEmailAt / dispatchEmailError) so admins
+// can see sent/failed in the order drawer and re-send without rebooking. Both
+// dispatch call sites (TCG booking in admin_tcg.js and the manual-fulfil path
+// in orders.js) funnel through here, so they all get tracking for free, and the
+// resend endpoint simply calls this again. Returns the send outcome.
 export async function sendOrderDispatched(orderId) {
   const order = await loadOrderForEftEmail(orderId)
-  if (!order?.customer?.email) return
-  const { subject, html } = buildOrderDispatchedEmail(order)
-  await send({ to: order.customer.email, subject, html })
+  let outcome
+  if (!order?.customer?.email) {
+    outcome = { ok: false, skipped: true, error: 'No customer email on file' }
+  } else {
+    const { subject, html } = buildOrderDispatchedEmail(order)
+    outcome = await send({ to: order.customer.email, subject, html })
+  }
+  // Best-effort record: a bookkeeping failure must never mask the send result
+  // or break the caller's shipment flow.
+  try {
+    await prisma.order.update({
+      where: { id: orderId },
+      data: {
+        dispatchEmailStatus: outcome.ok ? 'SENT' : outcome.skipped ? 'SKIPPED' : 'FAILED',
+        dispatchEmailAt: new Date(),
+        dispatchEmailError: outcome.ok ? null : outcome.error || null,
+      },
+    })
+  } catch (recErr) {
+    console.error('[Email] Could not record dispatch status for', orderId, '-', recErr.message)
+  }
+  return outcome
 }
 
 export async function sendOrderDelivered(orderId) {

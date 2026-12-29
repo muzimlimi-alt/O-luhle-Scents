@@ -279,6 +279,7 @@ export const ordersApi = {
   fulfill: (id, data) => api.patch(`/orders/${id}/fulfill`, data),
   updateNotes: (id, internalNotes) => api.patch(`/orders/${id}/notes`, { internalNotes }),
   addTrackingEvent: (id, data) => api.post(`/orders/${id}/tracking-events`, data),
+  resendDispatchEmail: (id) => api.post(`/orders/${id}/resend-dispatch-email`),
 };
 
 

@@ -623,4 +623,50 @@ router.post('/:id/tracking-events', requireAdmin, async (req, res, next) => {
   }
 })
 
+// POST /api/orders/:id/resend-dispatch-email — admin: re-send the "order on its
+// way" dispatch email WITHOUT rebooking the shipment. Courier-agnostic: works
+// for TCG-booked and manually-fulfilled orders alike. Reuses sendOrderDispatched
+// (which also re-records dispatchEmailStatus/At/Error), so the single source of
+// truth stays the order record. Guarded to shipped orders so this can't be used
+// as a generic mailer.
+router.post('/:id/resend-dispatch-email', requireAdmin, async (req, res, next) => {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, status: true, trackingNumber: true },
+    })
+    if (!order) return res.status(404).json({ error: 'Order not found' })
+    if (!order.trackingNumber && order.status !== 'shipped') {
+      return res.status(400).json({ error: 'Order has not been dispatched yet — book or record a shipment first.' })
+    }
+
+    const outcome = await sendOrderDispatched(order.id)
+
+    await prisma.auditLog.create({
+      data: {
+        adminUserId: req.adminId,
+        action: 'RESEND_DISPATCH_EMAIL',
+        entity: 'Order',
+        entityId: order.id,
+        details: { ok: !!outcome?.ok, error: outcome?.ok ? null : outcome?.error || null },
+      },
+    })
+
+    const fresh = await prisma.order.findUnique({
+      where: { id: order.id },
+      select: { dispatchEmailStatus: true, dispatchEmailAt: true, dispatchEmailError: true },
+    })
+
+    if (outcome?.ok) {
+      return res.json({ ok: true, ...fresh })
+    }
+    // Skipped (no email on file / no mailer) or failed (SMTP error): surface it
+    // so the admin sees why, but it's a 200 with ok:false — the request itself
+    // succeeded, the send did not.
+    return res.json({ ok: false, error: outcome?.error || 'Dispatch email could not be sent', ...fresh })
+  } catch (err) {
+    next(err)
+  }
+})
+
 export default router

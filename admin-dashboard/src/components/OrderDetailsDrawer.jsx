@@ -7,7 +7,7 @@ import { LoadingState } from './LoadingState';
 import { OrderTracker } from './OrderTracker';
 import { adminOpsApi, ordersApi } from '../services/api';
 import { useMessaging } from '../context/MessagingContext';
-import { User, MapPin, Package, CreditCard, RotateCcw, Truck, StickyNote, ScrollText, Download, RefreshCw, XCircle, ExternalLink } from 'lucide-react';
+import { User, MapPin, Package, CreditCard, RotateCcw, Truck, StickyNote, ScrollText, Download, RefreshCw, XCircle, ExternalLink, Mail, CheckCircle2, AlertTriangle, Send } from 'lucide-react';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 
@@ -32,6 +32,7 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [tcgSyncing, setTcgSyncing] = useState(false);
   const [tcgCancelling, setTcgCancelling] = useState(false);
+  const [resendingDispatch, setResendingDispatch] = useState(false);
 
   const fetchOrder = async () => {
     setLoading(true);
@@ -167,6 +168,27 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
       showMessage('error', 'Cancel Failed', err.response?.data?.error || err.message);
     } finally {
       setTcgCancelling(false);
+    }
+  };
+
+  // Re-send the "order on its way" dispatch email without rebooking the
+  // shipment. The server records the new sent/failed outcome on the order, so
+  // we refetch to refresh the status indicator.
+  const handleResendDispatch = async () => {
+    setResendingDispatch(true);
+    try {
+      const data = await ordersApi.resendDispatchEmail(orderId);
+      if (data?.ok) {
+        showMessage('success', 'Dispatch email sent', 'The customer has been emailed their tracking details.');
+      } else {
+        showMessage('warning', 'Email not sent', data?.error || 'The dispatch email could not be sent.');
+      }
+      fetchOrder();
+      onChanged?.();
+    } catch (err) {
+      showMessage('error', 'Resend Failed', err.response?.data?.error || err.message);
+    } finally {
+      setResendingDispatch(false);
     }
   };
 
@@ -402,6 +424,37 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
                 </div>
               </div>
             )}
+            {(order.trackingNumber || order.status === 'shipped') && (() => {
+              const st = order.dispatchEmailStatus;
+              const when = order.dispatchEmailAt
+                ? new Date(order.dispatchEmailAt).toLocaleString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : null;
+              const meta = ({
+                SENT:    { cls: 'is-sent',    icon: <CheckCircle2 size={15} />, label: 'Dispatch email sent' },
+                FAILED:  { cls: 'is-failed',  icon: <AlertTriangle size={15} />, label: 'Dispatch email failed' },
+                SKIPPED: { cls: 'is-skipped', icon: <AlertTriangle size={15} />, label: 'Dispatch email not sent' },
+              })[st] || { cls: 'is-none', icon: <Mail size={15} />, label: 'Dispatch email not recorded' };
+              return (
+                <div className="od-dispatch">
+                  <div className="od-dispatch-head">
+                    <span className="od-tcg-label">Customer notification</span>
+                    <span className={`od-dispatch-status ${meta.cls}`}>{meta.icon} {meta.label}</span>
+                  </div>
+                  {when && <p className="od-line od-muted">{st === 'SENT' ? 'Sent' : 'Last tried'} {when}</p>}
+                  {(st === 'FAILED' || st === 'SKIPPED') && order.dispatchEmailError && (
+                    <p className="od-line od-dispatch-err">{order.dispatchEmailError}</p>
+                  )}
+                  {!st && (
+                    <p className="od-line od-muted">No “order on its way” email is on record for this shipment — you can send one now.</p>
+                  )}
+                  <div className="od-tcg-actions">
+                    <button type="button" className="btn btn--sm" onClick={handleResendDispatch} disabled={resendingDispatch}>
+                      <Send size={14} className={resendingDispatch ? 'od-spin' : ''} /> {resendingDispatch ? 'Sending…' : (st === 'SENT' ? 'Resend email' : 'Send dispatch email')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <OrderTracker events={order.logisticsEvents} createdAt={order.createdAt} />
           </div>
 
@@ -471,6 +524,21 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
         .od-tcg-label { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
         .od-tcg-value { font-size: .88rem; color: var(--text-primary); font-family: var(--f-mono); }
         .od-tcg-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); padding-top: var(--sp-2, 8px); }
+
+        .od-dispatch {
+          display: flex; flex-direction: column; gap: var(--sp-2, 8px);
+          padding: var(--sp-3, 12px);
+          margin-bottom: var(--sp-4, 16px);
+          border: 1px solid var(--border-low);
+          border-radius: var(--r, 10px);
+        }
+        .od-dispatch-head { display: flex; flex-direction: column; gap: 4px; }
+        .od-dispatch-status { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; font-weight: 600; }
+        .od-dispatch-status.is-sent { color: var(--success); }
+        .od-dispatch-status.is-failed { color: var(--error); }
+        .od-dispatch-status.is-skipped { color: var(--warning); }
+        .od-dispatch-status.is-none { color: var(--text-muted); }
+        .od-dispatch-err { color: var(--error); font-family: var(--f-mono); word-break: break-word; }
         .btn--danger {
           color: var(--error, #e74c3c);
           border-color: var(--error, #e74c3c);

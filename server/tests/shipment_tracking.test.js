@@ -21,7 +21,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.join(__dirname, '../.env') })
 delete process.env.TCG_WEBHOOK_SECRET // start from a known state
 
-const { buildOrderDispatchedEmail, buildOrderDeliveredEmail } = await import('../src/utils/email.js')
+const { buildOrderDispatchedEmail, buildOrderDeliveredEmail, sendOrderDispatched } = await import('../src/utils/email.js')
+const prisma = (await import('../src/lib/prisma.js')).default
 const tcgWebhookRouter = (await import('../src/routes/tcg_webhooks.js')).default
 const trackingRouter = (await import('../src/routes/tracking.js')).default
 
@@ -128,5 +129,35 @@ describe('webhook + tracking endpoints', () => {
     assert.ok(body.error, 'has an error message')
     const keys = Object.keys(body)
     assert.ok(!keys.some((k) => /email|name|address|phone|customer/i.test(k)), 'no customer fields in the response')
+  })
+})
+
+// ── Dispatch-notification status recording ────────────────────────────────────
+// The dispatch email records its own outcome on the order (dispatchEmailStatus /
+// At / Error) so admins see sent/failed in the order drawer and can retry without
+// rebooking. We exercise the SKIPPED branch end to end: an order with no customer
+// email records a status and sends NOTHING (no live mail), proving the recorder
+// writes the columns. The SENT/FAILED strings share this same write path.
+describe('dispatch notification status recording', () => {
+  test('records SKIPPED (and sends no email) when the order has no customer email', async () => {
+    const order = await prisma.order.create({
+      data: { orderNumber: `TEST-DISP-${Date.now()}`, totalAmount: 0, status: 'shipped', trackingNumber: 'TESTREF-SKIP' },
+      select: { id: true },
+    })
+    try {
+      const outcome = await sendOrderDispatched(order.id)
+      assert.equal(outcome.ok, false, 'no email means not ok')
+      assert.equal(outcome.skipped, true, 'flagged as skipped, not a hard failure')
+
+      const fresh = await prisma.order.findUnique({
+        where: { id: order.id },
+        select: { dispatchEmailStatus: true, dispatchEmailAt: true, dispatchEmailError: true },
+      })
+      assert.equal(fresh.dispatchEmailStatus, 'SKIPPED', 'status recorded')
+      assert.ok(fresh.dispatchEmailAt instanceof Date, 'timestamp recorded')
+      assert.match(fresh.dispatchEmailError || '', /email/i, 'reason recorded')
+    } finally {
+      await prisma.order.delete({ where: { id: order.id } })
+    }
   })
 })
