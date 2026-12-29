@@ -1,0 +1,40 @@
+# Dependencies: install with `npm install` (root, server/, admin-dashboard/)
+node_modules/
+
+# Build output
+dist/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.postman_collection.json
+*.postman_environment.json
+
+# Logs. A few logs were committed before this file existed; they stay
+# tracked until someone removes them on purpose.
+*.log
+*.err
+
+# Generated knowledge graph (graphify)
+graphify-out/
+
+# Files the server receives or generates at runtime. Proof-of-payment
+# uploads, invoices and quotes hold customer details.
+uploads/
+invoices/*.pdf
+quotes/*.pdf
+
+# Local tool and editor state
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# OS files and OneDrive conflict copies
+Thumbs.db
+desktop.ini
+.DS_Store
+*-DESKTOP-*.*
+
+# Test coverage
+coverage/
