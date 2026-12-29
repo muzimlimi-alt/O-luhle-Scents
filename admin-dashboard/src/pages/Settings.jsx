@@ -37,7 +37,7 @@ import { usePreferences } from '../context/PreferencesContext';
 import { AppearancePanel } from '../components/AppearancePanel';
 import { ConfirmDelete } from '../components/ConfirmDelete';
 import { applySiteIcon } from '../utils/siteIcon';
-import { LOGIN_BG_DIM_OPTIONS, LOGIN_BG_DEFAULT_DIM, loginBgOpacity } from '../utils/loginBackground';
+import { LOGIN_BG_DIM_OPTIONS, LOGIN_BG_DEFAULT_DIM, loginBgOpacity, isVideoLoginBg } from '../utils/loginBackground';
 
 // Each card declares the keys that belong to it, and the default `group` a
 // brand-new key should be stored under the first time it's saved. The save
@@ -508,12 +508,12 @@ export function Settings() {
         </SectionCard>}
 
         {inActiveTab('admin_signin') && <SectionCard section={section('admin_signin')}>
-          <FormField label="Background image" hint="Shown behind the sign-in form on the admin login page. Use a landscape photo at least 1920×1080 pixels; a JPG or WebP under 2 MB loads fastest. With no image, the plain dark backdrop is used.">
+          <FormField label="Background image or video" hint="Shown behind the sign-in form on the admin login page. Upload a landscape photo (JPG/WebP, at least 1920×1080) or a short, muted background video (MP4/WebM, a few seconds, ideally under ~10 MB — it autoplays and loops). With nothing set, the plain dark backdrop is used.">
             <div className="form-input--media">
               <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {loginBgUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
                 <span>{val('admin_login_bg_url') ? 'Replace' : 'Upload'}</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={(e) => {
                   if (e.target.files[0]) handleImageUpload(e.target.files[0], 'admin_login_bg_url', setLoginBgUploading);
                   e.target.value = '';
                 }} />
@@ -541,7 +541,9 @@ export function Settings() {
                 role="img"
                 aria-label="Preview of the admin sign-in page with this background"
               >
-                <img src={val('admin_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                {isVideoLoginBg(val('admin_login_bg_url'))
+                  ? <video src={val('admin_login_bg_url')} autoPlay muted loop playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <img src={val('admin_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
                 <span style={{ position: 'absolute', inset: 0, background: '#0a0a0a', opacity: loginBgOpacity(val('admin_login_bg_dim')) }} />
                 <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '28%', aspectRatio: '3 / 4', borderRadius: 4, border: '1px solid rgba(var(--y-rgb), 0.35)', background: 'rgba(20, 20, 20, .7)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '9%' }}>
                   <span style={{ width: '55%', height: '7%', borderRadius: 2, background: 'rgba(255,255,255,.75)' }} />
@@ -558,12 +560,12 @@ export function Settings() {
         </SectionCard>}
 
         {inActiveTab('customer_signin') && <SectionCard section={section('customer_signin')}>
-          <FormField label="Background image" hint="Shown behind the form on the customer sign-in, register and password pages. Use a landscape photo at least 1920×1080 pixels; a JPG or WebP under 2 MB loads fastest. With no image, the plain backdrop is used.">
+          <FormField label="Background image or video" hint="Shown behind the form on the customer sign-in, register and password pages. Upload a landscape photo (JPG/WebP, at least 1920×1080) or a short, muted background video (MP4/WebM, a few seconds, ideally under ~10 MB — it autoplays and loops). With nothing set, the plain backdrop is used.">
             <div className="form-input--media">
               <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {customerBgUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
                 <span>{val('account_login_bg_url') ? 'Replace' : 'Upload'}</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" style={{ display: 'none' }} onChange={(e) => {
                   if (e.target.files[0]) handleImageUpload(e.target.files[0], 'account_login_bg_url', setCustomerBgUploading);
                   e.target.value = '';
                 }} />
@@ -591,7 +593,9 @@ export function Settings() {
                 role="img"
                 aria-label="Preview of the customer sign-in page with this background"
               >
-                <img src={val('account_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                {isVideoLoginBg(val('account_login_bg_url'))
+                  ? <video src={val('account_login_bg_url')} autoPlay muted loop playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <img src={val('account_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
                 <span style={{ position: 'absolute', inset: 0, background: '#000', opacity: loginBgOpacity(val('account_login_bg_dim')) }} />
                 <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '30%', aspectRatio: '3 / 4', borderRadius: 4, background: '#fff', boxShadow: '0 6px 20px rgba(0,0,0,.35)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '9%' }}>
                   <span style={{ width: '55%', height: '7%', borderRadius: 2, background: 'rgba(0,0,0,.55)' }} />

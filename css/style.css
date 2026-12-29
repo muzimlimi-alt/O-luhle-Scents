@@ -2377,16 +2377,28 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   background-repeat: no-repeat;
   align-items: center;
 }
+/* A video background is injected as an element (js/auth-background.js) since
+   it can't be a CSS background; it sits at the very back, under the overlay. */
+.account-page--auth .auth-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
 .account-page--auth.has-auth-bg::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: rgba(0, 0, 0, var(--auth-bg-shade, 0.55));
   pointer-events: none;
 }
 .account-page--auth.has-auth-bg > .container {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .account-form-card {

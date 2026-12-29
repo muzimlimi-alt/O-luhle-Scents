@@ -24,3 +24,9 @@ export function loginBgOpacity(dim) {
 export function isUsableLoginBg(url) {
   return typeof url === 'string' && (/^\/(?!\/)/.test(url) || /^https:\/\//i.test(url));
 }
+
+// The background can be a still image or a short looping video; tell them
+// apart by extension so the right element (img vs video) is rendered.
+export function isVideoLoginBg(url) {
+  return typeof url === 'string' && /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
+}

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { WorkspaceHero } from '../components/WorkspaceHero';
 import { FormField } from '../components/FormField';
 import { settingsApi } from '../services/api';
-import { isUsableLoginBg, loginBgOpacity } from '../utils/loginBackground';
+import { isUsableLoginBg, isVideoLoginBg, loginBgOpacity } from '../utils/loginBackground';
 import '../styles/workspace.css';
 import {
   Lock,
@@ -26,9 +26,16 @@ function useLoginBackground() {
       .then((settings) => {
         const url = settings?.admin_login_bg_url;
         if (cancelled || !isUsableLoginBg(url)) return;
+        const shade = loginBgOpacity(settings.admin_login_bg_dim);
+        if (isVideoLoginBg(url)) {
+          // A <video> can't be preloaded via Image(); show it straight away
+          // (it autoplays muted and loops once it has buffered).
+          if (!cancelled) setBackground({ url, shade, isVideo: true });
+          return;
+        }
         const img = new window.Image();
         img.onload = () => {
-          if (!cancelled) setBackground({ url, shade: loginBgOpacity(settings.admin_login_bg_dim) });
+          if (!cancelled) setBackground({ url, shade, isVideo: false });
         };
         img.src = url;
       })
@@ -84,7 +91,9 @@ export function Login() {
       <div className={`login-container-classic${background ? ' has-bg' : ''}`}>
         {background && (
           <div className="login-bg" aria-hidden="true">
-            <img className="login-bg__img" src={background.url} alt="" />
+            {background.isVideo
+              ? <video className="login-bg__img" src={background.url} autoPlay muted loop playsInline />
+              : <img className="login-bg__img" src={background.url} alt="" />}
             <div className="login-bg__shade" style={{ opacity: background.shade }} />
           </div>
         )}

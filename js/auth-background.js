@@ -25,14 +25,42 @@
     return typeof url === 'string' && (/^\/(?!\/)/.test(url) || /^https:\/\//i.test(url));
   }
 
+  // The background can be a still image or a short looping video.
+  function isVideo(url) {
+    return /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
+  }
+
   function apply(url, dim) {
     var section = document.querySelector('.account-page--auth');
     if (!section) return;
-    // Preload so the photo never flashes in half-drawn behind the form.
+    section.style.setProperty('--auth-bg-shade', String(shadeFor(dim)));
+
+    if (isVideo(url)) {
+      if (section.querySelector('.auth-bg-video')) return; // already applied
+      var v = document.createElement('video');
+      v.className = 'auth-bg-video';
+      v.src = url;
+      v.loop = true;
+      v.muted = true;            // required for autoplay
+      v.setAttribute('muted', '');
+      v.setAttribute('playsinline', '');
+      v.setAttribute('aria-hidden', 'true');
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduce) {
+        v.preload = 'metadata';  // show a still first frame, don't autoplay motion
+      } else {
+        v.autoplay = true;
+        v.addEventListener('canplay', function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); }, { once: true });
+      }
+      section.insertBefore(v, section.firstChild);
+      section.classList.add('has-auth-bg');
+      return;
+    }
+
+    // Still image — preload so the photo never flashes in half-drawn.
     var img = new Image();
     img.onload = function () {
       section.style.setProperty('--auth-bg-url', 'url("' + url + '")');
-      section.style.setProperty('--auth-bg-shade', String(shadeFor(dim)));
       section.classList.add('has-auth-bg');
     };
     img.src = url;
