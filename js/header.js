@@ -175,6 +175,40 @@
   }
 
   // --- Announcement bar + footer note ---------------------------------------
+  // Hide the single announcement bar and pull the header back up flush.
+  function hideAnnouncement(header) {
+    const bar = document.querySelector('.js-announcement-bar');
+    if (bar) bar.hidden = true;
+    if (header) header.classList.remove('has-announcement');
+  }
+
+  // Render into the one shared .js-announcement-bar slot (create it if the page
+  // has none). opts: { html, dismissible }. A dismissible bar (the sale bar)
+  // gets a close button that remembers the choice for the session.
+  function renderAnnouncement(header, opts) {
+    let bar = document.querySelector('.js-announcement-bar');
+    if (!bar) {
+      if (!header) return;
+      bar = document.createElement('div');
+      header.parentNode.insertBefore(bar, header);
+    }
+    bar.className = 'announcement-bar announcement-bar--fixed js-announcement-bar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = opts.dismissible
+      ? opts.html + '<button class="announcement-bar__close" aria-label="Dismiss">&times;</button>'
+      : opts.html;
+    bar.hidden = false;
+    if (header) header.classList.add('has-announcement');
+    if (opts.dismissible) {
+      const close = bar.querySelector('.announcement-bar__close');
+      if (close) close.addEventListener('click', () => {
+        bar.hidden = true;
+        if (header) header.classList.remove('has-announcement');
+        try { sessionStorage.setItem('toca_announcement_dismissed', '1'); } catch { /* private browsing */ }
+      });
+    }
+  }
+
   async function hydrateSiteContent() {
     let content;
     try {
@@ -185,24 +219,37 @@
       return;
     }
 
+    // --- Announcement bar: ONE slot, ONE bar, never two stacked. ------------
+    // The store owner's explicit announcement (set in the admin) always wins;
+    // only when there is none do we fall back to the automatic "sale is live"
+    // bar. js/nav.js no longer inserts a bar of its own, so the two can never
+    // stack and the header's has-announcement offset only ever clears one bar.
     const header = document.querySelector('.header');
-    let bar = document.querySelector('.js-announcement-bar');
-    const show = content.announcement_active === 'true' && !!content.announcement_message;
-    if (!bar && show && header) {
-      bar = document.createElement('div');
-      bar.className = 'announcement-bar announcement-bar--fixed js-announcement-bar';
-      header.parentNode.insertBefore(bar, header);
-    }
-    if (bar) {
-      if (show) {
-        const href = (content.announcement_href || '').trim();
-        const safeHref = /^(https?:\/\/|\/|[a-z0-9-]+\.html|#)/i.test(href) ? href : '';
-        bar.innerHTML = safeHref
-          ? `<a href="${esc(safeHref)}">${esc(content.announcement_message)}</a>`
-          : esc(content.announcement_message);
-      }
-      bar.hidden = !show;
-      if (header) header.classList.toggle('has-announcement', show);
+    const adminShow = content.announcement_active === 'true' && !!content.announcement_message;
+
+    if (adminShow) {
+      const href = (content.announcement_href || '').trim();
+      const safeHref = /^(https?:\/\/|\/|[a-z0-9-]+\.html|#)/i.test(href) ? href : '';
+      const adminHtml = safeHref
+        ? `<a href="${esc(safeHref)}">${esc(content.announcement_message)}</a>`
+        : esc(content.announcement_message);
+      renderAnnouncement(header, { html: adminHtml, dismissible: false });
+    } else {
+      const saleState = typeof window.tocaSaleState === 'function'
+        ? window.tocaSaleState()
+        : Promise.resolve(false);
+      saleState.then((hasSale) => {
+        let dismissed = false;
+        try { dismissed = sessionStorage.getItem('toca_announcement_dismissed') === '1'; } catch { /* private browsing */ }
+        if (hasSale && !dismissed) {
+          renderAnnouncement(header, {
+            html: '<span>Limited Time Offer — <a href="sale.html">Shop the Sale</a></span>',
+            dismissible: true,
+          });
+        } else {
+          hideAnnouncement(header);
+        }
+      });
     }
 
     if (content.footer_note) {

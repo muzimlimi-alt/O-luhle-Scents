@@ -138,7 +138,9 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   transition: all var(--transition);
 }
 
-.header.has-announcement { top: 34px; }
+/* Clears the fixed announcement bar in full (10px padding top+bottom + one
+   line of 0.75rem text ≈ 40px); 34px left the header overlapping its base. */
+.header.has-announcement { top: 40px; }
 
 .navbar {
   display: flex;

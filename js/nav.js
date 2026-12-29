@@ -184,8 +184,8 @@
     // back when the header had a selector, so prices aren't shown as "$1 299".
     try { localStorage.removeItem('toca_currency'); } catch (e) { /* private browsing */ }
 
-    // One request decides both the "Sale" nav link and the announcement bar.
-    loadSaleState(header);
+    // Toggle the "Sale" nav link (the announcement bar is owned by js/header.js).
+    loadSaleState();
   }
 
   // Show or hide every saleOnly link (top-level, Shop dropdown, mobile menu).
@@ -194,32 +194,31 @@
     for (var i = 0; i < els.length; i++) els[i].hidden = !hasSale;
   }
 
-  function showAnnouncementBar(header) {
-    if (sessionStorage.getItem('toca_announcement_dismissed')) return;
-    var bar = document.createElement('div');
-    bar.className = 'announcement-bar';
-    bar.setAttribute('role', 'status');
-    bar.innerHTML = '<span>Limited Time Offer — <a href="sale.html">Shop the Sale</a></span>' +
-      '<button class="announcement-bar__close" aria-label="Dismiss">&times;</button>';
-    header.parentNode.insertBefore(bar, header);
-    bar.querySelector('.announcement-bar__close').addEventListener('click', function () {
-      bar.remove();
-      sessionStorage.setItem('toca_announcement_dismissed', '1');
-    });
-  }
+  // Shared, memoised sale lookup: one request per page serves BOTH the "Sale"
+  // nav link (here) and the announcement bar (js/header.js), so the sale API is
+  // never hit twice and the two scripts agree on a single answer.
+  window.tocaSaleState = function () {
+    if (!window.__tocaSalePromise) {
+      window.__tocaSalePromise = fetch('/api/promotions/sale?limit=1').then(function (r) {
+        return r.ok ? r.json() : null;
+      }).then(function (data) {
+        var hasSale = !!(data && data.products && data.products.length);
+        try { sessionStorage.setItem('toca_has_sale', hasSale ? '1' : '0'); } catch (e) { /* private browsing */ }
+        return hasSale;
+      }).catch(function () {
+        // Offline/error — fall back to whatever we last knew this session.
+        return sessionStorage.getItem('toca_has_sale') === '1';
+      });
+    }
+    return window.__tocaSalePromise;
+  };
 
-  // The "Sale" nav link only exists while at least one product is actually on
-  // sale, so customers are never sent to an empty sale page. One call to the
-  // public sale API answers both that and whether to show the announcement bar.
-  function loadSaleState(header) {
-    fetch('/api/promotions/sale?limit=1').then(function (r) {
-      return r.ok ? r.json() : null;
-    }).then(function (data) {
-      var hasSale = !!(data && data.products && data.products.length);
-      try { sessionStorage.setItem('toca_has_sale', hasSale ? '1' : '0'); } catch (e) { /* private browsing */ }
-      applySaleLinks(hasSale);
-      if (hasSale) showAnnouncementBar(header);
-    }).catch(function () { /* offline/error — leave the cached/default state as-is */ });
+  // The "Sale" nav link only exists while at least one product is on sale, so
+  // customers are never sent to an empty sale page. The announcement bar is
+  // owned entirely by js/header.js (which decides owner-announcement vs sale
+  // priority), so nav.js no longer inserts a bar of its own.
+  function loadSaleState() {
+    window.tocaSaleState().then(applySaleLinks);
   }
 
   // Run synchronously if DOM is ready, otherwise on DOMContentLoaded
