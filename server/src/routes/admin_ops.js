@@ -19,6 +19,8 @@ import { createApprovalRequest } from '../lib/approvalService.js'
 import { generateInvoicePDF } from '../utils/pdfGenerator.js'
 import { detectShipmentExceptions } from '../lib/shipmentExceptions.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const router = Router()
 
@@ -1119,7 +1121,7 @@ router.post('/invoices/bulk-pdf', requireAdmin, async (req, res, next) => {
     archive.pipe(res)
 
     for (const inv of invoices) {
-      const filePath = path.join(__dirname, '../../../invoices', inv.pdfUrl)
+      const filePath = dataDir('invoices', inv.pdfUrl)
       if (fs.existsSync(filePath)) {
         archive.file(filePath, { name: inv.pdfUrl })
       }
@@ -1147,7 +1149,7 @@ router.get('/reports/generate', requireAdmin, async (req, res, next) => {
       }
     })
 
-    const filePath = path.join(__dirname, '../../../reports', report.fileName)
+    const filePath = dataDir('reports', report.fileName)
     if (!fs.existsSync(filePath)) return res.status(404).send('Report not found')
     
     res.setHeader('Content-Type', 'application/pdf')

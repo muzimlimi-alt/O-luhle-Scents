@@ -21,8 +21,10 @@ import { generateUniqueJournalSlug, slugify } from '../lib/slug.js'
 import { markdownToSafeHtml, journalPlainText, estimateReadMinutes } from '../lib/journalContent.js'
 import { isWin1252Safe } from '../lib/merchRules.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const journalImageDir = path.join(__dirname, '../../../images/journal')
+const journalImageDir = dataDir('images/journal')
 if (!fs.existsSync(journalImageDir)) fs.mkdirSync(journalImageDir, { recursive: true })
 
 const imageStorage = multer.diskStorage({

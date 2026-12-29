@@ -12,8 +12,10 @@ import { matchesFileSignature } from '../lib/fileSignature.js'
 import { testimonialLimiter } from '../middleware/rateLimit.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const uploadDir = path.join(__dirname, '../../../images/testimonials')
+const uploadDir = dataDir('images/testimonials')
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true })
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp']

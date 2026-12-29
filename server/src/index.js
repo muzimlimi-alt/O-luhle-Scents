@@ -6,6 +6,7 @@ import express from 'express'
 import cors from 'cors'
 import cron from 'node-cron'
 import prisma from './lib/prisma.js'
+import { DATA_ROOT, dataDir } from './lib/paths.js'
 import { sweepExpiredReservations } from './lib/inventoryService.js'
 import { sendPaymentReminders } from './lib/paymentReminderService.js'
 import { runRetentionSweep, purgeExpiredAdminSessions } from './lib/retentionService.js'
@@ -266,6 +267,16 @@ app.use('/admin', express.static(dashboardDir, { index: false }))
 // Explicitly serve specific directories to prevent project source exposure
 app.use('/css', express.static(path.join(rootDir, 'css')))
 app.use('/js', express.static(path.join(rootDir, 'js')))
+// Admin-uploaded images are written under DATA_ROOT (a persistent disk in
+// hosted environments). Serve those first so a freshly uploaded or replaced
+// image wins; express.static calls next() when a file is absent, so anything
+// not on the disk falls through to the git-shipped copy under rootDir below.
+// When DATA_ROOT === rootDir (local dev) these are simply the same directory.
+if (DATA_ROOT !== rootDir) {
+  for (const sub of ['products', 'collections', 'campaigns', 'journal', 'categories', 'site', 'testimonials', 'newsletter']) {
+    app.use(`/images/${sub}`, express.static(dataDir('images', sub)))
+  }
+}
 app.use('/images', express.static(path.join(rootDir, 'images')))
 app.use('/images/newsletter', express.static(path.join(rootDir, 'images/newsletter')))
 app.use('/images/collections', express.static(path.join(rootDir, 'images/collections')))

@@ -5,12 +5,13 @@ import { fileURLToPath } from 'url'
 import configStore from './configStore.js'
 import { matchesFileSignature } from './fileSignature.js'
 import { storedUploadName } from './uploadNames.js'
+import { dataDir } from './paths.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // Sibling to the existing invoices/ and images/ directories — never served
 // via express.static, since proof-of-payment screenshots can show bank
 // account details. Only reachable through the authenticated stream routes.
-const uploadDir = path.join(__dirname, '../../../uploads/proof-of-payment')
+const uploadDir = dataDir('uploads/proof-of-payment')
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })

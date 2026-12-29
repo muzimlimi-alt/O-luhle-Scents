@@ -22,13 +22,15 @@ import { asciiFilename } from '../lib/uploadNames.js'
 import { requirePerm } from '../middleware/auth.js'
 import { runExtraction, importApprovedProduct } from '../lib/catalogueExtractor.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const uploadDir = path.join(__dirname, '../../../uploads/catalogues')
+const uploadDir = dataDir('uploads/catalogues')
 // Imagery for ExtractedProduct rows lives in the same products folder the
 // Products admin already uses, so the files reconnect naturally once an
 // extracted row is imported into a Product (same storage layer, same
 // image-serving middleware).
-const productImageDir = path.join(__dirname, '../../../images/products')
+const productImageDir = dataDir('images/products')
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true })
 if (!fs.existsSync(productImageDir)) fs.mkdirSync(productImageDir, { recursive: true })
 

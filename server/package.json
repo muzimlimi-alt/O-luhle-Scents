@@ -2,12 +2,17 @@
   "name": "toca-server",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20 <25"
+  },
   "scripts": {
     "dev": "npm run db:start && node --watch src/index.js",
     "start": "node src/index.js",
     "db:init": "node scripts/init_portable_pg.js",
     "db:start": "cmd /c \"\"C:\\Program Files\\PostgreSQL\\18\\bin\\pg_ctl.exe\" -D pgdata -o \"-p 5437\" start\"",
     "db:generate": "prisma generate",
+    "prisma:deploy": "prisma migrate deploy",
+    "clean:production": "node scripts/clean-production.mjs",
     "db:migrate": "prisma migrate dev --name init",
     "db:migrate:pg": "prisma migrate dev --name init_postgres --schema=prisma/schema.prisma",
     "db:seed": "node prisma/seed.js",

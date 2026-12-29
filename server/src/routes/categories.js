@@ -9,8 +9,10 @@ import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { generateUniqueCategorySlug } from '../lib/slug.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const categoryImageDir = path.join(__dirname, '../../../images/categories')
+const categoryImageDir = dataDir('images/categories')
 if (!fs.existsSync(categoryImageDir)) fs.mkdirSync(categoryImageDir, { recursive: true })
 
 // Category banner images, shown behind the shop page title for that category.

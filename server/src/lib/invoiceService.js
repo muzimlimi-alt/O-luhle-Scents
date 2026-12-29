@@ -5,9 +5,10 @@ import { fileURLToPath } from 'url'
 import { DateTime } from 'luxon'
 import prisma from './prisma.js'
 import configStore from './configStore.js'
+import { dataDir } from './paths.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const INVOICE_DIR = path.join(__dirname, '../../../invoices')
+const INVOICE_DIR = dataDir('invoices')
 
 if (!fs.existsSync(INVOICE_DIR)) {
   fs.mkdirSync(INVOICE_DIR, { recursive: true })

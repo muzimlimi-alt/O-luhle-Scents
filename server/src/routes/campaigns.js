@@ -20,8 +20,10 @@ import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { suggestPromotionsForCampaign, validateMarketingConsistency } from '../lib/marketingContext.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const campaignImageDir = path.join(__dirname, '../../../images/campaigns')
+const campaignImageDir = dataDir('images/campaigns')
 if (!fs.existsSync(campaignImageDir)) fs.mkdirSync(campaignImageDir, { recursive: true })
 
 const imageStorage = multer.diskStorage({

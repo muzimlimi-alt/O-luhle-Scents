@@ -16,8 +16,10 @@ import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requirePerm } from '../middleware/auth.js'
 import { generateUniqueCollectionSlug } from '../lib/slug.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const collectionImageDir = path.join(__dirname, '../../../images/collections')
+const collectionImageDir = dataDir('images/collections')
 if (!fs.existsSync(collectionImageDir)) fs.mkdirSync(collectionImageDir, { recursive: true })
 
 // Collection hero images sit in their own folder (not images/products/)

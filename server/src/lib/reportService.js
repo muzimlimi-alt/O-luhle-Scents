@@ -4,9 +4,10 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { DateTime } from 'luxon'
 import prisma from './prisma.js'
+import { dataDir } from './paths.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const REPORT_DIR = path.join(__dirname, '../../../reports')
+const REPORT_DIR = dataDir('reports')
 
 if (!fs.existsSync(REPORT_DIR)) {
   fs.mkdirSync(REPORT_DIR, { recursive: true })

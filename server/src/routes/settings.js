@@ -11,8 +11,10 @@ import configStore from '../lib/configStore.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { matchesFileSignature } from '../lib/fileSignature.js'
 
+import { dataDir } from '../lib/paths.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const uploadDir = path.join(__dirname, '../../../images/site')
+const uploadDir = dataDir('images/site')
 
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true })
