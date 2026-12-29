@@ -322,6 +322,15 @@ export function getTracking(number) {
   return apiFetch(`/api/tracking/${encodeURIComponent(number)}`)
 }
 
+// Look up a shipment by order number + email (for customers without their
+// tracking number). POST so the email is never placed in a URL or history.
+export function lookupTracking(orderNumber, email) {
+  return apiFetch('/api/tracking/lookup', {
+    method: 'POST',
+    body: JSON.stringify({ orderNumber, email }),
+  })
+}
+
 // ── Quotes ────────────────────────────────────────────────────────────────────
 
 export function submitQuote(payload) {

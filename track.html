@@ -83,6 +83,29 @@
       border-color: var(--color-gold);
     }
 
+    /* Secondary order-number + email lookup */
+    .tracking-lookup { max-width: 440px; margin: 28px auto 0; }
+    .tracking-lookup__divider { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; }
+    .tracking-lookup__divider::before,
+    .tracking-lookup__divider::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+    .tracking-lookup__divider span { font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-light); white-space: nowrap; }
+    .tracking-lookup__hint { font-size: 0.82rem; color: var(--color-text-light); line-height: 1.6; margin: 0 0 14px; }
+    .tracking-lookup__fields { display: flex; flex-direction: column; gap: 10px; }
+    .tracking-lookup__fields input {
+      padding: 13px 16px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+      background: #fff;
+      transition: border-color 0.2s;
+      outline: none;
+      width: 100%;
+    }
+    .tracking-lookup__fields input:focus { border-color: var(--color-gold); }
+    .tracking-lookup__fields .btn { white-space: nowrap; padding: 13px 24px; }
+    .tracking-lookup__error { font-size: 0.82rem; color: #b0413a; margin: 10px 0 0; min-height: 1em; }
+
     .tracking-search .btn {
       white-space: nowrap;
       padding: 14px 24px;
@@ -400,7 +423,7 @@
   </main>
 
   <script type="module">
-    import { getTracking } from './js/api.js';
+    import { getTracking, lookupTracking } from './js/api.js';
 
     const COURIER_URLS = {
       'The Courier Guy': 'https://portal.thecourierguy.co.za/track/',
@@ -412,7 +435,7 @@
     const STATUS_STEPS = ['PENDING', 'SHIPPED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED'];
     const STEP_LABELS  = ['Placed', 'Shipped', 'In Transit', 'Out for Delivery', 'Delivered'];
 
-    function renderEmpty() {
+    function renderEmpty(lookup) {
       return `
         <div class="tracking-hero">
           <div class="tracking-hero__icon">✦</div>
@@ -422,6 +445,40 @@
             <input type="text" id="track-input" placeholder="e.g. TCG-123456789" autocomplete="off">
             <button class="btn btn--primary" onclick="handleSearch()">Track</button>
           </div>
+          ${renderLookupForm(lookup)}
+        </div>
+      `;
+    }
+
+    // Secondary lookup: order number + email, for customers without a tracking
+    // number. Rendered inside the empty and not-found states.
+    function renderLookupForm(lookup = {}) {
+      const v = lookup.values || {};
+      const err = lookup.error || '';
+      return `
+        <div class="tracking-lookup">
+          <div class="tracking-lookup__divider"><span>or find it with your order details</span></div>
+          <p class="tracking-lookup__hint">Don't have your tracking number? Enter your order number and the email you used at checkout.</p>
+          <div class="tracking-lookup__fields">
+            <input type="text" id="lookup-order" placeholder="Order number (e.g. OSC-100045)" value="${escapeHtml(v.orderNumber || '')}" autocomplete="off">
+            <input type="email" id="lookup-email" placeholder="Email used at checkout" value="${escapeHtml(v.email || '')}" autocomplete="email">
+            <button class="btn btn--secondary" onclick="handleLookup()">Find my order</button>
+          </div>
+          <p class="tracking-lookup__error" id="lookup-error" role="alert">${escapeHtml(err)}</p>
+        </div>
+      `;
+    }
+
+    function renderNotShipped(data, orderNumber) {
+      const cancelled = data.status === 'cancelled';
+      return `
+        <div class="tracking-hero">
+          <div class="tracking-hero__icon" style="${cancelled ? 'background:rgba(176,65,58,0.07);color:#b0413a;' : ''}">${cancelled ? '✕' : '✦'}</div>
+          <h1 style="font-size:1.9rem;">${cancelled ? 'Order Cancelled' : 'Order Found'}</h1>
+          <p>Order <strong style="color:var(--color-text);">${escapeHtml(orderNumber)}</strong><br>${escapeHtml(data.message || '')}</p>
+          <p style="margin-top:20px; font-size:0.85rem;">
+            <a href="account.html" style="color:var(--color-gold);">View it in your account →</a>
+          </p>
         </div>
       `;
     }
@@ -440,6 +497,7 @@
           <p style="margin-top:20px; font-size:0.8rem; color:var(--color-text-muted);">
             Tracking numbers are assigned once your order ships — we'll email yours then, and it's always in your <a href="account.html" style="color:var(--color-gold);">account under Order History</a>.
           </p>
+          ${renderLookupForm()}
         </div>
       `;
     }
@@ -545,9 +603,46 @@
       if (num) window.location.href = `track.html?number=${encodeURIComponent(num)}`;
     };
 
+    // Order-number + email lookup. Fetches in-page (no navigation) so the email
+    // never lands in the URL or browser history.
+    window.handleLookup = async () => {
+      const content = document.getElementById('tracking-content');
+      const orderNumber = (document.getElementById('lookup-order')?.value || '').trim();
+      const email = (document.getElementById('lookup-email')?.value || '').trim();
+      const errEl = document.getElementById('lookup-error');
+      if (errEl) errEl.textContent = '';
+      if (!orderNumber || !email) {
+        if (errEl) errEl.textContent = 'Please enter both your order number and email.';
+        return;
+      }
+      content.innerHTML = renderLoader();
+      try {
+        const data = await lookupTracking(orderNumber, email);
+        if (data && data.notShippedYet) {
+          content.innerHTML = renderNotShipped(data, orderNumber);
+          window.tocaApplyContent?.(content);
+          return;
+        }
+        content.innerHTML = renderTracking(data);
+        requestAnimationFrame(() => {
+          const fill = document.querySelector('.tracking-progress-fill');
+          if (fill) fill.style.width = fill.dataset.target + '%';
+        });
+      } catch (err) {
+        // Re-show the search with the entered values and the server's message.
+        content.innerHTML = renderEmpty({
+          values: { orderNumber, email },
+          error: err?.message || "We couldn't find an order matching those details.",
+        });
+        window.tocaApplyContent?.(content);
+      }
+    };
+
     // Allow Enter key in input
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target.id === 'track-input') handleSearch();
+      if (e.key !== 'Enter') return;
+      if (e.target.id === 'track-input') handleSearch();
+      else if (e.target.id === 'lookup-order' || e.target.id === 'lookup-email') handleLookup();
     });
 
     async function initTracking() {
