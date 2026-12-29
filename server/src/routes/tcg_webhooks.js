@@ -17,8 +17,9 @@
  *      the token appended.
  *   3. Rate limiting (webhookLimiter) so the endpoint can't be flooded.
  *
- * Shipment notes cannot be re-fetched from the tracking API, so note text is
- * trusted only when the shared secret is configured; either way it is stripped
+ * Shipment notes cannot be re-fetched from the tracking API, so the note route
+ * fails closed (404) unless the shared secret is configured — an unauthenticated,
+ * un-verifiable note is never stored. Note text that does get through is stripped
  * of markup/control characters and truncated before it is stored or shown.
  */
 
@@ -59,6 +60,23 @@ function verifyWebhookSecret(req, res, next) {
 }
 
 router.use(verifyWebhookSecret)
+
+// Routes whose authenticity cannot be re-verified against TCG's API (shipment
+// notes are free text that the tracking API never returns) MUST have the shared
+// secret configured — otherwise the body is both unauthenticated and
+// un-verifiable, and a forged note would be stored and shown to the customer.
+// verifyWebhookSecret above only *checks* a secret when one is set; this makes
+// the secret mandatory for these routes, failing closed (404) when it is absent.
+let warnedNoteNoSecret = false
+function requireSecretConfigured(req, res, next) {
+  if ((process.env.TCG_WEBHOOK_SECRET || '').trim()) return next()
+  if (!warnedNoteNoSecret) {
+    console.warn('[TCG Webhook] shipment-note ignored: TCG_WEBHOOK_SECRET is not set, so courier notes cannot be authenticated. Set it (and append ?token=<secret> to the webhook URL in the TCG portal) to enable notes.')
+    warnedNoteNoSecret = true
+  }
+  // 404, not 403 — don't confirm the endpoint to an unauthorised caller.
+  return res.status(404).json({ ok: false })
+}
 
 // Strip control characters and markup and cap length on any courier-supplied
 // free text before we store or display it.
@@ -139,9 +157,10 @@ router.post('/tracking-event', async (req, res) => {
 })
 
 // POST /shipment-note — free-text note about a shipment. Not re-fetchable from
-// the tracking API, so the note's authenticity relies on the shared secret
-// (above). Text is sanitised and truncated regardless.
-router.post('/shipment-note', async (req, res) => {
+// the tracking API, so the note's authenticity relies on the shared secret:
+// requireSecretConfigured fails the route closed unless TCG_WEBHOOK_SECRET is
+// set. Text is sanitised and truncated regardless.
+router.post('/shipment-note', requireSecretConfigured, async (req, res) => {
   try {
     const ref = req.body?.shipment_custom_tracking_reference
     const rawMessage = req.body?.message
