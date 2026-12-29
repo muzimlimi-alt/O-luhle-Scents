@@ -525,7 +525,7 @@ export function Orders() {
                         {o.status === 'paid' && !o.trackingNumber && (
                           <>
                             <button type="button" className="btn btn--primary ws-save-btn" onClick={() => { setSelectedOrder(o); setShowTcgDispatch(true); }}>
-                              <Truck size={14} /> Ship with TCG
+                              <Truck size={14} /> Ship order
                             </button>
                             <button type="button" className="btn btn--sm" onClick={() => handleOpenFulfill(o)}>
                               <Truck size={14} /> Manual dispatch

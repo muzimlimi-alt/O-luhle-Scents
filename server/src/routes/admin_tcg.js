@@ -17,45 +17,9 @@ import tcg from '../lib/couriers/tcg.js'
 import { addTrackingEvent } from '../lib/logisticsService.js'
 import { sendOrderDispatched } from '../utils/email.js'
 import { sendWhatsAppNotification } from '../lib/invoiceService.js'
+import { getCollectionAddress, getCollectionContact } from '../lib/shippingOrigin.js'
 
 const router = Router()
-
-async function getCollectionAddress() {
-  const point = await prisma.collectionPoint.findFirst({
-    where: { active: true },
-    orderBy: { createdAt: 'asc' },
-  })
-  if (point) {
-    return {
-      type: 'business',
-      company: 'TOCA',
-      street: point.addressLine1 + (point.addressLine2 ? `, ${point.addressLine2}` : ''),
-      city: point.city,
-      province: point.province,
-      postalCode: point.postalCode,
-      country: 'ZA',
-    }
-  }
-  const wh = (await prisma.globalSetting.findUnique({ where: { key: 'WAREHOUSE_ADDRESS' } }))?.value
-  if (wh) {
-    return { type: 'business', company: 'TOCA', street: wh, city: '', province: '', postalCode: '', country: 'ZA' }
-  }
-  throw Object.assign(
-    new Error('No collection address configured — add a Collection Point or set a Warehouse Address in Shipping → General'),
-    { status: 503 }
-  )
-}
-
-async function getCollectionContact() {
-  // The courier rejects a shipment whose collection_contact has neither a valid
-  // email nor mobile number, so fall through the available sources: the active
-  // collection point's own phone first, then the store/business settings.
-  const get = async (k) => (await prisma.globalSetting.findUnique({ where: { key: k } }))?.value?.trim() || ''
-  const point = await prisma.collectionPoint.findFirst({ where: { active: true }, orderBy: { createdAt: 'asc' } })
-  const phone = point?.phone?.trim() || await get('store_phone') || await get('business_phone') || ''
-  const email = await get('store_email') || await get('business_email') || ''
-  return { name: 'TOCA Fulfillment', phone, email }
-}
 
 // POST /rates — Get TCG shipping rates for a destination
 router.post('/rates', requirePerm('shipping', 'read'), async (req, res, next) => {

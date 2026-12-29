@@ -456,6 +456,15 @@ export const adminOpsApi = {
   bobgo: {
     test: () => api.post('/admin/bobgo/test'),
   },
+  // Provider-neutral dispatch — quotes/books/labels/cancels across every
+  // configured courier (TCG, Bob Go, …). The drawer uses this, not tcg.* above.
+  dispatch: {
+    getRates: (orderId) => api.post('/admin/shipping/rates', { orderId }),
+    createShipment: (data) => api.post('/admin/shipping/shipments', data),
+    refreshStatus: (orderId) => api.post(`/admin/shipping/shipments/${orderId}/status`),
+    getLabel: (orderId) => api.get(`/admin/shipping/shipments/${orderId}/label`),
+    cancelShipment: (orderId) => api.post(`/admin/shipping/shipments/${orderId}/cancel`),
+  },
   taxRates: {
     list: () => api.get('/admin/ops/tax-rates'),
     create: (data) => api.post('/admin/ops/tax-rates', data),

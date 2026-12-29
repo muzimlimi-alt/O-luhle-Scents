@@ -15,6 +15,13 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
 import { requirePerm } from '../middleware/auth.js'
+import {
+  getRatesForOrder,
+  bookShipment,
+  refreshShipmentStatus,
+  getShipmentLabel,
+  cancelShipment,
+} from '../lib/dispatchService.js'
 
 const router = Router()
 
@@ -355,6 +362,64 @@ router.post('/calculate', requirePerm('shipping', 'read'), async (req, res, next
     const methods = await getAvailableShippingMethods({ country, province, postalCode, subtotal, weightGrams })
     res.json({ methods })
   } catch (err) { next(err) }
+})
+
+// ── Provider-neutral dispatch ────────────────────────────────────────────────
+// Rates/booking/label/cancel across every configured courier (TCG, Bob Go, …).
+// A provider's own auth/config failure is a gateway problem, never the admin's
+// session, so it is mapped to a safe 4xx/502 here — a raw 401/403 would make the
+// dashboard force-log-out the admin.
+
+function sendDispatchError(res, err) {
+  const s = err?.status
+  if (s === 400 || s === 404 || s === 409 || s === 503) return res.status(s).json({ error: err.message })
+  if (s === 401 || s === 403) {
+    return res.status(502).json({ error: 'A courier rejected its API key. Check it under Shipping → Integrations.' })
+  }
+  return res.status(502).json({ error: (err?.message || 'Courier service unavailable').slice(0, 300) })
+}
+
+// POST /rates — quote every configured provider for an order
+router.post('/rates', requirePerm('shipping', 'read'), async (req, res) => {
+  try {
+    const { orderId } = req.body
+    if (!orderId) return res.status(400).json({ error: 'orderId is required' })
+    res.json(await getRatesForOrder(orderId))
+  } catch (err) { sendDispatchError(res, err) }
+})
+
+// POST /shipments — book a shipment through the explicitly selected provider
+router.post('/shipments', requirePerm('shipping', 'write'), async (req, res) => {
+  try {
+    const { orderId, provider, serviceLevelCode, providerSlug, rateId, specialInstructions, declaredValue } = req.body
+    if (!orderId) return res.status(400).json({ error: 'orderId is required' })
+    if (!provider) return res.status(400).json({ error: 'provider is required' })
+    res.json(await bookShipment({
+      orderId, provider, serviceLevelCode, providerSlug, rateId,
+      specialInstructions, declaredValue, adminId: req.adminId,
+    }))
+  } catch (err) { sendDispatchError(res, err) }
+})
+
+// POST /shipments/:orderId/status — refresh an async (Bob Go) booking outcome
+router.post('/shipments/:orderId/status', requirePerm('shipping', 'read'), async (req, res) => {
+  try {
+    res.json(await refreshShipmentStatus(req.params.orderId, req.adminId))
+  } catch (err) { sendDispatchError(res, err) }
+})
+
+// GET /shipments/:orderId/label — provider-neutral waybill/label URL
+router.get('/shipments/:orderId/label', requirePerm('shipping', 'read'), async (req, res) => {
+  try {
+    res.json(await getShipmentLabel(req.params.orderId))
+  } catch (err) { sendDispatchError(res, err) }
+})
+
+// POST /shipments/:orderId/cancel — cancel through the shipment's own provider
+router.post('/shipments/:orderId/cancel', requirePerm('shipping', 'write'), async (req, res) => {
+  try {
+    res.json(await cancelShipment(req.params.orderId, req.adminId))
+  } catch (err) { sendDispatchError(res, err) }
 })
 
 export default router
