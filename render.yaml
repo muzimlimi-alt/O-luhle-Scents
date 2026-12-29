@@ -21,10 +21,10 @@ services:
     # into css/), then the server (Prisma client + migrate deploy), then the
     # admin dashboard (Vite build into admin-dashboard/dist, which the server
     # serves at /admin).
-    buildCommand: |
-      npm install
-      cd server && npm install && npx prisma generate && npx prisma migrate deploy && cd ..
-      cd admin-dashboard && npm install && npm run build && cd ..
+    buildCommand: >-
+      npm install &&
+      (cd server && npm install && npx prisma generate && npx prisma migrate deploy) &&
+      (cd admin-dashboard && npm install && npm run build)
     startCommand: cd server && npm start
     healthCheckPath: /api/health
     disk:
