@@ -2365,6 +2365,30 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 @media (min-width: 768px) {
   .account-page--auth { padding-top: 120px; padding-bottom: 96px; }
 }
+
+/* Admin-set sign-in background (js/auth-background.js adds .has-auth-bg and
+   the --auth-bg-* vars once the photo has loaded). A dark overlay keeps the
+   form readable; the card and its container sit above it. */
+.account-page--auth.has-auth-bg {
+  position: relative;
+  background-image: var(--auth-bg-url);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  align-items: center;
+}
+.account-page--auth.has-auth-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, var(--auth-bg-shade, 0.55));
+  pointer-events: none;
+}
+.account-page--auth.has-auth-bg > .container {
+  position: relative;
+  z-index: 1;
+}
+
 .account-form-card {
   max-width: 420px;
   margin: 16px auto 0;

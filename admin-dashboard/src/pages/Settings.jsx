@@ -70,6 +70,15 @@ const SECTIONS = [
     keys: ['admin_login_bg_url', 'admin_login_bg_dim'],
   },
   {
+    // Public 'store' group, same as the admin background: the customer auth
+    // pages read it before anyone is logged in (see js/auth-background.js).
+    id: 'customer_signin',
+    title: 'Customer Sign-in Background',
+    icon: Image,
+    group: 'store',
+    keys: ['account_login_bg_url', 'account_login_bg_dim'],
+  },
+  {
     id: 'business',
     title: 'Business Identity',
     icon: Store,
@@ -157,7 +166,7 @@ const SECTIONS = [
 // no matching cards yet, so it is deliberately omitted — adding it would
 // create an empty tab.
 const TABS = [
-  { id: 'store', label: 'Store Identity', icon: Globe, sectionIds: ['store_identity', 'admin_signin', 'inventory_thresholds'] },
+  { id: 'store', label: 'Store Identity', icon: Globe, sectionIds: ['store_identity', 'admin_signin', 'customer_signin', 'inventory_thresholds'] },
   { id: 'business', label: 'Business Profile', icon: Briefcase, sectionIds: ['business'] },
   { id: 'tax', label: 'Tax & Compliance', icon: Percent, sectionIds: ['tax'] },
   { id: 'payments', label: 'Payments & Finance', icon: CreditCard, sectionIds: ['eft', 'reminders'] },
@@ -201,6 +210,7 @@ export function Settings() {
   const [faviconUploading, setFaviconUploading] = useState(false);
   const [ogImageUploading, setOgImageUploading] = useState(false);
   const [loginBgUploading, setLoginBgUploading] = useState(false);
+  const [customerBgUploading, setCustomerBgUploading] = useState(false);
 
   const handleImageUpload = async (file, settingKey, setUploading) => {
     setUploading(true);
@@ -542,6 +552,56 @@ export function Settings() {
               </div>
               <figcaption style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 Preview. Save, then sign out to see the full page.
+              </figcaption>
+            </figure>
+          )}
+        </SectionCard>}
+
+        {inActiveTab('customer_signin') && <SectionCard section={section('customer_signin')}>
+          <FormField label="Background image" hint="Shown behind the form on the customer sign-in, register and password pages. Use a landscape photo at least 1920×1080 pixels; a JPG or WebP under 2 MB loads fastest. With no image, the plain backdrop is used.">
+            <div className="form-input--media">
+              <label className="btn btn--outline-dark btn--sm" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {customerBgUploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                <span>{val('account_login_bg_url') ? 'Replace' : 'Upload'}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                  if (e.target.files[0]) handleImageUpload(e.target.files[0], 'account_login_bg_url', setCustomerBgUploading);
+                  e.target.value = '';
+                }} />
+              </label>
+              {val('account_login_bg_url') && (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleChange('account_login_bg_url', '', 'store')}>Remove</button>
+              )}
+            </div>
+          </FormField>
+          <FormField label="Darken the photo" hint="A shade over the photo keeps the form easy to read. Use Strong for bright or busy photos.">
+            <select
+              value={val('account_login_bg_dim') || LOGIN_BG_DEFAULT_DIM}
+              onChange={(e) => handleChange('account_login_bg_dim', e.target.value, 'store')}
+            >
+              {LOGIN_BG_DIM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </FormField>
+
+          {/* Live preview — the customer sign-in page in miniature (white card),
+              using the same shade strength as the real page. */}
+          {val('account_login_bg_url') && (
+            <figure style={{ margin: 0 }}>
+              <div
+                style={{ position: 'relative', aspectRatio: '16 / 9', maxWidth: 480, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--ws-border)', background: '#0a0a0a' }}
+                role="img"
+                aria-label="Preview of the customer sign-in page with this background"
+              >
+                <img src={val('account_login_bg_url')} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                <span style={{ position: 'absolute', inset: 0, background: '#000', opacity: loginBgOpacity(val('account_login_bg_dim')) }} />
+                <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', width: '30%', aspectRatio: '3 / 4', borderRadius: 4, background: '#fff', boxShadow: '0 6px 20px rgba(0,0,0,.35)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '9%' }}>
+                  <span style={{ width: '55%', height: '7%', borderRadius: 2, background: 'rgba(0,0,0,.55)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'rgba(0,0,0,.10)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'rgba(0,0,0,.10)' }} />
+                  <span style={{ width: '75%', height: '9%', borderRadius: 2, background: 'var(--y-base)' }} />
+                </span>
+              </div>
+              <figcaption style={{ marginTop: 8, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                Preview. Save, then open the sign-in page to see it in full.
               </figcaption>
             </figure>
           )}
