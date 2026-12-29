@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import crypto from 'crypto'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { requirePerm } from '../middleware/auth.js'
 import { generateUniqueProductSlug } from '../lib/slug.js'
@@ -365,6 +366,7 @@ router.post('/admin/sets/:id/duplicate', requirePerm('products', 'write'), handl
 // Main image. Same storage and file-signature checks as product images.
 router.post('/admin/sets/:id/image', requirePerm('products', 'write'),
   productImageUpload.array('images', 1), validateProductImages,
+  downscaleUploads({ maxDim: 2000, maxBytes: 600 * 1024 }),
   handle(async (req, res) => {
     const set = await prisma.product.findUnique({ where: { id: req.params.id }, select: { id: true, family: true, name: true } })
     if (!set || set.family !== 'GIFT_SET') return res.status(404).json({ error: 'Gift set not found' })

@@ -4,6 +4,7 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requireAdmin, optionalCustomer } from '../middleware/auth.js'
 import { checkReview } from '../lib/reviewService.js'
 import { recordConsent } from '../lib/consentService.js'
@@ -79,7 +80,7 @@ router.get('/', async (req, res, next) => {
 // A signed-in customer can also rate products they've received (`reviews`):
 // those become verified product reviews linked to this testimonial, all saved
 // together or not at all.
-router.post('/', testimonialLimiter, upload.single('photo'), validateUploadedPhoto, optionalCustomer, async (req, res, next) => {
+router.post('/', testimonialLimiter, upload.single('photo'), validateUploadedPhoto, downscaleUploads({ maxDim: 800, maxBytes: 200 * 1024 }), optionalCustomer, async (req, res, next) => {
   const discardPhoto = () => { if (req.file) fs.unlink(req.file.path, () => {}) }
   try {
     const { name, designation, quote } = req.body
@@ -170,7 +171,7 @@ router.get('/admin', requireAdmin, async (req, res, next) => {
 })
 
 // POST /api/testimonials/admin — admin-authored, skips the review queue
-router.post('/admin', requireAdmin, upload.single('photo'), validateUploadedPhoto, async (req, res, next) => {
+router.post('/admin', requireAdmin, upload.single('photo'), validateUploadedPhoto, downscaleUploads({ maxDim: 800, maxBytes: 200 * 1024 }), async (req, res, next) => {
   try {
     const { name, designation, quote, displayOrder } = req.body
     if (!name || !quote) {
@@ -196,7 +197,7 @@ router.post('/admin', requireAdmin, upload.single('photo'), validateUploadedPhot
 })
 
 // PUT /api/testimonials/admin/:id — edit AND moderate (a status-only body = approve/reject/retract)
-router.put('/admin/:id', requireAdmin, upload.single('photo'), validateUploadedPhoto, async (req, res, next) => {
+router.put('/admin/:id', requireAdmin, upload.single('photo'), validateUploadedPhoto, downscaleUploads({ maxDim: 800, maxBytes: 200 * 1024 }), async (req, res, next) => {
   try {
     const existing = await prisma.testimonial.findUnique({ where: { id: req.params.id } })
     if (!existing) return res.status(404).json({ error: 'Testimonial not found' })

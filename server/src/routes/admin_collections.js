@@ -12,6 +12,7 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requirePerm } from '../middleware/auth.js'
 import { generateUniqueCollectionSlug } from '../lib/slug.js'
 
@@ -207,6 +208,7 @@ router.post(
   '/:id/image',
   requirePerm('collections', 'write'),
   imageUpload.single('image'),
+  downscaleUploads({ maxDim: 2400, maxBytes: 900 * 1024 }),
   async (req, res, next) => {
     try {
       if (!req.file) return res.status(400).json({ error: 'Image file is required' })

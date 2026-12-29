@@ -15,6 +15,7 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { storedUploadName } from '../lib/uploadNames.js'
 import { suggestPromotionsForCampaign, validateMarketingConsistency } from '../lib/marketingContext.js'
@@ -220,7 +221,7 @@ router.delete('/:id', requirePerm('campaigns', 'delete'), async (req, res, next)
 // ── admin: image upload ────────────────────────────────────────────────────
 
 // POST /:id/image?slot=desktop|mobile
-router.post('/:id/image', requirePerm('campaigns', 'write'), imageUpload.single('image'), async (req, res, next) => {
+router.post('/:id/image', requirePerm('campaigns', 'write'), imageUpload.single('image'), downscaleUploads({ maxDim: 2400, maxBytes: 900 * 1024 }), async (req, res, next) => {
   try {
     const admin = await getAdminFromRequest(req)
     const slot = req.query.slot === 'mobile' ? 'mobileImage' : 'desktopImage'

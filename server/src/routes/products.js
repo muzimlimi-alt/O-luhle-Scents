@@ -4,6 +4,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import fs from 'fs'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
 import { convertPrice } from '../lib/currencyService.js'
 import { adjustStock } from '../lib/inventoryService.js'
@@ -720,7 +721,7 @@ router.get('/low-stock', requirePerm('products', 'read'), async (req, res, next)
 })
 
 // POST /api/products (admin only)
-router.post('/', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, async (req, res, next) => {
+router.post('/', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, downscaleUploads({ maxDim: 2000, maxBytes: 600 * 1024 }), async (req, res, next) => {
   try {
     const {
       name, brand, description, categoryId, variants, supplierId,
@@ -886,7 +887,7 @@ router.post('/', requirePerm('products', 'write'), upload.array('images', 10), v
 })
 
 // PATCH /api/products/:id
-router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, async (req, res, next) => {
+router.patch('/:id', requirePerm('products', 'write'), upload.array('images', 10), validateProductImages, downscaleUploads({ maxDim: 2000, maxBytes: 600 * 1024 }), async (req, res, next) => {
   try {
     const {
       name, brand, description, categoryId, status, variants,

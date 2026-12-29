@@ -17,6 +17,7 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
+import { downscaleUploads } from '../lib/imageDownscale.js'
 import { asciiFilename } from '../lib/uploadNames.js'
 import { requirePerm } from '../middleware/auth.js'
 import { runExtraction, importApprovedProduct } from '../lib/catalogueExtractor.js'
@@ -393,6 +394,7 @@ router.post(
   '/extracted/:id/images',
   requirePerm('catalogue', 'review'),
   imageUpload.single('image'),
+  downscaleUploads({ maxDim: 2000, maxBytes: 600 * 1024 }),
   async (req, res, next) => {
     try {
       if (!req.file) return res.status(400).json({ error: 'Image file is required' })
