@@ -248,6 +248,17 @@
       var v = c[el.dataset.contentHref];
       if (v) el.setAttribute('href', v);
     });
+
+    // Admin-settable <video>/<source>/<img> src. When the setting is empty
+    // the element keeps the hardcoded src (used as the fallback clip).
+    root.querySelectorAll('[data-content-src]').forEach(function (el) {
+      var v = c[el.dataset.contentSrc];
+      if (!v) return;
+      el.setAttribute('src', v);
+      // Reload the parent <video> so the new source takes effect.
+      var vid = el.tagName === 'SOURCE' ? el.parentNode : (el.tagName === 'VIDEO' ? el : null);
+      if (vid && typeof vid.load === 'function') vid.load();
+    });
   }
 
   window.tocaApplyContent = function (root) {

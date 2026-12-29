@@ -28,6 +28,7 @@ import {
   Truck,
   Files,
   Share2,
+  Film,
 } from 'lucide-react';
 import { FormField } from '../components/FormField';
 import { LoadingState } from '../components/LoadingState';
@@ -141,6 +142,18 @@ const SECTIONS = [
     keys: ['show_mood', 'mood_label', 'mood_heading', 'mood_text'],
   },
   {
+    id: 'video_showcase',
+    title: 'In Motion video',
+    icon: Film,
+    showKey: 'show_video_showcase',
+    keys: [
+      'show_video_showcase',
+      'video_band_media_url',
+      'video_band_label', 'video_band_heading', 'video_band_text',
+      'video_band_cta_label', 'video_band_cta_href',
+    ],
+  },
+  {
     id: 'testimonials',
     title: 'Testimonials',
     icon: Quote,
@@ -227,7 +240,7 @@ if (import.meta.env?.DEV) {
 
 const TABS = [
   // Storefront = homepage sections, in the order they appear on the page.
-  { id: 'storefront', label: 'Homepage',   icon: Home,        sectionIds: ['hero', 'features', 'collections', 'new_arrivals', 'featured', 'mood', 'story', 'testimonials'] },
+  { id: 'storefront', label: 'Homepage',   icon: Home,        sectionIds: ['hero', 'features', 'collections', 'new_arrivals', 'featured', 'mood', 'video_showcase', 'story', 'testimonials'] },
   { id: 'growth',     label: 'Growth',     icon: TrendingUp,  sectionIds: ['newsletter', 'announcement'] },
   { id: 'footprint',  label: 'Footprint',  icon: MapPin,      sectionIds: ['contact', 'social', 'footer'] },
   { id: 'pages',      label: 'Pages',      icon: Files,       sectionIds: ['page_shop', 'page_sale', 'page_discover', 'page_guide', 'page_journal', 'page_track'] },
@@ -642,6 +655,21 @@ export function Content() {
             <Field label="Section Label" k="mood_label" placeholder="Shop by Mood" />
             <Field label="Section Heading" k="mood_heading" placeholder="Find Your Moment" />
             <CharCountField label="Intro line" k="mood_text" max={200} placeholder={'Not sure where to begin? Choose a feeling or an occasion and let the scent follow.'} />
+          </SectionCard>
+        )}
+
+        {inActiveTab('video_showcase') && (
+          <SectionCard section={section('video_showcase')}>
+            <MediaField
+              label="Background video (or image)"
+              k="video_band_media_url"
+              hint="Short, muted, looping. Leave empty to use the default clip."
+            />
+            <Field label="Section Label" k="video_band_label" placeholder="In Motion" />
+            <Field label="Section Heading" k="video_band_heading" placeholder="Crafted to be felt" />
+            <CharCountField label="Intro line" k="video_band_text" max={240} placeholder={'A closer look at the detail in every bottle — the art of extrait de parfum, captured.'} />
+            <Field label="Button Label" k="video_band_cta_label" placeholder="Explore the Collection" />
+            <Field label="Button Link" k="video_band_cta_href" placeholder="shop.html" />
           </SectionCard>
         )}
 
