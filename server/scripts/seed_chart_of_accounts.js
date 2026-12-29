@@ -1,4 +1,4 @@
-import prisma from '../lib/prisma.js'
+import prisma from '../src/lib/prisma.js'
 
 // Idempotent — upserts by code, safe to re-run. Seeds the full recommended
 // structure now (Finance Phase 1 only posts to a subset of these) so a later

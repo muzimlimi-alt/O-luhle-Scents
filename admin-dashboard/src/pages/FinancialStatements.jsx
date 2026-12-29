@@ -26,7 +26,7 @@ import { TrendingUp, Scale, Waves, Lock, Unlock, Wallet, Percent, RotateCcw, Fil
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
 const fmt = (n) => `R${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const COGS_ACCOUNT_CODE = '5000'; // "Cost of Goods Sold" — server/src/scripts/seed_chart_of_accounts.js
+const COGS_ACCOUNT_CODE = '5000'; // "Cost of Goods Sold" — server/scripts/seed_chart_of_accounts.js
 const BUCKET_TONE = { 'Current (0-30)': 'success', '31-60 days': 'warning', '61-90 days': 'warning', '90+ days': 'error' };
 
 const TABS = [

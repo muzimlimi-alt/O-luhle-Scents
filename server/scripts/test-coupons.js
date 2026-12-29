@@ -1,5 +1,5 @@
-import { validateCoupon } from '../server/src/lib/couponService.js'
-import prisma from '../server/src/lib/prisma.js'
+import { validateCoupon } from '../src/lib/couponService.js'
+import prisma from '../src/lib/prisma.js'
 
 async function runCouponTests() {
   console.log("=== Running Coupon Integration Tests ===")
