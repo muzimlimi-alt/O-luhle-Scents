@@ -4,9 +4,9 @@
 -- lazily converts them to sectionsJson on first edit.
 
 ALTER TABLE "legal_policies"
-  ADD COLUMN "sections_json" TEXT,
-  ADD COLUMN "schema_version" INTEGER NOT NULL DEFAULT 1;
+  ADD COLUMN IF NOT EXISTS "sections_json" TEXT,
+  ADD COLUMN IF NOT EXISTS "schema_version" INTEGER NOT NULL DEFAULT 1;
 
 ALTER TABLE "legal_policy_versions"
-  ADD COLUMN "sections_json" TEXT,
-  ADD COLUMN "schema_version" INTEGER NOT NULL DEFAULT 1;
+  ADD COLUMN IF NOT EXISTS "sections_json" TEXT,
+  ADD COLUMN IF NOT EXISTS "schema_version" INTEGER NOT NULL DEFAULT 1;
