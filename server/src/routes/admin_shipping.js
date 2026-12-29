@@ -21,6 +21,7 @@ import {
   refreshShipmentStatus,
   getShipmentLabel,
   cancelShipment,
+  syncBobgoShipment,
 } from '../lib/dispatchService.js'
 
 const router = Router()
@@ -419,6 +420,14 @@ router.get('/shipments/:orderId/label', requirePerm('shipping', 'read'), async (
 router.post('/shipments/:orderId/cancel', requirePerm('shipping', 'write'), async (req, res) => {
   try {
     res.json(await cancelShipment(req.params.orderId, req.adminId))
+  } catch (err) { sendDispatchError(res, err) }
+})
+
+// POST /shipments/:orderId/sync — pull Bob Go's authoritative tracking timeline
+// (the same sync the webhook runs), for manual refresh from the admin UI.
+router.post('/shipments/:orderId/sync', requirePerm('shipping', 'read'), async (req, res) => {
+  try {
+    res.json(await syncBobgoShipment(req.params.orderId))
   } catch (err) { sendDispatchError(res, err) }
 })
 

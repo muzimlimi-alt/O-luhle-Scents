@@ -24,6 +24,7 @@ import prisma from './prisma.js'
 import tcg from './couriers/tcg.js'
 import bobgo from './couriers/bobgo.js'
 import { getCollectionAddress, getCollectionContact } from './shippingOrigin.js'
+import { addTrackingEvent } from './logisticsService.js'
 import { sendOrderDispatched } from '../utils/email.js'
 import { sendWhatsAppNotification } from './invoiceService.js'
 
@@ -432,4 +433,79 @@ export async function cancelShipment(orderId, adminId) {
     data: { adminUserId: adminId || null, action: 'CANCEL_SHIPMENT', entity: 'Order', entityId: orderId, details: { provider, trackingReference: ref } },
   })
   return { ok: true, provider }
+}
+
+// ── Bob Go tracking sync ─────────────────────────────────────────────────────
+
+function cleanEventText(s, max = 300) {
+  return String(s || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+}
+
+/**
+ * Pull the authoritative tracking timeline for a Bob Go order and apply it:
+ * append any new checkpoint events (deduped on message), update the summary
+ * shipping status, and — if the order was still awaiting carrier confirmation —
+ * advance it and send the dispatch notification exactly once. Used by both the
+ * Bob Go webhook (body is only a trigger; this is the truth) and a manual sync.
+ * Idempotent: repeated calls add nothing and never re-notify.
+ */
+export async function syncBobgoShipment(orderId) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { logisticsEvents: { select: { message: true } } },
+  })
+  if (!order) throw Object.assign(new Error('Order not found'), { status: 404 })
+  if (providerForOrder(order) !== 'BOBGO') return { skipped: 'not a Bob Go shipment' }
+  const snap = dispatchSnapshot(order)
+  const ref = snap?.trackingReference || order.trackingNumber
+  if (!ref) return { skipped: 'no tracking reference' }
+
+  const tracking = await bobgo.trackShipment(ref)
+  if (!tracking) return { skipped: 'not found at courier' }
+
+  // Append new checkpoints oldest-first so the timeline reads in order.
+  const seen = new Set(order.logisticsEvents.map((e) => e.message))
+  const ordered = (tracking.events || []).slice().sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0))
+  let synced = 0
+  for (const ev of ordered) {
+    const msg = `[Bob Go] ${cleanEventText(ev.message || ev.bobgoStatus || ev.status)}`
+    if (seen.has(msg)) continue
+    seen.add(msg)
+    await addTrackingEvent(order.id, {
+      status: ev.status || 'IN_TRANSIT',
+      message: msg,
+      location: ev.location ? cleanEventText(ev.location, 120) : null,
+      advanceOrderStatus: false,
+    })
+    synced++
+  }
+
+  const latest = tracking.status || order.shippingStatus || 'IN_TRANSIT'
+  const estTo = tracking.estimatedDeliveryTo || tracking.estimatedDeliveryFrom
+  // A live tracking status means Bob Go has accepted the shipment with a carrier.
+  const wasPending = snap?.bookingState === 'BOOKING_PENDING' || order.shippingStatus === 'BOOKING_PENDING'
+  const nowLive = !!latest && latest !== 'BOOKING_PENDING' && latest !== 'FAILED' && latest !== 'CANCELLED'
+  const confirmedNow = wasPending && nowLive
+
+  const data = { shippingStatus: latest }
+  if (estTo) data.estimatedDelivery = new Date(estTo)
+  if (latest === 'DELIVERED') data.status = 'delivered'
+  else if (confirmedNow && order.status !== 'shipped') data.status = 'shipped'
+  if (confirmedNow) {
+    if (!order.shippedAt) data.shippedAt = new Date()
+    data.shippingSnapshot = mergeDispatch(order, { ...(snap || {}), bookingState: 'CONFIRMED', providerStatus: tracking.bobgoStatus || latest })
+  }
+  await prisma.order.update({ where: { id: order.id }, data })
+
+  // Notify exactly once, when the shipment first becomes live.
+  if (confirmedNow && order.status !== 'shipped' && order.dispatchEmailStatus !== 'SENT') {
+    await notifyDispatched(order.id)
+  }
+
+  return { synced, status: latest, confirmedNow }
 }

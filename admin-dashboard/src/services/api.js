@@ -464,6 +464,7 @@ export const adminOpsApi = {
     refreshStatus: (orderId) => api.post(`/admin/shipping/shipments/${orderId}/status`),
     getLabel: (orderId) => api.get(`/admin/shipping/shipments/${orderId}/label`),
     cancelShipment: (orderId) => api.post(`/admin/shipping/shipments/${orderId}/cancel`),
+    sync: (orderId) => api.post(`/admin/shipping/shipments/${orderId}/sync`),
   },
   taxRates: {
     list: () => api.get('/admin/ops/tax-rates'),

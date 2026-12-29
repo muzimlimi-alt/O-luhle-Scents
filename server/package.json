@@ -17,7 +17,8 @@
     "test:seo": "node --test --test-concurrency=1 tests/seo.test.js",
     "test:tracking": "node --test --test-concurrency=1 tests/shipment_tracking.test.js",
     "test:bobgo": "node --test --test-concurrency=1 tests/bobgo_adapter.test.js",
-    "test:dispatch": "node --test --test-concurrency=1 tests/dispatch_service.test.js"
+    "test:dispatch": "node --test --test-concurrency=1 tests/dispatch_service.test.js",
+    "test:bobgo-webhook": "node --test --test-concurrency=1 tests/bobgo_webhook.test.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

@@ -1096,7 +1096,7 @@ function IntegrationsTab() {
   const setBobgo = (k, v) => { setSettings(s => ({ ...s, [k]: v })); setBobgoResult(null) }
   // Per-card dirty tracking so each courier card saves independently.
   const tcgDirty = ['tcg_api_key', 'tcg_account_number'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
-  const bobgoDirty = ['bobgo_api_key', 'bobgo_environment'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
+  const bobgoDirty = ['bobgo_api_key', 'bobgo_environment', 'bobgo_webhook_secret'].some(k => (settings[k] ?? '') !== (saved[k] ?? ''))
 
   async function handleSave(e) {
     e.preventDefault()
@@ -1147,8 +1147,9 @@ function IntegrationsTab() {
       await settingsApi.update([
         { key: 'bobgo_api_key', value: settings.bobgo_api_key || '', group: 'integrations' },
         { key: 'bobgo_environment', value: settings.bobgo_environment || 'sandbox', group: 'integrations' },
+        { key: 'bobgo_webhook_secret', value: settings.bobgo_webhook_secret || '', group: 'integrations' },
       ])
-      setSaved(s => ({ ...s, bobgo_api_key: settings.bobgo_api_key || '', bobgo_environment: settings.bobgo_environment || 'sandbox' }))
+      setSaved(s => ({ ...s, bobgo_api_key: settings.bobgo_api_key || '', bobgo_environment: settings.bobgo_environment || 'sandbox', bobgo_webhook_secret: settings.bobgo_webhook_secret || '' }))
       showMessage('success', 'Saved', 'Bob Go integration settings saved')
     } catch {
       showMessage('error', 'Error', 'Failed to save integration settings')
@@ -1322,13 +1323,35 @@ function IntegrationsTab() {
             </div>
           )}
 
+          <FormField label="Webhook signing secret" htmlFor="bobgo-webhook-secret" hint="Optional but recommended. Set the same secret here and in the Bob Go portal so tracking webhooks can be verified. Leave blank to disable signature checks (events are still re-fetched from Bob Go).">
+            <input
+              id="bobgo-webhook-secret"
+              type="password"
+              className="form-input"
+              value={val('bobgo_webhook_secret')}
+              onChange={e => setBobgo('bobgo_webhook_secret', e.target.value)}
+              placeholder="Enter a signing secret"
+              autoComplete="new-password"
+            />
+          </FormField>
+
+          <FormField label="Webhook URL" hint="Add this URL in the Bob Go portal under webhooks to receive live tracking updates.">
+            <input
+              className="form-input"
+              type="text"
+              readOnly
+              value={`${window.location.origin.replace(/\/admin.*$/, '')}/api/webhooks/bobgo`}
+              onFocus={e => e.target.select()}
+            />
+          </FormField>
+
           <div style={{ borderTop: '1px dashed var(--color-border)', paddingTop: '16px', marginTop: '4px' }}>
             <p style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>How it works</p>
             <ul style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, paddingLeft: '20px', lineHeight: 1.7 }}>
               <li><strong>Aggregated rates</strong> — one call returns live rates across every courier partner enabled on your Bob Go plan</li>
               <li><strong>Origin</strong> — quotes collect from your active collection point (Shipping → Collection Points)</li>
               <li><strong>Asynchronous booking</strong> — a shipment is only confirmed once Bob Go’s submission status reports success</li>
-              <li><strong>Tracking</strong> — synced from Bob Go; signed tracking webhooks are added in a later step</li>
+              <li><strong>Tracking</strong> — the signed webhook above triggers a re-fetch of Bob Go’s authoritative timeline; a forged event changes nothing</li>
             </ul>
           </div>
         </div>

@@ -51,6 +51,7 @@ import adminShippingRoutes from './routes/admin_shipping.js'
 import adminTcgRoutes from './routes/admin_tcg.js'
 import adminBobgoRoutes from './routes/admin_bobgo.js'
 import tcgWebhookRoutes from './routes/tcg_webhooks.js'
+import bobgoWebhookRoutes from './routes/bobgo_webhooks.js'
 import promotionRoutes from './routes/promotions.js'
 import merchandisingRoutes from './routes/merchandising.js'
 import scentDiscoveryRoutes from './routes/scentDiscovery.js'
@@ -136,7 +137,11 @@ app.use('/api', apiNoIndex)
 // PayFast ITN posts as application/x-www-form-urlencoded — must parse before JSON middleware
 app.use('/api/webhooks', express.urlencoded({ extended: false, limit: '10mb' }))
 
-app.use(express.json({ limit: '2mb' }))
+// Capture the raw request bytes alongside the parsed body. Signed webhooks
+// (Bob Go HMAC-SHA256) must verify against the exact bytes received, which the
+// parsed object can't reproduce. This only stashes a reference — parsing is
+// unchanged for every other route.
+app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf } }))
 app.use(express.urlencoded({ extended: true, limit: '2mb' }))
 app.use(cors({
   origin: process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? false : '*'),
@@ -189,6 +194,7 @@ app.use('/api/admin/bobgo', requireAdmin, adminBobgoRoutes)
 app.use('/api/admin/merchandising', requireAdmin, merchandisingRoutes)
 app.use('/api/webhooks', webhookRoutes)
 app.use('/api/webhooks/tcg', tcgWebhookRoutes)
+app.use('/api/webhooks/bobgo', bobgoWebhookRoutes)
 app.use('/api/tracking', trackingRoutes)
 app.use('/api/quotes', quoteRoutes)
 // NOT gated admin-only at the mount point like the routers above — this one
