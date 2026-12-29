@@ -30,6 +30,22 @@
     return /\.(mp4|webm|mov)(\?|#|$)/i.test(url);
   }
 
+  // With a background in place, the full navbar (built by nav.js) should go
+  // transparent-over-photo like the landing page's hero nav, then flip to the
+  // solid surface once the background section scrolls up under it. These pages
+  // have no `.hero`, so we drive it here instead of js/app.js.
+  function enableHeroNav(section) {
+    var header = document.querySelector('.header');
+    if (!header || header.hasAttribute('data-hero-nav')) return;
+    header.setAttribute('data-hero-nav', '');
+    if (!('IntersectionObserver' in window)) return;
+    var headerBottom = Math.round(header.getBoundingClientRect().bottom) || 72;
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { header.classList.toggle('scrolled', !e.isIntersecting); });
+    }, { rootMargin: '-' + headerBottom + 'px 0px 0px 0px', threshold: 0 });
+    obs.observe(section);
+  }
+
   function apply(url, dim) {
     var section = document.querySelector('.account-page--auth');
     if (!section) return;
@@ -54,6 +70,7 @@
       }
       section.insertBefore(v, section.firstChild);
       section.classList.add('has-auth-bg');
+      enableHeroNav(section);
       return;
     }
 
@@ -62,6 +79,7 @@
     img.onload = function () {
       section.style.setProperty('--auth-bg-url', 'url("' + url + '")');
       section.classList.add('has-auth-bg');
+      enableHeroNav(section);
     };
     img.src = url;
   }
