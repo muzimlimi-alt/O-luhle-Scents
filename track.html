@@ -438,7 +438,7 @@
             <button class="btn btn--primary" onclick="handleSearch()">Try Again</button>
           </div>
           <p style="margin-top:20px; font-size:0.8rem; color:var(--color-text-muted);">
-            Tracking numbers are assigned once your order is dispatched. Check your confirmation email.
+            Tracking numbers are assigned once your order ships — we'll email yours then, and it's always in your <a href="account.html" style="color:var(--color-gold);">account under Order History</a>.
           </p>
         </div>
       `;
@@ -477,7 +477,7 @@
                 <div class="timeline-status">${ev.status.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}</div>
                 <div class="timeline-msg">${escapeHtml(ev.message || 'Shipment update processed.')}</div>
                 <div class="timeline-meta">
-                  <span>📍 ${escapeHtml(ev.location || 'TOCA Fulfillment Center')}</span>
+                  <span><svg style="vertical-align:-2px;margin-right:3px" class="" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19.4 10.4c0 4.6-7.4 10.8-7.4 10.8s-7.4-6.2-7.4-10.8a7.4 7.4 0 0 1 14.8 0Z"/><circle cx="12" cy="10.2" r="2.7"/></svg> ${escapeHtml(ev.location || 'TOCA Fulfillment Center')}</span>
                   <span>${new Date(ev.createdAt).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                 </div>
               </div>

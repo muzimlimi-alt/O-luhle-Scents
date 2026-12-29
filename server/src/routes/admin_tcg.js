@@ -15,6 +15,8 @@ import prisma from '../lib/prisma.js'
 import { requirePerm } from '../middleware/auth.js'
 import tcg from '../lib/couriers/tcg.js'
 import { addTrackingEvent } from '../lib/logisticsService.js'
+import { sendOrderDispatched } from '../utils/email.js'
+import { sendWhatsAppNotification } from '../lib/invoiceService.js'
 
 const router = Router()
 
@@ -168,6 +170,22 @@ router.post('/shipments', requirePerm('shipping', 'write'), async (req, res, nex
         details: { trackingNumber: result.trackingNumber, shipmentId: result.shipmentId, serviceLevelCode },
       },
     })
+
+    // Notify the customer their order has shipped — the SAME transactional
+    // dispatch email + WhatsApp the manual fulfil path sends (orders.js), so
+    // account, email and tracking page all speak from one order record. Guarded
+    // on the pre-booking status (captured in `order` above, before the update)
+    // so re-opening the dispatch drawer or re-syncing an already-shipped order
+    // can't fire a duplicate, and wrapped so a notification failure can never
+    // undo a shipment that is already booked and persisted.
+    if (order.status !== 'shipped') {
+      try {
+        await sendWhatsAppNotification(orderId, 'SHIPPED')
+        await sendOrderDispatched(orderId)
+      } catch (notifyErr) {
+        console.error('[TCG] dispatch notification failed for', orderId, '-', notifyErr.message)
+      }
+    }
 
     res.json({
       trackingNumber: result.trackingNumber,

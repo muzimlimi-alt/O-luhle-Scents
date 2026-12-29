@@ -14,7 +14,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
     "stop": "npx -y kill-port 3000",
-    "test:seo": "node --test --test-concurrency=1 tests/seo.test.js"
+    "test:seo": "node --test --test-concurrency=1 tests/seo.test.js",
+    "test:tracking": "node --test --test-concurrency=1 tests/shipment_tracking.test.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

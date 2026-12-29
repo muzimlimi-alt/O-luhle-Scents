@@ -2,11 +2,12 @@ import { Router } from 'express'
 import prisma from '../lib/prisma.js'
 import { getTrackingInfo } from '../lib/logisticsService.js'
 import tcg from '../lib/couriers/tcg.js'
+import { trackingLimiter } from '../middleware/rateLimit.js'
 
 const router = Router()
 
 // GET /api/tracking/:number
-router.get('/:number', async (req, res, next) => {
+router.get('/:number', trackingLimiter, async (req, res, next) => {
   try {
     const info = await getTrackingInfo(req.params.number)
     if (!info) return res.status(404).json({ error: 'Tracking number not found' })

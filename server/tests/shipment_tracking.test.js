@@ -1,0 +1,132 @@
+// Shipment tracking + notification test suite — the customer-facing tracking
+// work: dispatch-email rendering, TCG webhook security (spoofing + secret gate),
+// and public-tracking privacy/validation.
+//
+//   cd server && npm run test:tracking
+//
+// Uses Node's built-in test runner (no extra dependency). Pure render functions
+// are tested directly; the webhook and tracking routers are mounted on a
+// throwaway Express app. Every case here is side-effect-free: the email
+// builders don't send, and every webhook/tracking request uses an unknown
+// tracking reference, which short-circuits before any courier call or DB write.
+
+import { test, describe, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import dotenv from 'dotenv'
+import express from 'express'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+dotenv.config({ path: path.join(__dirname, '../.env') })
+delete process.env.TCG_WEBHOOK_SECRET // start from a known state
+
+const { buildOrderDispatchedEmail, buildOrderDeliveredEmail } = await import('../src/utils/email.js')
+const tcgWebhookRouter = (await import('../src/routes/tcg_webhooks.js')).default
+const trackingRouter = (await import('../src/routes/tracking.js')).default
+
+const mockOrder = (over = {}) => ({
+  orderNumber: 'OSC-TEST-1',
+  trackingNumber: 'ABC123',
+  courierName: 'The Courier Guy',
+  customer: { name: 'Test Customer', email: 't@example.com' },
+  items: [{ productNameSnapshot: 'Antiqué', variantLabelSnapshot: '50ml', priceAtPurchase: 100, quantity: 1 }],
+  ...over,
+})
+
+// ── Dispatch / delivery email rendering ───────────────────────────────────────
+describe('dispatch email rendering', () => {
+  test('includes order ref, tracking number, courier and a correct track link', () => {
+    const { subject, html } = buildOrderDispatchedEmail(mockOrder())
+    assert.ok(subject.includes('OSC-TEST-1'), 'subject carries the order number')
+    assert.ok(html.includes('ABC123'), 'body shows the tracking number')
+    assert.ok(html.includes('The Courier Guy'), 'body shows the courier')
+    assert.ok(/Track your order/i.test(html), 'body has a Track button')
+    assert.ok(html.includes('track.html?number=ABC123'), 'track link points at the shared tracking page with the number')
+  })
+
+  test('greets the customer by first name', () => {
+    const { html } = buildOrderDispatchedEmail(mockOrder({ customer: { name: 'Muzi Mlimi', email: 'm@example.com' } }))
+    assert.ok(html.includes('Muzi'), 'uses the first name')
+    assert.ok(!html.includes('Mlimi'), 'does not leak the full name into the greeting')
+  })
+
+  test('renders without a tracking number (no track button, no crash)', () => {
+    const { html } = buildOrderDispatchedEmail(mockOrder({ trackingNumber: null }))
+    assert.ok(html.includes('OSC-TEST-1'), 'still shows the order')
+    assert.ok(!/Track your order/i.test(html), 'no track button when there is nothing to track')
+  })
+
+  test('escapes HTML in courier-supplied fields', () => {
+    const { html } = buildOrderDispatchedEmail(mockOrder({ courierName: '<script>alert(1)</script>' }))
+    assert.ok(!html.includes('<script>alert(1)</script>'), 'raw script tag is not emitted')
+    assert.ok(html.includes('&lt;script&gt;'), 'it is HTML-escaped instead')
+  })
+
+  test('delivered email renders with the order reference', () => {
+    const { subject, html } = buildOrderDeliveredEmail(mockOrder())
+    assert.ok(subject.includes('OSC-TEST-1'))
+    assert.ok(/delivered/i.test(html))
+  })
+})
+
+// ── Webhook security + public tracking (throwaway app) ────────────────────────
+describe('webhook + tracking endpoints', () => {
+  let server, base
+  const post = (p, body, qs = '') => fetch(`${base}${p}${qs}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+
+  before(async () => {
+    const app = express()
+    app.use(express.json())
+    app.use('/api/webhooks/tcg', tcgWebhookRouter)
+    app.use('/api/tracking', trackingRouter)
+    await new Promise((res) => { server = app.listen(0, res) })
+    base = `http://localhost:${server.address().port}`
+  })
+  after(() => { server?.close() })
+
+  test('forged tracking-event for an unknown reference is ignored (no spoof)', async () => {
+    delete process.env.TCG_WEBHOOK_SECRET
+    const r = await post('/api/webhooks/tcg/tracking-event', {
+      custom_tracking_reference: 'DOES-NOT-EXIST-9', status: 'delivered',
+      tracking_events: [{ status: 'delivered', message: 'Delivered (forged)' }],
+    })
+    assert.equal(r.status, 200)
+    const body = await r.json()
+    assert.equal(body.ok, true)
+    assert.match(body.skipped || '', /unknown tracking reference/)
+  })
+
+  test('forged note for an unknown reference is ignored', async () => {
+    const r = await post('/api/webhooks/tcg/shipment-note', {
+      shipment_custom_tracking_reference: 'DOES-NOT-EXIST-9', message: '<script>alert(1)</script> hi',
+    })
+    assert.equal(r.status, 200)
+    assert.match((await r.json()).skipped || '', /unknown tracking reference/)
+  })
+
+  test('secret gate: 404 without token, 404 wrong token, 200 correct token', async () => {
+    process.env.TCG_WEBHOOK_SECRET = 'unit-test-secret'
+    try {
+      const noTok = await post('/api/webhooks/tcg/tracking-event', { custom_tracking_reference: 'X' })
+      const wrong = await post('/api/webhooks/tcg/tracking-event', { custom_tracking_reference: 'X' }, '?token=nope')
+      const right = await post('/api/webhooks/tcg/tracking-event', { custom_tracking_reference: 'DOES-NOT-EXIST-9' }, '?token=unit-test-secret')
+      assert.equal(noTok.status, 404, 'missing token rejected')
+      assert.equal(wrong.status, 404, 'wrong token rejected')
+      assert.equal(right.status, 200, 'correct token accepted')
+    } finally {
+      delete process.env.TCG_WEBHOOK_SECRET
+    }
+  })
+
+  test('public tracking: unknown number returns 404 and leaks no data', async () => {
+    const r = await fetch(`${base}/api/tracking/DOES-NOT-EXIST-9`)
+    assert.equal(r.status, 404)
+    const body = await r.json()
+    assert.ok(body.error, 'has an error message')
+    const keys = Object.keys(body)
+    assert.ok(!keys.some((k) => /email|name|address|phone|customer/i.test(k)), 'no customer fields in the response')
+  })
+})

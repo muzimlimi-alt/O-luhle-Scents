@@ -97,3 +97,16 @@ export const webhookLimiter = rateLimit({
   // Webhook senders ignore bodies; 429 status alone tells them to back off.
   message: { ok: false, error: 'rate limited' },
 })
+
+// Public order tracking is unauthenticated and, for a TCG order, makes a live
+// courier API call on each lookup. Cap per IP so short tracking references
+// can't be enumerated into a free way to hammer the courier's API. Generous
+// enough for a customer refreshing their own shipment, tight enough to stop a
+// scraper walking the keyspace.
+export const trackingLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many tracking requests. Please slow down.' },
+})

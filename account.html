@@ -103,6 +103,12 @@
     .order-card__detail { display: none; border-top: 1px solid var(--color-border-light); padding-top: 16px; margin-top: 8px; }
     .order-card__detail.open { display: block; }
     .order-card__toggle { background: none; border: none; color: var(--color-gold); font-size: 0.8rem; cursor: pointer; padding: 0; font-family: inherit; }
+    .order-card__shipment { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 14px; padding: 12px 14px; background: var(--color-bg-alt); border-radius: var(--radius-md, 8px); }
+    .order-card__ship-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .order-card__ship-label { font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-light); }
+    .order-card__ship-track { font-family: monospace; font-size: 0.85rem; color: var(--color-text); letter-spacing: 0.02em; }
+    .order-card__ship-meta { font-size: 0.72rem; color: var(--color-text-light); margin-top: 5px; }
+    .order-card__track { white-space: nowrap; flex-shrink: 0; }
 
     .address-card { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 16px 20px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .address-card__text { font-size: 0.85rem; line-height: 1.6; }
@@ -875,6 +881,49 @@
     if (hashTab === 'wishlist') loadWishlistTab();
 
     // --- Orders ---
+    const SHIP_STATUS_LABELS = {
+      PENDING: 'Processing', SHIPPED: 'Shipped', IN_TRANSIT: 'In transit',
+      OUT_FOR_DELIVERY: 'Out for delivery', DELIVERED: 'Delivered',
+      CANCELLED: 'Shipment cancelled', RETURNED: 'Returned to sender',
+      DELIVERY_FAILED: 'Delivery attempted',
+    };
+    const escShip = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function shipStatusLabel(s) {
+      if (!s) return '';
+      return SHIP_STATUS_LABELS[s] || s.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+    }
+    function fmtShipDate(d) {
+      if (!d) return '';
+      try { return new Date(d).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; }
+    }
+    // Shipment block for an order — only once a tracking number exists, so
+    // unshipped orders show nothing extra. The Track button carries the number
+    // to the shared tracking page as a URL param (no copy/paste needed).
+    function orderShipmentHtml(order) {
+      if (!order.trackingNumber) return '';
+      const status = shipStatusLabel(order.shippingStatus);
+      const shipped = fmtShipDate(order.shippedAt);
+      const eta = fmtShipDate(order.estimatedDelivery);
+      const terminal = ['DELIVERED', 'CANCELLED', 'RETURNED', 'DELIVERY_FAILED'].includes(order.shippingStatus);
+      const parts = [];
+      // "Shipped 29 Dec" already conveys the shipped status — don't also show a bare "Shipped".
+      if (status && !(status === 'Shipped' && shipped)) parts.push(status);
+      if (shipped) parts.push(`Shipped ${shipped}`);
+      if (eta && !terminal) parts.push(`Est. delivery ${eta}`);
+      const meta = parts.join(' · ');
+      return `
+              <div class="order-card__shipment">
+                <div class="order-card__ship-info">
+                  <div class="order-card__ship-row">
+                    <span class="order-card__ship-label">${escShip(order.courierName || 'Courier')}</span>
+                    <span class="order-card__ship-track">${escShip(order.trackingNumber)}</span>
+                  </div>
+                  ${meta ? `<div class="order-card__ship-meta">${escShip(meta)}</div>` : ''}
+                </div>
+                <a href="track.html?number=${encodeURIComponent(order.trackingNumber)}" class="btn btn--outline-dark btn--sm order-card__track">Track order</a>
+              </div>`;
+    }
+
     async function loadOrders() {
       const listEl = document.getElementById('orders-list');
       try {
@@ -895,6 +944,7 @@
               </div>
               <div class="order-card__meta">${new Date(order.createdAt).toLocaleDateString()} · R${Number(order.totalAmount).toLocaleString()}</div>
               <div class="order-card__items">${order.items.length} item(s)${eftPayment ? ` · EFT: ${eftPayment.eftVerificationStatus?.replace('_', ' ') || ''}` : ''}</div>
+              ${orderShipmentHtml(order)}
               <button class="order-card__toggle" data-toggle="${order.id}">View Details</button>
               <div class="order-card__detail" id="detail-${order.id}"></div>
             </div>`;
