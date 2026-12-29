@@ -389,6 +389,61 @@
   color: var(--error-text, #c0392b);
 }
 
+/* ── On/off switch (collection points) ── */
+.cp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  cursor: pointer;
+  font: inherit;
+}
+.cp-switch__track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.35);
+  transition: background 0.18s ease;
+  flex: 0 0 auto;
+}
+.cp-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 0.18s ease;
+}
+.cp-switch--on .cp-switch__track {
+  background: rgba(39, 174, 96, 0.9);
+}
+.cp-switch--on .cp-switch__thumb {
+  transform: translateX(16px);
+}
+.cp-switch__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  min-width: 22px;
+  text-align: left;
+}
+.cp-switch--on .cp-switch__label {
+  color: var(--success-text, #27ae60);
+}
+.cp-switch:focus-visible {
+  outline: 2px solid var(--y, #c8a96a);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 
 /* ── Page-level actions, date range, read-only fields, pagination ── */
 .ws-list-actions {

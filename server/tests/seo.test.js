@@ -32,6 +32,7 @@ const ld = await import('../src/seo/structuredData.js')
 const { POLICY_SLUGS, buildRobotsTxt, serializeUrlset } = await import('../src/seo/sitemap.js')
 const { DEFAULT_ORIGIN } = await import('../src/seo/config.js')
 const siteIcon = await import('../src/lib/siteIcon.js')
+const { applyDerivedStock, isGiftSet, scheduleState } = await import('../src/lib/giftSets.js')
 
 const rootDir = path.join(__dirname, '../../')
 const ORIGIN = DEFAULT_ORIGIN
@@ -221,10 +222,15 @@ describe('homepage', () => {
 describe('product pages (every active product)', () => {
   let products
   before(async () => {
-    products = await prisma.product.findMany({
+    const all = await prisma.product.findMany({
       where: { status: 'ACTIVE' },
       include: { variants: { include: { inventory: true } }, category: true },
     })
+    // Gift sets follow the storefront rules: outside their sale window they
+    // aren't public, and their stock is what the contents can make, not the
+    // set's own inventory row.
+    products = all.filter((p) => !isGiftSet(p) || scheduleState(p) === 'live')
+    await applyDerivedStock(products)
   })
 
   test('catalogue is non-empty', () => assert.ok(products.length > 0))

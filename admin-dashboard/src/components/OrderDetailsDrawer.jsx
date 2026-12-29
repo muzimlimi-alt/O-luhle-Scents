@@ -131,7 +131,7 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
     if (!order?.trackingNumber) return;
     setTcgSyncing(true);
     try {
-      const { data } = await adminOpsApi.tcg.syncTracking(order.trackingNumber);
+      const data = await adminOpsApi.tcg.syncTracking(order.trackingNumber);
       showMessage('success', 'Tracking Synced', `${data.synced} new event${data.synced === 1 ? '' : 's'} from TCG. Status: ${data.currentStatus || 'unchanged'}`);
       fetchOrder();
       onChanged?.();
@@ -145,9 +145,9 @@ export function OrderDetailsDrawer({ orderId, onClose, onChanged }) {
   const handleTcgLabel = async () => {
     if (!order?.trackingNumber) return;
     try {
-      const { data: shipment } = await adminOpsApi.tcg.getShipment(order.trackingNumber);
+      const shipment = await adminOpsApi.tcg.getShipment(order.trackingNumber);
       if (!shipment?.id) { showMessage('warning', 'No Shipment', 'Could not find shipment details.'); return; }
-      const { data } = await adminOpsApi.tcg.getLabel(shipment.id);
+      const data = await adminOpsApi.tcg.getLabel(shipment.id);
       if (data.url) window.open(data.url, '_blank');
       else showMessage('warning', 'No Label', 'Waybill PDF is not available yet.');
     } catch (err) {

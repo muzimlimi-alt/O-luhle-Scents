@@ -57,7 +57,7 @@ export function TcgDispatchDrawer({ isOpen, order, onClose, onShipped }) {
           country: addr.country || 'ZA',
         },
       };
-      const { data } = await adminOpsApi.tcg.getRates(payload);
+      const data = await adminOpsApi.tcg.getRates(payload);
       setRates(data.rates || []);
       if (data.rates?.length > 0) setSelectedRate(data.rates[0].serviceLevelCode);
     } catch (err) {
@@ -71,7 +71,7 @@ export function TcgDispatchDrawer({ isOpen, order, onClose, onShipped }) {
   const handleCreateShipment = async () => {
     setCreating(true);
     try {
-      const { data } = await adminOpsApi.tcg.createShipment({
+      const data = await adminOpsApi.tcg.createShipment({
         orderId: order.id,
         serviceLevelCode: selectedRate || 'ECO',
         specialInstructions: specialInstructions || undefined,
@@ -91,7 +91,7 @@ export function TcgDispatchDrawer({ isOpen, order, onClose, onShipped }) {
   const handleDownloadLabel = async () => {
     if (!result?.shipmentId) return;
     try {
-      const { data } = await adminOpsApi.tcg.getLabel(result.shipmentId);
+      const data = await adminOpsApi.tcg.getLabel(result.shipmentId);
       if (data.url) window.open(data.url, '_blank');
       else showMessage('warning', 'No Label', 'Waybill PDF is not available yet.');
     } catch (err) {

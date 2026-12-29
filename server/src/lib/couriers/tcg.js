@@ -41,9 +41,15 @@ async function tcgFetch(path, options = {}) {
   })
 
   if (!res.ok) {
-    let body
-    try { body = await res.json() } catch { body = await res.text().catch(() => '') }
-    const msg = typeof body === 'object' ? (body.error || body.message || JSON.stringify(body)) : body
+    // Read the body once as text, then try JSON — Shiplogic sometimes returns a
+    // plain-text reason ("could not create shipment: …") and sometimes a JSON
+    // object. Fall through fields so the message is never blank.
+    const raw = await res.text().catch(() => '')
+    let body = raw
+    try { body = JSON.parse(raw) } catch { /* keep the raw text */ }
+    const msg = (body && typeof body === 'object')
+      ? (body.message || body.error || body.detail || raw || JSON.stringify(body))
+      : (raw || `HTTP ${res.status}`)
     throw Object.assign(new Error(`TCG API ${res.status}: ${msg}`), { status: res.status, tcgResponse: body })
   }
 

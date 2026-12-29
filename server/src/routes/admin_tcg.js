@@ -45,8 +45,13 @@ async function getCollectionAddress() {
 }
 
 async function getCollectionContact() {
-  const phone = (await prisma.globalSetting.findUnique({ where: { key: 'store_phone' } }))?.value || ''
-  const email = (await prisma.globalSetting.findUnique({ where: { key: 'store_email' } }))?.value || ''
+  // The courier rejects a shipment whose collection_contact has neither a valid
+  // email nor mobile number, so fall through the available sources: the active
+  // collection point's own phone first, then the store/business settings.
+  const get = async (k) => (await prisma.globalSetting.findUnique({ where: { key: k } }))?.value?.trim() || ''
+  const point = await prisma.collectionPoint.findFirst({ where: { active: true }, orderBy: { createdAt: 'asc' } })
+  const phone = point?.phone?.trim() || await get('store_phone') || await get('business_phone') || ''
+  const email = await get('store_email') || await get('business_email') || ''
   return { name: 'TOCA Fulfillment', phone, email }
 }
 
@@ -113,9 +118,7 @@ router.post('/shipments', requirePerm('shipping', 'write'), async (req, res, nex
     }
 
     const deliveryContact = {
-      name: order.customer?.firstName
-        ? `${order.customer.firstName} ${order.customer.lastName || ''}`.trim()
-        : '',
+      name: order.customer?.name?.trim() || order.customer?.email?.split('@')[0] || 'Customer',
       email: order.customer?.email || '',
       phone: order.customer?.phone || '',
     }

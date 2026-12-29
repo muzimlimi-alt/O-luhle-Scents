@@ -265,6 +265,23 @@ function MethodCard({ method, onSaved, onDeleted }) {
     } finally { setDeleting(false); setConfirmOpen(false) }
   }
 
+  // The on/off switch — flips `active` and persists immediately so the toggle
+  // is a one-click action, independent of the form's dirty state.
+  async function toggleActive() {
+    if (isNew) { set('active', !form.active); return }
+    const next = !form.active
+    setForm(f => ({ ...f, active: next }))
+    try {
+      await adminOpsApi.shipping.methods.update(method.id, { active: next })
+      setSaved(s => ({ ...s, active: next }))
+      showMessage('success', next ? 'Enabled' : 'Disabled', `"${form.name}" is now ${next ? 'active' : 'inactive'}`)
+      onSaved()
+    } catch {
+      setForm(f => ({ ...f, active: !next }))
+      showMessage('error', 'Error', 'Could not update status')
+    }
+  }
+
   const needsWeightRates = ['WEIGHT_BASED', 'WEIGHT_TIERED'].includes(form.pricingModel)
 
   return (
@@ -281,9 +298,18 @@ function MethodCard({ method, onSaved, onDeleted }) {
           <>
             {anyDirty && <WorkspaceDirtyBadge />}
             {!isNew && (
-              <span className={`badge ${form.active ? 'badge--success' : 'badge--neutral'}`}>
-                {form.active ? 'Active' : 'Inactive'}
-              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.active}
+                aria-label={`${form.active ? 'Disable' : 'Enable'} ${form.name}`}
+                className={`cp-switch ${form.active ? 'cp-switch--on' : ''}`}
+                onClick={(e) => { e.stopPropagation(); toggleActive() }}
+                title={form.active ? 'Active — click to disable' : 'Inactive — click to enable'}
+              >
+                <span className="cp-switch__track"><span className="cp-switch__thumb" /></span>
+                <span className="cp-switch__label">{form.active ? 'On' : 'Off'}</span>
+              </button>
             )}
           </>
         }
@@ -293,7 +319,7 @@ function MethodCard({ method, onSaved, onDeleted }) {
           <>
             {!isNew && (
               <button type="button" className="btn btn--outline" onClick={() => setConfirmOpen(true)}>
-                Disable
+                Remove
               </button>
             )}
             {anyDirty && (
@@ -579,26 +605,15 @@ function MethodCard({ method, onSaved, onDeleted }) {
                 onChange={e => set('sortOrder', e.target.value)}
               />
             </FormField>
-            <FormField label="Status" htmlFor={`mact-${method?.id || 'new'}`}>
-              <select
-                id={`mact-${method?.id || 'new'}`}
-                className="form-input"
-                value={form.active ? 'true' : 'false'}
-                onChange={e => set('active', e.target.value === 'true')}
-              >
-                <option value="true">Active</option>
-                <option value="false">Inactive</option>
-              </select>
-            </FormField>
           </div>
         </div>
       </WorkspaceCard>
 
       <ConfirmDelete
         isOpen={confirmOpen}
-        title={`Disable "${method?.name}"?`}
-        body="This method will no longer be shown at checkout. Existing orders are not affected."
-        confirmLabel="Disable"
+        title={`Remove "${method?.name}"?`}
+        body="This method will be disabled and no longer shown at checkout. Existing orders are not affected."
+        confirmLabel="Remove"
         busy={deleting}
         destructive
         onCancel={() => setConfirmOpen(false)}
@@ -731,6 +746,215 @@ function ZoneCard({ zone, onSaved, onDeleted }) {
         title={`Delete zone "${zone?.name}"?`}
         body="This zone will be removed. Existing orders are not affected."
         confirmLabel="Delete"
+        busy={deleting}
+        destructive
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleDelete}
+      />
+    </>
+  )
+}
+
+// ── Collection point card ─────────────────────────────────────────────────────
+const EMPTY_POINT = {
+  name: '', addressLine1: '', addressLine2: '', city: '', province: 'GP',
+  postalCode: '', phone: '', openingHours: '', instructions: '', active: true,
+}
+
+function toPointForm(p) {
+  if (!p) return { ...EMPTY_POINT }
+  return {
+    name: p.name || '',
+    addressLine1: p.addressLine1 || '',
+    addressLine2: p.addressLine2 || '',
+    city: p.city || '',
+    province: p.province || 'GP',
+    postalCode: p.postalCode || '',
+    phone: p.phone || '',
+    openingHours: p.openingHours || '',
+    instructions: p.instructions || '',
+    active: p.active !== false,
+  }
+}
+
+function CollectionPointCard({ point, onSaved, onDeleted }) {
+  const { showMessage } = useMessaging()
+  const [form, setForm] = useState(() => toPointForm(point))
+  const [collapsed, setCollapsed] = useState(() => !!point?.id)
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const isNew = !point?.id
+
+  const [saved, setSaved] = useState(() => toPointForm(point))
+  const { anyDirty } = useDirtyKeys(form, saved)
+  useBeforeUnloadDirty(anyDirty)
+
+  function set(field, val) { setForm(f => ({ ...f, [field]: val })) }
+
+  async function persist(payload, successMsg) {
+    if (isNew) {
+      await adminOpsApi.shipping.collectionPoints.create(payload)
+    } else {
+      await adminOpsApi.shipping.collectionPoints.update(point.id, payload)
+    }
+    showMessage('success', isNew ? 'Created' : 'Saved', successMsg)
+  }
+
+  async function handleSave(e) {
+    e.preventDefault()
+    if (!form.name) return showMessage('error', 'Validation', 'Name is required')
+    if (!form.addressLine1 || !form.city || !form.province || !form.postalCode) {
+      return showMessage('error', 'Validation', 'Address, city, province and postal code are required')
+    }
+    setSaving(true)
+    try {
+      const payload = {
+        name: form.name,
+        addressLine1: form.addressLine1,
+        addressLine2: form.addressLine2 || null,
+        city: form.city,
+        province: form.province,
+        postalCode: form.postalCode,
+        phone: form.phone || null,
+        openingHours: form.openingHours || null,
+        instructions: form.instructions || null,
+        active: form.active,
+      }
+      await persist(payload, `"${form.name}" ${isNew ? 'created' : 'saved'}`)
+      if (!isNew) setSaved(toPointForm({ ...point, ...payload }))
+      onSaved()
+    } catch (err) {
+      showMessage('error', 'Error', err?.response?.data?.error || 'Save failed')
+    } finally { setSaving(false) }
+  }
+
+  // The on/off switch — flips `active` and persists immediately so the toggle
+  // is a one-click action, independent of the form's dirty state.
+  async function toggleActive() {
+    if (isNew) { set('active', !form.active); return }
+    const next = !form.active
+    setForm(f => ({ ...f, active: next }))
+    try {
+      await adminOpsApi.shipping.collectionPoints.update(point.id, { active: next })
+      setSaved(s => ({ ...s, active: next }))
+      showMessage('success', next ? 'Enabled' : 'Disabled', `"${form.name}" is now ${next ? 'active' : 'inactive'}`)
+      onSaved()
+    } catch {
+      setForm(f => ({ ...f, active: !next }))
+      showMessage('error', 'Error', 'Could not update status')
+    }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await adminOpsApi.shipping.collectionPoints.delete(point.id)
+      showMessage('success', 'Removed', `"${point.name}" removed`)
+      onDeleted()
+    } catch (err) {
+      showMessage('error', 'Error', err?.response?.data?.error || 'Delete failed')
+    } finally { setDeleting(false); setConfirmOpen(false) }
+  }
+
+  const provinceName = SA_PROVINCES.find(p => p.code === form.province)?.name || form.province
+
+  return (
+    <>
+      <WorkspaceCard
+        as="form"
+        onSubmit={handleSave}
+        icon={MapPin}
+        title={isNew ? 'New collection point' : form.name}
+        subtitle={isNew ? null : `${form.city}, ${provinceName} · ${form.postalCode}`}
+        collapsed={collapsed}
+        onToggle={() => setCollapsed(c => !c)}
+        headerRight={
+          <>
+            {anyDirty && <WorkspaceDirtyBadge />}
+            {!isNew && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.active}
+                aria-label={`${form.active ? 'Disable' : 'Enable'} ${form.name}`}
+                className={`cp-switch ${form.active ? 'cp-switch--on' : ''}`}
+                onClick={(e) => { e.stopPropagation(); toggleActive() }}
+                title={form.active ? 'Active — click to disable' : 'Inactive — click to enable'}
+              >
+                <span className="cp-switch__track"><span className="cp-switch__thumb" /></span>
+                <span className="cp-switch__label">{form.active ? 'On' : 'Off'}</span>
+              </button>
+            )}
+          </>
+        }
+        nested
+        footerClassName="ws-card-footer"
+        footer={
+          <>
+            {!isNew && (
+              <button type="button" className="btn btn--outline" onClick={() => setConfirmOpen(true)}>
+                Remove
+              </button>
+            )}
+            {anyDirty && (
+              <button type="button" className="btn btn--outline" onClick={() => setForm(toPointForm(point))}>
+                Reset
+              </button>
+            )}
+            <button type="submit" className="btn btn--primary ws-save-btn" disabled={saving || (!anyDirty && !isNew)}>
+              {saving ? 'Saving…' : isNew ? 'Create point' : 'Save changes'}
+            </button>
+          </>
+        }
+      >
+        <div className="ws-stack">
+          <FormField label="Location name" required htmlFor={`cpn-${point?.id || 'new'}`} hint="Shown to customers who choose Click & Collect.">
+            <input id={`cpn-${point?.id || 'new'}`} className="form-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. TOCA Midrand" />
+          </FormField>
+
+          <FormField label="Address line 1" required htmlFor={`cpa1-${point?.id || 'new'}`}>
+            <input id={`cpa1-${point?.id || 'new'}`} className="form-input" value={form.addressLine1} onChange={e => set('addressLine1', e.target.value)} placeholder="e.g. Unit 49 Summit Place, Fifth St" />
+          </FormField>
+
+          <FormField label="Address line 2" htmlFor={`cpa2-${point?.id || 'new'}`} hint="Optional — complex, suite, or landmark.">
+            <input id={`cpa2-${point?.id || 'new'}`} className="form-input" value={form.addressLine2} onChange={e => set('addressLine2', e.target.value)} placeholder="e.g. Summit Place Office Park" />
+          </FormField>
+
+          <div className="ws-row">
+            <FormField label="City / Suburb" required htmlFor={`cpc-${point?.id || 'new'}`}>
+              <input id={`cpc-${point?.id || 'new'}`} className="form-input" value={form.city} onChange={e => set('city', e.target.value)} placeholder="e.g. Midrand" />
+            </FormField>
+            <FormField label="Province" required htmlFor={`cpp-${point?.id || 'new'}`}>
+              <select id={`cpp-${point?.id || 'new'}`} className="form-input" value={form.province} onChange={e => set('province', e.target.value)}>
+                {SA_PROVINCES.map(p => <option key={p.code} value={p.code}>{p.name}</option>)}
+              </select>
+            </FormField>
+            <FormField label="Postal code" required htmlFor={`cppc-${point?.id || 'new'}`}>
+              <input id={`cppc-${point?.id || 'new'}`} className="form-input" value={form.postalCode} onChange={e => set('postalCode', e.target.value)} placeholder="e.g. 1686" />
+            </FormField>
+          </div>
+
+          <div className="ws-row">
+            <FormField label="Contact phone" htmlFor={`cpph-${point?.id || 'new'}`} hint="Optional.">
+              <input id={`cpph-${point?.id || 'new'}`} className="form-input" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="e.g. 011 555 0100" />
+            </FormField>
+            <FormField label="Opening hours" htmlFor={`cpoh-${point?.id || 'new'}`} hint="Optional.">
+              <input id={`cpoh-${point?.id || 'new'}`} className="form-input" value={form.openingHours} onChange={e => set('openingHours', e.target.value)} placeholder="e.g. Mon–Fri 9am–5pm" />
+            </FormField>
+          </div>
+
+          <FormField label="Collection instructions" htmlFor={`cpi-${point?.id || 'new'}`} hint="Optional — shown to customers at checkout and on the order.">
+            <textarea id={`cpi-${point?.id || 'new'}`} rows={2} className="form-input" value={form.instructions} onChange={e => set('instructions', e.target.value)} placeholder="e.g. Bring your order number and ID. Parking available at the main entrance." />
+          </FormField>
+        </div>
+      </WorkspaceCard>
+
+      <ConfirmDelete
+        isOpen={confirmOpen}
+        title={`Remove "${point?.name}"?`}
+        body="This collection point will be disabled and hidden from checkout. Existing orders are not affected."
+        confirmLabel="Remove"
         busy={deleting}
         destructive
         onCancel={() => setConfirmOpen(false)}
@@ -1023,21 +1247,27 @@ export function ShippingMethods() {
   const [activeTab, setActiveTab, scrollRef] = useHashTab(TABS, 'methods')
   const [methods, setMethods] = useState([])
   const [zones, setZones] = useState([])
+  const [points, setPoints] = useState([])
   const [loading, setLoading] = useState(true)
   const [showNewMethod, setShowNewMethod] = useState(false)
   const [showNewZone, setShowNewZone] = useState(false)
+  const [showNewPoint, setShowNewPoint] = useState(false)
 
   const { showMessage } = useMessaging()
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [mRes, zRes] = await Promise.all([
+      // The api instance's response interceptor already unwraps to response.data,
+      // so each list() resolves to the array itself — not an axios response.
+      const [methodsRes, zonesRes, pointsRes] = await Promise.all([
         adminOpsApi.shipping.methods.list(),
         adminOpsApi.shipping.zones.list(),
+        adminOpsApi.shipping.collectionPoints.list(),
       ])
-      setMethods(mRes.data || [])
-      setZones(Array.isArray(zRes.data) ? zRes.data : [])
+      setMethods(Array.isArray(methodsRes) ? methodsRes : [])
+      setZones(Array.isArray(zonesRes) ? zonesRes : [])
+      setPoints(Array.isArray(pointsRes) ? pointsRes : [])
     } catch {
       showMessage('error', 'Error', 'Failed to load shipping data')
     } finally { setLoading(false) }
@@ -1047,6 +1277,8 @@ export function ShippingMethods() {
 
   const activeMethods = methods.filter(m => m.active)
   const inactiveMethods = methods.filter(m => !m.active)
+  const activePoints = points.filter(p => p.active)
+  const inactivePoints = points.filter(p => !p.active)
 
   return (
     <div className="ws-page">
@@ -1054,7 +1286,7 @@ export function ShippingMethods() {
         icon={Truck}
         eyebrow="Fulfilment"
         title="Shipping & Delivery"
-        sub={`${activeMethods.length} active method${activeMethods.length !== 1 ? 's' : ''} · ${zones.length} delivery zone${zones.length !== 1 ? 's' : ''}`}
+        sub={`${activeMethods.length} active method${activeMethods.length !== 1 ? 's' : ''} · ${zones.length} delivery zone${zones.length !== 1 ? 's' : ''} · ${activePoints.length} collection point${activePoints.length !== 1 ? 's' : ''}`}
         note="Configure service levels, pricing and coverage rules"
       />
 
@@ -1067,6 +1299,11 @@ export function ShippingMethods() {
         {activeTab === 'zones' && (
           <button className="btn btn--primary btn--sm" onClick={() => setShowNewZone(s => !s)}>
             <Plus size={15} /> New delivery zone
+          </button>
+        )}
+        {activeTab === 'collect' && (
+          <button className="btn btn--primary btn--sm" onClick={() => setShowNewPoint(s => !s)}>
+            <Plus size={15} /> New collection point
           </button>
         )}
       </div>
@@ -1149,11 +1386,41 @@ export function ShippingMethods() {
 
       {activeTab === 'collect' && (
         <div className="ws-stack">
-          <EmptyState
-            icon={<MapPin size={40} />}
-            title="Collection points coming soon"
-            description="Click & Collect locations will appear here once TOCA has a physical presence. The database model and admin API are ready — this tab will activate when the first location is added."
-          />
+          {showNewPoint && (
+            <CollectionPointCard
+              point={null}
+              onSaved={() => { setShowNewPoint(false); load() }}
+              onDeleted={() => {}}
+            />
+          )}
+
+          {loading
+            ? <LoadingState label="Loading collection points..." />
+            : points.length === 0 && !showNewPoint
+              ? (
+                <EmptyState
+                  icon={<MapPin size={40} />}
+                  title="No collection points yet"
+                  description="Add a physical location where customers can collect their orders. Each point can be switched on or off without deleting it."
+                  action={<button className="btn btn--primary" onClick={() => setShowNewPoint(true)}><Plus size={14} /> Add collection point</button>}
+                />
+              )
+              : (
+                <>
+                  {activePoints.map(p => (
+                    <CollectionPointCard key={p.id} point={p} onSaved={load} onDeleted={load} />
+                  ))}
+                  {inactivePoints.length > 0 && (
+                    <>
+                      <p className="ws-section-label" style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '16px 0 8px' }}>Inactive points</p>
+                      {inactivePoints.map(p => (
+                        <CollectionPointCard key={p.id} point={p} onSaved={load} onDeleted={load} />
+                      ))}
+                    </>
+                  )}
+                </>
+              )
+          }
         </div>
       )}
 
