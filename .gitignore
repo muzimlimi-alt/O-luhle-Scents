@@ -25,6 +25,13 @@ uploads/
 invoices/*.pdf
 quotes/*.pdf
 
+# Admin-uploaded videos (timestamped copies written by the site-content upload
+# handler at runtime). Already-committed brand videos are unaffected.
+images/*.mp4
+images/*.webm
+images/site/*.mp4
+images/site/*.webm
+
 # Local tool and editor state
 .claude/settings.local.json
 .vscode/
