@@ -36,32 +36,7 @@
   </script>
 
   <style>
-    .journal-page { padding-top: var(--header-height, 80px); min-height: 100vh; }
-    .journal-hero {
-      text-align: center;
-      padding: 64px 24px 48px;
-      max-width: 640px;
-      margin: 0 auto;
-    }
-    .journal-hero__label {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.2em;
-      color: var(--color-gold);
-      margin-bottom: 16px;
-    }
-    .journal-hero h1 {
-      font-family: var(--font-display);
-      font-size: clamp(2rem, 5vw, 3rem);
-      font-weight: 400;
-      letter-spacing: 0.02em;
-      margin-bottom: 16px;
-    }
-    .journal-hero p {
-      color: var(--color-text-light);
-      line-height: 1.7;
-      font-size: 0.95rem;
-    }
+    .journal-page { min-height: 100vh; }
 
     .journal-grid {
       display: grid;
@@ -239,7 +214,6 @@
 
     @media (max-width: 600px) {
       .journal-grid { grid-template-columns: 1fr; gap: 24px; }
-      .journal-hero { padding: 40px 16px 32px; }
     }
   </style>
 </head>
@@ -251,10 +225,10 @@
   <header class="header"></header>
 
   <main class="journal-page">
-    <div class="journal-hero">
-      <p class="journal-hero__label" data-content="journal_label">The Scent Journal</p>
-      <h1 data-content="journal_heading">Stories, Guides &amp; Discoveries</h1>
-      <p data-content="journal_text">Explore the art and science of fragrance with TOCA. From beginner guides to deep dives into scent families, this is your companion on the olfactory journey.</p>
+    <div class="page-hero">
+      <p class="page-hero__eyebrow" data-content="journal_label">The Scent Journal</p>
+      <h1 class="page-hero__title" data-content="journal_heading">Stories, Guides &amp; Discoveries</h1>
+      <p class="page-hero__lead" data-content="journal_text">Explore the art and science of fragrance with TOCA. From beginner guides to deep dives into scent families, this is your companion on the olfactory journey.</p>
     </div>
 
     <div class="journal-filter" hidden>

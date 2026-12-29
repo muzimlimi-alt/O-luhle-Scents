@@ -37,19 +37,22 @@
     // customers are never sent to an empty "no items on sale" page.
     { href: 'sale.html', label: 'Sale', match: ['sale.html'], saleOnly: true },
     {
-      // Editorial/content grouped under Journal so the top bar stays short.
-      // Discover lives here (it's a content experience, not a category), which
-      // frees a top-level slot and keeps the centred logo room to breathe.
-      href: 'journal.html', label: 'Journal',
+      // Editorial + discovery content grouped under "Discover" so the top bar
+      // stays short. These are content experiences, not categories, which frees
+      // a top-level slot and keeps the centred logo room to breathe. The parent
+      // opens the Scent Journal; the quiz/guide sit under it. Inner quiz item is
+      // "Scent Quiz" (not "Discover Your Scent") to avoid "Discover > Discover".
+      href: 'journal.html', label: 'Discover',
       match: ['journal.html', 'journal-article.html', 'guide.html', 'discover.html'],
       dropdown: [
         { href: 'journal.html', label: 'The Scent Journal' },
-        { href: 'discover.html', label: 'Discover Your Scent' },
+        { href: 'discover.html', label: 'Scent Quiz' },
         { href: 'guide.html', label: 'Fragrance Guide' },
       ]
     },
-    { href: 'quotes.html', label: 'Professional', match: ['quotes.html'] },
-    { href: 'track.html', label: 'Track Order', match: ['track.html'] },
+    { href: 'quotes.html', label: 'For Business', match: ['quotes.html'] },
+    // Track Order is a customer service, not a browse category, so it lives as a
+    // small utility link beside the icons (see buildNavbar), not in the main nav.
   ];
 
   var MOBILE_LINKS = [
@@ -60,10 +63,10 @@
     { href: 'shop.html?cat=bath-salts', label: 'Bath Salts' },
     { href: 'shop.html?family=gift_set', label: 'Gift Sets' },
     { href: 'sale.html', label: 'Sale', saleOnly: true },
-    { href: 'discover.html', label: 'Discover Your Scent' },
-    { href: 'journal.html', label: 'Scent Journal' },
+    { href: 'discover.html', label: 'Scent Quiz' },
+    { href: 'journal.html', label: 'The Scent Journal' },
     { href: 'guide.html', label: 'Fragrance Guide' },
-    { href: 'quotes.html', label: 'Professional' },
+    { href: 'quotes.html', label: 'For Business' },
     { href: 'track.html', label: 'Track Order' },
     { href: 'cart.html', label: 'Cart' },
   ];
@@ -145,6 +148,7 @@
       '</div>' +
       '<a href="index.html" class="navbar__logo">TOCA</a>' +
       '<div class="navbar__right">' +
+        '<a href="track.html" class="nav-utility' + (currentPage() === 'track.html' ? ' active' : '') + '">Track order</a>' +
         '<div class="nav-icons">' +
           '<a href="#" class="nav-icon js-open-cart" aria-label="Cart">' +
             CART_SVG +

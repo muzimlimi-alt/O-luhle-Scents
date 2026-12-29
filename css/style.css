@@ -172,6 +172,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 [data-hero-nav]:not(.scrolled) .nav-links a,
 [data-hero-nav]:not(.scrolled) .navbar__logo,
 [data-hero-nav]:not(.scrolled) .nav-icon,
+[data-hero-nav]:not(.scrolled) .nav-utility,
 [data-hero-nav]:not(.scrolled) .currency-selector {
   color: #fff;
 }
@@ -179,6 +180,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 [data-hero-nav]:not(.scrolled) .navbar__logo em { color: var(--color-gold-light); }
 [data-hero-nav]:not(.scrolled) .nav-links a::after { background: var(--color-gold-light); }
 [data-hero-nav]:not(.scrolled) .nav-icon:hover { color: var(--color-gold-light); }
+[data-hero-nav]:not(.scrolled) .nav-utility:hover { color: var(--color-gold-light); }
 [data-hero-nav]:not(.scrolled) .hamburger span { background: #fff; }
 [data-hero-nav]:not(.scrolled) .currency-select { border-bottom-color: rgba(255,255,255,0.3) !important; }
 
@@ -307,6 +309,25 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   .nav-dropdown-wrap .nav-dropdown { display: none; }
 }
 
+/* Track-order utility link: a customer service, not a browse category, so it
+   sits beside the icons rather than in the main nav. Hidden below the inline-nav
+   breakpoint (it lives in the hamburger menu there, like every other link). */
+.nav-utility {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-light);
+  white-space: nowrap;
+  transition: color var(--transition);
+}
+
+.nav-utility:hover,
+.nav-utility.active { color: var(--color-gold); }
+
+@media (max-width: 1099px) {
+  .nav-utility { display: none; }
+}
+
 .nav-icons {
   display: flex;
   align-items: center;
@@ -327,6 +348,54 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 .nav-icon:hover { color: var(--color-gold); }
 
 .nav-icon svg { width: 20px; height: 20px; stroke-width: 1.5; }
+
+/* ── Standard page header ─────────────────────────────────────────────
+   One shared hero for the simple content/utility pages (quotes, journal,
+   discover, policy, track, shared wishlist…): a centred gold eyebrow, a
+   display title and a muted lead. `.page-hero` clears the fixed nav itself,
+   so the page wrapper needs no extra top padding. Immersive heroes (guide,
+   sale) keep their own layout but borrow the same --hero-* type tokens so
+   every page reads as one family. */
+:root {
+  --hero-eyebrow-size: 0.72rem;
+  --hero-eyebrow-tracking: 0.22em;
+  --hero-title-size: clamp(2rem, 4.6vw, 2.85rem);
+  --hero-title-tracking: 0.02em;
+  --hero-lead-size: 0.95rem;
+  --hero-lead-width: 580px;
+}
+.page-hero {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: calc(var(--header-height, 72px) + 56px) 24px 44px;
+}
+.page-hero__eyebrow {
+  font-size: var(--hero-eyebrow-size);
+  text-transform: uppercase;
+  letter-spacing: var(--hero-eyebrow-tracking);
+  color: var(--color-gold);
+  margin-bottom: 16px;
+}
+.page-hero__title {
+  font-family: var(--font-display);
+  font-size: var(--hero-title-size);
+  font-weight: 400;
+  letter-spacing: var(--hero-title-tracking);
+  line-height: 1.12;
+  margin-bottom: 16px;
+}
+.page-hero__lead {
+  color: var(--color-text-light);
+  max-width: var(--hero-lead-width);
+  margin: 0 auto;
+  line-height: 1.7;
+  font-size: var(--hero-lead-size);
+}
+.page-hero__lead + .page-hero__lead { margin-top: 10px; }
+@media (max-width: 600px) {
+  .page-hero { padding: calc(var(--header-height, 72px) + 28px) 16px 28px; }
+}
 
 .nav-icon__badge {
   position: absolute;
@@ -911,18 +980,18 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   background: var(--color-bg, #fff);
 }
 .sale-hero__title {
-  font-family: var(--font-heading, 'Cormorant Garamond', serif);
-  font-size: clamp(1.8rem, 4vw, 2.6rem);
-  font-weight: 300;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: 8px;
+  font-family: var(--font-display, 'Cormorant Garamond', serif);
+  font-size: var(--hero-title-size);
+  font-weight: 400;
+  letter-spacing: var(--hero-title-tracking);
+  line-height: 1.12;
+  margin-bottom: 12px;
 }
 .sale-hero__subtitle {
-  font-size: 0.85rem;
-  color: var(--color-muted, #999);
-  letter-spacing: 0.04em;
-  max-width: 480px;
+  font-size: var(--hero-lead-size);
+  color: var(--color-text-light);
+  line-height: 1.7;
+  max-width: var(--hero-lead-width);
   margin: 0 auto;
 }
 .sale-empty {

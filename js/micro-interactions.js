@@ -250,7 +250,7 @@
      closing brackets animation on hero labels
      --------------------------------------------------------- */
   function initHeroLabels() {
-    var selectors = '.journal-hero__label, .discover-hero__label, .sale-hero__label, .policy-hero__label, .article-hero__tag, .article-products__label, .section-label';
+    var selectors = '.page-hero__eyebrow, .article-hero__tag, .article-products__label, .section-label';
 
     function observeLabels() {
       var labels = document.querySelectorAll(selectors);

@@ -36,34 +36,7 @@
   </script>
 
   <style>
-    .discover-page { padding-top: var(--header-height, 80px); min-height: 100vh; }
-
-    /* Hero */
-    .discover-hero {
-      text-align: center;
-      padding: 64px 24px 48px;
-      max-width: 640px;
-      margin: 0 auto;
-    }
-    .discover-hero__label {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.2em;
-      color: var(--color-gold);
-      margin-bottom: 16px;
-    }
-    .discover-hero h1 {
-      font-family: var(--font-display);
-      font-size: clamp(2rem, 5vw, 3rem);
-      font-weight: 400;
-      letter-spacing: 0.02em;
-      margin-bottom: 16px;
-    }
-    .discover-hero p {
-      color: var(--color-text-light);
-      line-height: 1.7;
-      font-size: 0.95rem;
-    }
+    .discover-page { min-height: 100vh; }
 
     /* Quiz container */
     .quiz-wrap {
@@ -245,7 +218,6 @@
     .quiz-result__retake:hover { border-color: var(--color-gold); }
 
     @media (max-width: 600px) {
-      .discover-hero { padding: 40px 16px 32px; }
       .quiz-options { grid-template-columns: 1fr 1fr; gap: 12px; }
       .quiz-option { padding: 18px 14px; }
       .quiz-step__q { font-size: 1.3rem; }
@@ -260,10 +232,10 @@
   <header class="header"></header>
 
   <main class="discover-page">
-    <div class="discover-hero">
-      <p class="discover-hero__label" data-content="discover_label">Scent Discovery</p>
-      <h1 data-content="discover_heading">Find Your Signature Scent</h1>
-      <p data-content="discover_text">Answer four quick questions and we'll match you with the TOCA fragrances, candles and rituals that suit your taste.</p>
+    <div class="page-hero">
+      <p class="page-hero__eyebrow" data-content="discover_label">Scent Discovery</p>
+      <h1 class="page-hero__title" data-content="discover_heading">Find Your Signature Scent</h1>
+      <p class="page-hero__lead" data-content="discover_text">Answer four quick questions and we'll match you with the TOCA fragrances, candles and rituals that suit your taste.</p>
     </div>
 
     <div class="quiz-wrap">

@@ -548,10 +548,7 @@
 /* --- Closing Brackets: section labels + hero labels --- */
 /* NOTE: guide-hero__eyebrow excluded — it uses ::before/::after for horizontal lines */
 .section-label,
-.journal-hero__label,
-.discover-hero__label,
-.sale-hero__label,
-.policy-hero__label,
+.page-hero__eyebrow,
 .article-hero__tag,
 .article-products__label {
   position: relative;
@@ -562,14 +559,8 @@
 
 .section-label::before,
 .section-label::after,
-.journal-hero__label::before,
-.journal-hero__label::after,
-.discover-hero__label::before,
-.discover-hero__label::after,
-.sale-hero__label::before,
-.sale-hero__label::after,
-.policy-hero__label::before,
-.policy-hero__label::after,
+.page-hero__eyebrow::before,
+.page-hero__eyebrow::after,
 .article-hero__tag::before,
 .article-hero__tag::after,
 .article-products__label::before,
@@ -584,10 +575,7 @@
 }
 
 .section-label::before,
-.journal-hero__label::before,
-.discover-hero__label::before,
-.sale-hero__label::before,
-.policy-hero__label::before,
+.page-hero__eyebrow::before,
 .article-hero__tag::before,
 .article-products__label::before {
   content: '[';
@@ -597,10 +585,7 @@
 }
 
 .section-label::after,
-.journal-hero__label::after,
-.discover-hero__label::after,
-.sale-hero__label::after,
-.policy-hero__label::after,
+.page-hero__eyebrow::after,
 .article-hero__tag::after,
 .article-products__label::after {
   content: ']';
@@ -611,10 +596,7 @@
 
 .reveal.visible .section-label::before,
 .section-label.mi-visible::before,
-.journal-hero__label.mi-visible::before,
-.discover-hero__label.mi-visible::before,
-.sale-hero__label.mi-visible::before,
-.policy-hero__label.mi-visible::before,
+.page-hero__eyebrow.mi-visible::before,
 .article-hero__tag.mi-visible::before,
 .article-products__label.mi-visible::before {
   opacity: 1;
@@ -623,10 +605,7 @@
 
 .reveal.visible .section-label::after,
 .section-label.mi-visible::after,
-.journal-hero__label.mi-visible::after,
-.discover-hero__label.mi-visible::after,
-.sale-hero__label.mi-visible::after,
-.policy-hero__label.mi-visible::after,
+.page-hero__eyebrow.mi-visible::after,
 .article-hero__tag.mi-visible::after,
 .article-products__label.mi-visible::after {
   opacity: 1;
