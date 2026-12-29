@@ -23,7 +23,9 @@ services:
     # serves at /admin).
     buildCommand: >-
       npm install &&
-      (cd server && npm install && npx prisma generate && npx prisma migrate deploy) &&
+      (cd server && npm install && npx prisma generate &&
+      npx prisma migrate resolve --rolled-back 20261213000000_add_policy_sections || true &&
+      npx prisma migrate deploy) &&
       (cd admin-dashboard && npm install && npm run build)
     startCommand: cd server && npm start
     healthCheckPath: /api/health
