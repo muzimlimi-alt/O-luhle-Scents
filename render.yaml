@@ -57,6 +57,12 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: "7d"
+      # Vite inlines this at build time into admin-dashboard/dist. Without it
+      # the admin bundle falls back to http://localhost:3000/api and the
+      # admin portal can never reach the API in production. Same-origin (/api)
+      # means no CORS and no URL to keep in sync with SERVER_URL.
+      - key: VITE_API_URL
+        value: /api
 
       # ── Fill these in the dashboard after the first deploy ───────────────
       # Public origins — set to your onrender.com URL first, then your domain.
