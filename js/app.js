@@ -1495,7 +1495,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.js-open-cart').forEach(el => el.addEventListener('click', (e) => { e.preventDefault(); openCartPanel(); }));
   document.querySelector('.cart-panel__close')?.addEventListener('click', closeCartPanel);
   document.querySelector('.cart-overlay')?.addEventListener('click', closeCartPanel);
-  document.addEventListener('click', (e) => { if (e.target.closest('.hamburger')) toggleMobileMenu(); });
+  // Mobile menu: hamburger toggles; in-panel close button and link clicks close;
+  // Escape closes. Body gets .no-scroll while open so the storefront behind
+  // doesn't scroll on touch.
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.hamburger')) { toggleMobileMenu(); return; }
+    if (e.target.closest('.mobile-menu__close')) { toggleMobileMenu(false); return; }
+    if (e.target.closest('.mobile-menu a')) { toggleMobileMenu(false); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.querySelector('.mobile-menu.open')) toggleMobileMenu(false);
+  });
 
   hideLoader();
 });
@@ -1520,7 +1530,20 @@ window.enrichWithPromotions = enrichWithPromotions;
 function hideLoader() { document.querySelector('.page-loader')?.classList.add('hidden'); }
 function openCartPanel() { document.querySelector('.cart-panel')?.classList.add('open'); document.querySelector('.cart-overlay')?.classList.add('open'); }
 function closeCartPanel() { document.querySelector('.cart-panel')?.classList.remove('open'); document.querySelector('.cart-overlay')?.classList.remove('open'); }
-function toggleMobileMenu() { document.querySelector('.mobile-menu')?.classList.toggle('open'); }
+function toggleMobileMenu(force) {
+  const menu = document.querySelector('.mobile-menu');
+  const ham = document.querySelector('.hamburger');
+  if (!menu) return;
+  const open = typeof force === 'boolean' ? force : !menu.classList.contains('open');
+  menu.classList.toggle('open', open);
+  menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (ham) {
+    ham.classList.toggle('active', open);
+    ham.setAttribute('aria-expanded', open ? 'true' : 'false');
+    ham.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+  }
+  document.body.classList.toggle('no-scroll', open);
+}
 // --- Elite Messaging System ---
 const EliteMessaging = {
   container: null,

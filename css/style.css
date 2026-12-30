@@ -186,6 +186,25 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 [data-hero-nav]:not(.scrolled) .hamburger span { background: #fff; }
 [data-hero-nav]:not(.scrolled) .currency-select { border-bottom-color: rgba(255,255,255,0.3) !important; }
 
+/* Below the inline-nav breakpoint (mobile/tablet), keep the nav solid even
+   over the hero. On short viewports the hero's title sits near the top of the
+   scroll and bleeds through the transparent nav, visibly overlapping the logo.
+   The transparent-over-hero flourish is a desktop-only treatment. */
+@media (max-width: 1099px) {
+  [data-hero-nav]:not(.scrolled) .navbar {
+    background: rgba(250, 248, 245, 0.92);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--color-border-light);
+  }
+  [data-hero-nav]:not(.scrolled) .nav-links a,
+  [data-hero-nav]:not(.scrolled) .navbar__logo,
+  [data-hero-nav]:not(.scrolled) .nav-icon,
+  [data-hero-nav]:not(.scrolled) .nav-utility { color: var(--color-dark); }
+  [data-hero-nav]:not(.scrolled) .navbar__logo em { color: var(--color-gold); }
+  [data-hero-nav]:not(.scrolled) .hamburger span { background: var(--color-dark); }
+}
+
 .navbar__left,
 .navbar__right {
   display: flex;
@@ -415,14 +434,25 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   justify-content: center;
 }
 
-/* Hamburger */
+/* Hamburger — a <button>, so reset default UA styling. 44×44 tap area is
+   provided by generous padding without breaking the icon's visual width. */
 .hamburger {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 5px;
-  width: 24px;
-  padding: 8px 0;
+  width: 44px;
+  height: 44px;
+  padding: 14px 10px;
+  background: transparent;
+  border: 0;
   cursor: pointer;
+  color: inherit;
+}
+.hamburger:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .hamburger span {
@@ -440,7 +470,8 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   .hamburger { display: none; }
 }
 
-/* Mobile Menu */
+/* Mobile Menu — full-screen drawer. Sits above the header (z 1001 > header 1000)
+   and above the announcement bar so its close button is always reachable. */
 .mobile-menu {
   position: fixed;
   top: 0;
@@ -448,27 +479,54 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   right: 0;
   bottom: 0;
   background: var(--color-bg);
-  z-index: 999;
+  z-index: 1001;
   display: flex;
   flex-direction: column;
-  padding: 100px 32px 40px;
+  padding: calc(env(safe-area-inset-top, 0px) + 72px) 24px calc(env(safe-area-inset-bottom, 0px) + 28px);
   transform: translateX(-100%);
-  transition: transform 0.5s cubic-bezier(0.77, 0, 0.175, 1);
+  transition: transform 0.4s cubic-bezier(0.77, 0, 0.175, 1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .mobile-menu.open { transform: translateX(0); }
 
+/* In-panel close button so the menu is always escapable even when the links
+   overflow the viewport and the hamburger button sits off-screen. 44×44 tap
+   target, respects iOS safe-area inset. */
+.mobile-menu__close {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--color-dark);
+  cursor: pointer;
+  z-index: 2;
+  transition: color var(--transition);
+}
+.mobile-menu__close svg { width: 22px; height: 22px; stroke-width: 1.5; }
+.mobile-menu__close:hover,
+.mobile-menu__close:focus-visible { color: var(--color-gold); outline: none; }
+
 .mobile-menu a {
   font-family: var(--font-display);
-  font-size: 2rem;
+  font-size: 1.25rem;
   font-weight: 400;
   color: var(--color-dark);
-  padding: 16px 0;
+  padding: 13px 0;
   border-bottom: 1px solid var(--color-border-light);
   display: block;
   opacity: 0;
-  transform: translateX(-20px);
-  transition: all 0.4s ease;
+  transform: translateX(-14px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
 }
 
 .mobile-menu.open a {
@@ -476,18 +534,24 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   transform: translateX(0);
 }
 
-.mobile-menu.open a:nth-child(1) { transition-delay: 0.1s; }
-.mobile-menu.open a:nth-child(2) { transition-delay: 0.15s; }
-.mobile-menu.open a:nth-child(3) { transition-delay: 0.2s; }
-.mobile-menu.open a:nth-child(4) { transition-delay: 0.25s; }
-.mobile-menu.open a:nth-child(5) { transition-delay: 0.3s; }
-.mobile-menu.open a:nth-child(6) { transition-delay: 0.35s; }
+.mobile-menu.open a:nth-child(1) { transition-delay: 0.05s; }
+.mobile-menu.open a:nth-child(2) { transition-delay: 0.08s; }
+.mobile-menu.open a:nth-child(3) { transition-delay: 0.11s; }
+.mobile-menu.open a:nth-child(4) { transition-delay: 0.14s; }
+.mobile-menu.open a:nth-child(5) { transition-delay: 0.17s; }
+.mobile-menu.open a:nth-child(6) { transition-delay: 0.20s; }
+.mobile-menu.open a:nth-child(n+7) { transition-delay: 0.23s; }
 
 .mobile-menu__footer {
   margin-top: auto;
+  padding-top: 24px;
   font-size: 0.8rem;
   color: var(--color-text-light);
 }
+
+/* Locks the storefront behind the drawer so touch scrolling stays inside the
+   menu instead of the page beneath. Applied by js/app.js toggleMobileMenu. */
+body.no-scroll { overflow: hidden; }
 
 /* --- Hero Section --- */
 .hero {

@@ -131,7 +131,13 @@
       return '<a href="' + link.href + '"' + clsAttr + sa.hidden + '>' + link.label + '</a>';
     }).join('');
 
-    return '<div class="mobile-menu">' +
+    // role=dialog + aria-modal so screen readers know this is a modal nav.
+    // The close button is always visible at the top of the drawer so the menu
+    // is escapable even when the link list overflows the viewport.
+    return '<div class="mobile-menu" id="mobileMenu" role="dialog" aria-modal="true" aria-label="Site navigation" aria-hidden="true">' +
+      '<button type="button" class="mobile-menu__close" aria-label="Close menu">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+      '</button>' +
       links +
       '<div class="mobile-menu__footer">' +
         '<p style="margin-bottom:8px;">Contact: 076 111 2096</p>' +
@@ -143,7 +149,7 @@
   function buildNavbar() {
     return '<nav class="navbar">' +
       '<div class="navbar__left">' +
-        '<div class="hamburger" aria-label="Menu"><span></span><span></span><span></span></div>' +
+        '<button type="button" class="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu"><span></span><span></span><span></span></button>' +
         '<div class="nav-links">' + buildDesktopLinks() + '</div>' +
       '</div>' +
       '<a href="index.html" class="navbar__logo">TOCA</a>' +
