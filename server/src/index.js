@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import dotenv from 'dotenv'
 import express from 'express'
 import cors from 'cors'
+import compression from 'compression'
 import cron from 'node-cron'
 import prisma from './lib/prisma.js'
 import { DATA_ROOT, dataDir } from './lib/paths.js'
@@ -100,6 +101,12 @@ if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true')
 }
 
 app.disable('x-powered-by')
+
+// Gzip (and brotli where libvips/sharp level brotli is unavailable we still
+// gzip) compression for all text responses. Applied before any route so HTML,
+// CSS, JS and JSON API payloads all get compressed. Content-Length is
+// recomputed by the middleware. Threshold=1KB skips tiny responses.
+app.use(compression({ threshold: 1024 }))
 
 // Security headers
 app.use((req, res, next) => {
@@ -260,13 +267,31 @@ const sendDashboard = async (_req, res, next) => {
   } catch (err) { next(err) }
 }
 app.get('/admin/index.html', sendDashboard)
-// Serve built dashboard assets
-app.use('/admin', express.static(dashboardDir, { index: false }))
+// Serve built dashboard assets. Vite emits content-hashed filenames into
+// /admin/assets/, so those are immutable for a year; the rest (index-level
+// icons, etc.) revalidate daily.
+const adminStaticOpts = {
+  index: false,
+  maxAge: '1d',
+  setHeaders: (res, filePath) => {
+    if (/[\\/]assets[\\/]/.test(filePath) && /\.(?:js|css|woff2?|svg|png|jpg|webp|ico)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    }
+  },
+}
+app.use('/admin', express.static(dashboardDir, adminStaticOpts))
 
 // --- B. Public Website (Storefront) ---
+// Storefront css/js filenames are NOT content-hashed, so we can't mark them
+// immutable. A one-hour max-age with must-revalidate strikes the balance
+// between repeat-visit speed (served from disk cache, no round trip) and
+// picking up a content edit within the hour; ETag/Last-Modified still return
+// 304 on a revalidate so a long cache hit is the common case.
+const textAssetOpts = { maxAge: '1h', setHeaders: (res) => { res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate') } }
+const imageAssetOpts = { maxAge: '7d', setHeaders: (res) => { res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400') } }
 // Explicitly serve specific directories to prevent project source exposure
-app.use('/css', express.static(path.join(rootDir, 'css')))
-app.use('/js', express.static(path.join(rootDir, 'js')))
+app.use('/css', express.static(path.join(rootDir, 'css'), textAssetOpts))
+app.use('/js', express.static(path.join(rootDir, 'js'), textAssetOpts))
 // Admin-uploaded images are written under DATA_ROOT (a persistent disk in
 // hosted environments). Serve those first so a freshly uploaded or replaced
 // image wins; express.static calls next() when a file is absent, so anything
@@ -274,15 +299,15 @@ app.use('/js', express.static(path.join(rootDir, 'js')))
 // When DATA_ROOT === rootDir (local dev) these are simply the same directory.
 if (DATA_ROOT !== rootDir) {
   for (const sub of ['products', 'collections', 'campaigns', 'journal', 'categories', 'site', 'testimonials', 'newsletter']) {
-    app.use(`/images/${sub}`, express.static(dataDir('images', sub)))
+    app.use(`/images/${sub}`, express.static(dataDir('images', sub), imageAssetOpts))
   }
 }
-app.use('/images', express.static(path.join(rootDir, 'images')))
-app.use('/images/newsletter', express.static(path.join(rootDir, 'images/newsletter')))
-app.use('/images/collections', express.static(path.join(rootDir, 'images/collections')))
-app.use('/images/campaigns', express.static(path.join(rootDir, 'images/campaigns')))
-app.use('/images/journal', express.static(path.join(rootDir, 'images/journal')))
-app.use('/assets', express.static(path.join(rootDir, 'assets')))
+app.use('/images', express.static(path.join(rootDir, 'images'), imageAssetOpts))
+app.use('/images/newsletter', express.static(path.join(rootDir, 'images/newsletter'), imageAssetOpts))
+app.use('/images/collections', express.static(path.join(rootDir, 'images/collections'), imageAssetOpts))
+app.use('/images/campaigns', express.static(path.join(rootDir, 'images/campaigns'), imageAssetOpts))
+app.use('/images/journal', express.static(path.join(rootDir, 'images/journal'), imageAssetOpts))
+app.use('/assets', express.static(path.join(rootDir, 'assets'), imageAssetOpts))
 // /extra intentionally NOT served — contains business-sensitive documents
 // (price lists, catalogues, internal docs). Access via admin file management only.
 
