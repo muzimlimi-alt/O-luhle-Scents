@@ -50,11 +50,11 @@
           <h3 class="checkout-section-title">Contact Information</h3>
           <div class="form-group">
             <label for="email">Email Address</label>
-            <input type="email" id="email" placeholder="your@email.com">
+            <input type="email" id="email" placeholder="your@email.com" autocomplete="email" inputmode="email">
           </div>
           <div class="form-group">
             <label for="phone">Phone Number</label>
-            <input type="tel" id="phone" placeholder="076 111 2096">
+            <input type="tel" id="phone" placeholder="076 111 2096" autocomplete="tel" inputmode="tel">
           </div>
 
           <!-- Shipping -->
@@ -62,29 +62,29 @@
           <div class="form-row">
             <div class="form-group">
               <label for="first-name">First Name</label>
-              <input type="text" id="first-name" placeholder="First name">
+              <input type="text" id="first-name" placeholder="First name" autocomplete="given-name">
             </div>
             <div class="form-group">
               <label for="last-name">Last Name</label>
-              <input type="text" id="last-name" placeholder="Last name">
+              <input type="text" id="last-name" placeholder="Last name" autocomplete="family-name">
             </div>
           </div>
           <div class="form-group">
             <label for="address">Street Address</label>
-            <input type="text" id="address" placeholder="123 Main Street">
+            <input type="text" id="address" placeholder="123 Main Street" autocomplete="address-line1">
           </div>
           <div class="form-group">
             <label for="address2">Apartment, suite, etc. (optional)</label>
-            <input type="text" id="address2" placeholder="Apt 4B">
+            <input type="text" id="address2" placeholder="Apt 4B" autocomplete="address-line2">
           </div>
           <div class="form-row">
             <div class="form-group">
               <label for="city">City</label>
-              <input type="text" id="city" placeholder="Johannesburg">
+              <input type="text" id="city" placeholder="Johannesburg" autocomplete="address-level2">
             </div>
             <div class="form-group">
               <label for="province">Province</label>
-              <select id="province">
+              <select id="province" autocomplete="address-level1">
                 <option value="">Select province</option>
                 <option>Eastern Cape</option>
                 <option>Free State</option>
@@ -100,7 +100,7 @@
           </div>
           <div class="form-group">
             <label for="postal">Postal Code</label>
-            <input type="text" id="postal" placeholder="2000" style="max-width:200px;">
+            <input type="text" id="postal" placeholder="2000" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" style="max-width:200px;">
           </div>
           <!-- Payment Method -->
           <h3 class="checkout-section-title">Payment</h3>

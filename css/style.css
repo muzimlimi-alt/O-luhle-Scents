@@ -138,9 +138,13 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   transition: all var(--transition);
 }
 
-/* Clears the fixed announcement bar in full (10px padding top+bottom + one
-   line of 0.75rem text ≈ 40px); 34px left the header overlapping its base. */
-.header.has-announcement { top: 40px; }
+/* Pushes the header down so it sits flush with the base of the fixed
+   announcement bar. js/header.js measures the bar's rendered height on
+   load + resize and exposes it as `--announcement-h`, so the offset is
+   always exact — a hardcoded fallback (40px) is used when JS hasn't run
+   yet or on pages without a bar. Avoids the mobile gap caused by a fixed
+   `top: 56px` while the bar actually rendered ~38px. */
+.header.has-announcement { top: var(--announcement-h, 40px); }
 
 .navbar {
   display: flex;
@@ -867,27 +871,50 @@ body.no-scroll { overflow: hidden; }
 }
 
 /* ── Shared CTA stack / row utility ────────────────────────────────────────
-   Consistent gap between related buttons so every page uses the same rhythm.
-   `.cta-stack` stacks vertically (default mobile pattern); `.cta-row` flows
-   horizontally on wider screens and wraps to a stack below 480px. Buttons
-   inside a stack go full-width on narrow viewports so they align flush with
-   the surrounding form fields and content containers. */
+   Consistent spacing + equal widths between related buttons so every page
+   uses the same rhythm. `.cta-stack` stacks vertically; `.cta-row` flows
+   horizontally on wider screens and auto-stacks below 480px.
+
+   The stack sizes itself to the widest child's intrinsic width
+   (`width: max-content`) and defaults children to `align-items: stretch`,
+   so every button in the stack ends up the same width as the longest-
+   labelled one — "Continue Shopping" matches "Create Your Account", etc.
+   A `min-width: min(240px, 100%)` floor keeps very short labels from
+   reading as dinky; a `max-width: 100%` cap keeps the group inside the
+   viewport. The group is horizontally centered via auto-margins. */
 .cta-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
   align-items: stretch;
+  width: max-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 .cta-row {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
+  justify-content: center;
 }
+.cta-stack > .btn,
+.cta-row > .btn {
+  min-width: min(240px, 100%);
+  max-width: 100%;
+}
+/* When .cta-row wraps to a column on mobile, use the same equal-width
+   behaviour as .cta-stack. */
 @media (max-width: 480px) {
-  .cta-stack > .btn,
-  .cta-row > .btn { width: 100%; }
-  .cta-row { flex-direction: column; align-items: stretch; }
+  .cta-row {
+    flex-direction: column;
+    align-items: stretch;
+    width: max-content;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 /* On narrow viewports the .btn's generous horizontal padding (36px) can push

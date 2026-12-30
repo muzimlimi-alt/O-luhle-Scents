@@ -1149,22 +1149,35 @@
 
 /* Mobile */
 @media (max-width: 560px) {
+  /* On wide screens input + button share one bordered row (overflow:hidden
+     clips both to the form's radius). Stacked on mobile that joint reads as
+     the two controls visually glued together; drop the shared frame and
+     let each control carry its own border and radius so they sit as a
+     clearly separate input and CTA with breathing room between them. */
   .newsletter__form {
     flex-direction: column;
-    border-radius: 4px;
+    gap: 12px;
+    border: none;
+    background: transparent;
+    overflow: visible;
   }
 
   .newsletter__btn {
     width: 100%;
     justify-content: center;
     padding: 14px;
+    border-radius: 4px;
   }
 
   .newsletter__input {
     width: 100%;
     text-align: center;
     padding: 14px 16px;
+    border: 1px solid rgba(184, 155, 106, 0.35);
+    background: rgba(255,255,255,0.04);
+    border-radius: 4px;
   }
+  .newsletter__input:focus { border-color: var(--color-gold); }
 }
 
 /* ============================================================
@@ -1420,14 +1433,14 @@
 
 /* On wider viewports the Send Message button sits at its natural width
    aligned left, matching the form's content rhythm. Below 560px — where
-   the form row stacks to a single column and every input is full-width —
-   the button also goes full-width so it aligns flush with the fields
-   above it instead of floating orphaned. */
+   the form row stacks to a single column — the button centers itself
+   inside the form at its natural width, so it reads as a centered CTA
+   rather than floating at either edge. */
 .contact-form__submit { align-self: flex-start; }
 .contact-form__submit:disabled { opacity: 0.7; cursor: not-allowed; }
 .contact-form__spinner { border-color: rgba(255,255,255,0.3); border-top-color: #fff; }
 @media (max-width: 560px) {
-  .contact-form__submit { align-self: stretch; width: 100%; }
+  .contact-form__submit { align-self: center; min-width: min(240px, 100%); }
 }
 
 .contact-side {
@@ -1949,13 +1962,22 @@
 .category-card { display: block; }
 
 /* --- Mobile: announcement bar wraps to 2 lines (~56px), increase header offset --- */
-@media (max-width: 767px) {
-  .header.has-announcement { top: 56px; }
-}
+/* The mobile `.header.has-announcement { top: 56px }` override is removed
+   intentionally — js/header.js measures the bar's rendered height and sets
+   `--announcement-h` on the header, so the offset is always exact. A fixed
+   mobile value left a visible gap between the bar and the nav because the
+   bar typically renders ~38px, not 56px. */
 
 /* --- Mobile: centre footer columns in single-column layout --- */
 @media (max-width: 767px) {
   .footer__grid > * { text-align: center; }
+  /* The brand paragraph has a 280px max-width (block-level) and the social
+     icons are a flex row — neither respects the text-align above. Centre
+     the paragraph via auto margins and the flex row via justify-content so
+     the whole brand block reads as centered on mobile, matching the other
+     footer columns. */
+  .footer__brand p { margin-left: auto; margin-right: auto; }
+  .footer__social { justify-content: center; }
 }
 
 /* ============================================================

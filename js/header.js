@@ -182,6 +182,33 @@
     if (header) header.classList.remove('has-announcement');
   }
 
+  // Measure the rendered announcement-bar height and expose it on the header
+  // as `--announcement-h`, so css can offset the header by the exact bar
+  // height. Fixes the mobile gap where the hardcoded `top: 56px` left visible
+  // space between the bar and the nav because the bar only rendered ~38px.
+  // Re-measures on resize, since the bar text can wrap at narrower widths.
+  let _announcementResizeBound = false;
+  function syncAnnouncementOffset(header, bar) {
+    if (!header) return;
+    if (!bar || bar.hidden) {
+      header.style.removeProperty('--announcement-h');
+      return;
+    }
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    if (h > 0) header.style.setProperty('--announcement-h', h + 'px');
+    if (!_announcementResizeBound) {
+      _announcementResizeBound = true;
+      let t = 0;
+      window.addEventListener('resize', () => {
+        cancelAnimationFrame(t);
+        t = requestAnimationFrame(() => {
+          const h2 = Math.ceil(bar.getBoundingClientRect().height);
+          if (h2 > 0) header.style.setProperty('--announcement-h', h2 + 'px');
+        });
+      }, { passive: true });
+    }
+  }
+
   // Render into the one shared .js-announcement-bar slot (create it if the page
   // has none). opts: { html, dismissible }. A dismissible bar (the sale bar)
   // gets a close button that remembers the choice for the session.
@@ -199,11 +226,15 @@
       : opts.html;
     bar.hidden = false;
     if (header) header.classList.add('has-announcement');
+    syncAnnouncementOffset(header, bar);
     if (opts.dismissible) {
       const close = bar.querySelector('.announcement-bar__close');
       if (close) close.addEventListener('click', () => {
         bar.hidden = true;
-        if (header) header.classList.remove('has-announcement');
+        if (header) {
+          header.classList.remove('has-announcement');
+          header.style.removeProperty('--announcement-h');
+        }
         try { sessionStorage.setItem('toca_announcement_dismissed', '1'); } catch { /* private browsing */ }
       });
     }
