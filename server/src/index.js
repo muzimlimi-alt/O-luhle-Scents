@@ -58,6 +58,8 @@ import bobgoWebhookRoutes from './routes/bobgo_webhooks.js'
 import promotionRoutes from './routes/promotions.js'
 import merchandisingRoutes from './routes/merchandising.js'
 import scentDiscoveryRoutes from './routes/scentDiscovery.js'
+import perfRoutes from './routes/perf.js'
+import { requestLog } from './middleware/requestLog.js'
 import { requireRole, requireAdmin } from './middleware/auth.js'
 
 import { errorHandler } from './middleware/errorHandler.js'
@@ -108,6 +110,12 @@ app.disable('x-powered-by')
 // recomputed by the middleware. Threshold=1KB skips tiny responses.
 app.use(compression({ threshold: 1024 }))
 
+// Phase-1 structured per-request access log — see docs/perf/codex-autonomous-prompt.md.
+// One JSON line per completed request to stdout; Render's log stream picks
+// it up. Method, route template, status, duration, bytes out, user id if
+// authed. No request body, no query string, no auth headers.
+app.use(requestLog())
+
 // Security headers
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -157,6 +165,7 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }))
 
+app.use('/api/_perf', perfRoutes) // admin-only via requirePerm('perf','read')
 app.use('/api/auth', authRoutes)
 app.use('/api/products', productRoutes)
 app.use('/api/orders', orderRoutes)
