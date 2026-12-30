@@ -1,0 +1,59 @@
+name: Perf budgets
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'server/pgdata/**'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Deployed URL to run Lighthouse against'
+        default: 'https://toca-eh6i.onrender.com'
+
+jobs:
+  bundle-size:
+    name: Admin SPA bundle budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'admin-dashboard/package-lock.json'
+      - name: Install admin deps
+        working-directory: admin-dashboard
+        run: npm install --legacy-peer-deps --include=dev
+      - name: Build admin SPA
+        working-directory: admin-dashboard
+        run: npm run build
+      - name: Check gzip bundle sizes against budgets.md
+        run: bash scripts/perf-bundle-check.sh
+
+  lighthouse:
+    name: Lighthouse CI (mobile)
+    runs-on: ubuntu-latest
+    # Only run Lighthouse on PRs that touch things that could change CWVs —
+    # saves ~5 min of CI on doc-only PRs.
+    if: ${{ !startsWith(github.event.pull_request.title, 'docs:') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Lighthouse CI
+        run: npm install -g @lhci/cli@latest
+      - name: Run Lighthouse against the deployed URL
+        env:
+          # workflow_dispatch input first, else the Render staging URL.
+          LHCI_TARGET_URL: ${{ github.event.inputs.target_url || 'https://toca-eh6i.onrender.com' }}
+        run: lhci autorun --config=.lighthouserc.cjs
+      - name: Upload Lighthouse reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/

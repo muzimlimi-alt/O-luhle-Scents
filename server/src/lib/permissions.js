@@ -55,6 +55,9 @@ export const PERMISSIONS = Object.freeze({
     'policies:read', 'policies:write', 'policies:delete',
     'shipping:read', 'shipping:write', 'shipping:delete',
     'journal:read', 'journal:write', 'journal:delete',
+    // Phase-1 observability — GET /api/_perf/stats only. In-process
+    // counters + Prisma p95, no customer data.
+    'perf:read',
   ]),
 
   // Shop manager runs the catalogue — add collections, upload catalogues,
