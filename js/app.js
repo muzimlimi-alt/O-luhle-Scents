@@ -409,7 +409,7 @@ function renderCartPage() {
           <div class="cart-table__info">
             <div class="cart-table__name">${item.name}</div>
             <div class="cart-table__size">${item.size}</div>
-            <div class="cart-item__remove" onclick="event.preventDefault();event.stopPropagation();removeFromCartByVariant('${item.variantId}')">Remove</div>
+            <button type="button" class="cart-item__remove" aria-label="Remove ${item.name} from cart" onclick="event.preventDefault();event.stopPropagation();removeFromCartByVariant('${item.variantId}')">Remove</button>
           </div>
         </a>
       </td>
