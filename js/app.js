@@ -1358,29 +1358,38 @@ function startScrollReveal() {
 
 revealWatch = startScrollReveal();
 
-// Toggles `.header.scrolled` once the hero scrolls out from behind the fixed
-// nav — this is what flips the navbar from transparent-over-hero to the
-// existing ivory/blur surface. No-ops on pages without a `.hero` section
-// (or without the [data-hero-nav] opt-in), so it's safe to call from every
-// page's DOMContentLoaded. Uses an IntersectionObserver (matching the
-// .reveal pattern above) rather than a raw scroll listener: the hero itself
-// is observed with the root shrunk by the header's rendered height (which
-// already accounts for the announcement bar's push-down), so the callback
-// only fires once the hero has actually scrolled out from under the nav —
-// not on the first pixel of scroll.
+// Drives the hero-nav gradient fade on pages with [data-hero-nav] + a .hero:
+// the navbar starts fully transparent (over the hero) and interpolates to the
+// solid ivory surface as the user scrolls through the first ~200px. Sets
+// `--hero-fade` (0 → 1) per rAF frame; CSS does the actual interpolation
+// (background opacity, blur, text color). Also keeps the semantic .scrolled
+// class in sync so the final-state box-shadow + bumped opacity rules fire.
+// No-ops on pages without a .hero or without the [data-hero-nav] opt-in, so
+// it's safe to call from every page's DOMContentLoaded.
 function initHeaderScrollState() {
   const header = document.querySelector('.header[data-hero-nav]');
   const hero = document.querySelector('.hero');
   if (!header || !hero) return;
 
-  const headerBottom = Math.round(header.getBoundingClientRect().bottom) || 72;
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      header.classList.toggle('scrolled', !entry.isIntersecting);
-    });
-  }, { rootMargin: `-${headerBottom}px 0px 0px 0px`, threshold: 0 });
+  // How many pixels of scroll to reach a fully solid navbar. Tuned short
+  // enough that the solid surface is reached well before any hero title
+  // would scroll into the nav zone, so text never visibly bleeds through.
+  const FADE_DISTANCE = 200;
 
-  observer.observe(hero);
+  let ticking = false;
+  const update = () => {
+    const y = window.scrollY || window.pageYOffset || 0;
+    const t = Math.max(0, Math.min(1, y / FADE_DISTANCE));
+    header.style.setProperty('--hero-fade', t.toFixed(3));
+    header.classList.toggle('scrolled', t >= 1);
+    ticking = false;
+  };
+
+  window.addEventListener('scroll', () => {
+    if (!ticking) { ticking = true; requestAnimationFrame(update); }
+  }, { passive: true });
+
+  update();
 }
 
 async function handleCurrencyChange(e) {

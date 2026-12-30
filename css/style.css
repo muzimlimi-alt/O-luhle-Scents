@@ -160,49 +160,81 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   box-shadow: var(--shadow-sm);
 }
 
-/* Transparent-over-hero nav — only on pages that opt in via [data-hero-nav]
-   (currently just index.html), and only before .scrolled is toggled by the
-   IntersectionObserver in js/app.js once the hero scrolls out of view. */
-[data-hero-nav]:not(.scrolled) .navbar {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  border-bottom-color: transparent;
+/* ── Hero-nav gradient fade ────────────────────────────────────────────────
+   Pages that opt in with [data-hero-nav] (currently index.html) start with a
+   fully transparent navbar over the hero and interpolate to the solid ivory
+   surface as the user scrolls. `--hero-fade` goes 0 → 1 across the first
+   ~200px of scroll, updated per-rAF-frame by js/app.js initHeaderScrollState.
+   This replaces the previous binary .scrolled toggle: the hard swap caused
+   the hero title to visibly overlap the sticky logo mid-scroll on shorter
+   viewports. The gradient keeps the transparent-over-hero look on every
+   screen size and smoothly hands off to the solid state without a flash. */
+.header[data-hero-nav] { --hero-fade: 0; }
+
+.header[data-hero-nav] .navbar {
+  background: rgba(250, 248, 245, calc(var(--hero-fade) * 0.92));
+  backdrop-filter: blur(calc(var(--hero-fade) * 20px));
+  -webkit-backdrop-filter: blur(calc(var(--hero-fade) * 20px));
+  border-bottom-color: rgba(228, 220, 206, var(--hero-fade));
   box-shadow: none;
 }
 
-[data-hero-nav]:not(.scrolled) .nav-links a,
-[data-hero-nav]:not(.scrolled) .navbar__logo,
-[data-hero-nav]:not(.scrolled) .nav-icon,
-[data-hero-nav]:not(.scrolled) .nav-utility,
-[data-hero-nav]:not(.scrolled) .currency-selector {
-  color: #fff;
+.header[data-hero-nav].scrolled .navbar {
+  background: rgba(250, 248, 245, 0.98);
+  box-shadow: var(--shadow-sm);
 }
 
-[data-hero-nav]:not(.scrolled) .navbar__logo em { color: var(--color-gold-light); }
-[data-hero-nav]:not(.scrolled) .nav-links a::after { background: var(--color-gold-light); }
-[data-hero-nav]:not(.scrolled) .nav-icon:hover { color: var(--color-gold-light); }
-[data-hero-nav]:not(.scrolled) .nav-utility:hover { color: var(--color-gold-light); }
-[data-hero-nav]:not(.scrolled) .hamburger span { background: #fff; }
-[data-hero-nav]:not(.scrolled) .currency-select { border-bottom-color: rgba(255,255,255,0.3) !important; }
+/* Navbar text and iconography fade from white (over the dark hero) to the
+   brand dark color as the surface turns ivory. color-mix is supported in all
+   evergreen browsers (Chrome 111+, Safari 16.2+, Firefox 113+); the
+   @supports fallback below keeps the two end-states as a graceful binary
+   where unsupported. */
+.header[data-hero-nav] .nav-links a,
+.header[data-hero-nav] .navbar__logo,
+.header[data-hero-nav] .nav-icon,
+.header[data-hero-nav] .nav-utility,
+.header[data-hero-nav] .currency-selector {
+  color: color-mix(
+    in srgb,
+    #fff calc((1 - var(--hero-fade)) * 100%),
+    var(--color-dark) calc(var(--hero-fade) * 100%)
+  );
+}
 
-/* Below the inline-nav breakpoint (mobile/tablet), keep the nav solid even
-   over the hero. On short viewports the hero's title sits near the top of the
-   scroll and bleeds through the transparent nav, visibly overlapping the logo.
-   The transparent-over-hero flourish is a desktop-only treatment. */
-@media (max-width: 1099px) {
-  [data-hero-nav]:not(.scrolled) .navbar {
-    background: rgba(250, 248, 245, 0.92);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border-bottom: 1px solid var(--color-border-light);
-  }
-  [data-hero-nav]:not(.scrolled) .nav-links a,
-  [data-hero-nav]:not(.scrolled) .navbar__logo,
-  [data-hero-nav]:not(.scrolled) .nav-icon,
-  [data-hero-nav]:not(.scrolled) .nav-utility { color: var(--color-dark); }
-  [data-hero-nav]:not(.scrolled) .navbar__logo em { color: var(--color-gold); }
-  [data-hero-nav]:not(.scrolled) .hamburger span { background: var(--color-dark); }
+.header[data-hero-nav] .navbar__logo em {
+  color: color-mix(
+    in srgb,
+    var(--color-gold-light) calc((1 - var(--hero-fade)) * 100%),
+    var(--color-gold) calc(var(--hero-fade) * 100%)
+  );
+}
+
+.header[data-hero-nav] .nav-links a::after { background: var(--color-gold-light); }
+.header[data-hero-nav] .nav-icon:hover,
+.header[data-hero-nav] .nav-utility:hover { color: var(--color-gold-light); }
+
+.header[data-hero-nav] .hamburger span {
+  background: color-mix(
+    in srgb,
+    #fff calc((1 - var(--hero-fade)) * 100%),
+    var(--color-dark) calc(var(--hero-fade) * 100%)
+  );
+}
+
+/* Fallback for browsers without color-mix: step at halfway through the fade. */
+@supports not (color: color-mix(in srgb, #fff 50%, #000 50%)) {
+  .header[data-hero-nav] .nav-links a,
+  .header[data-hero-nav] .navbar__logo,
+  .header[data-hero-nav] .nav-icon,
+  .header[data-hero-nav] .nav-utility,
+  .header[data-hero-nav] .currency-selector,
+  .header[data-hero-nav] .hamburger span { color: #fff; }
+  .header[data-hero-nav].scrolled .nav-links a,
+  .header[data-hero-nav].scrolled .navbar__logo,
+  .header[data-hero-nav].scrolled .nav-icon,
+  .header[data-hero-nav].scrolled .nav-utility,
+  .header[data-hero-nav].scrolled .currency-selector { color: var(--color-dark); }
+  .header[data-hero-nav].scrolled .hamburger span { background: var(--color-dark); }
 }
 
 .navbar__left,
@@ -726,13 +758,20 @@ body.no-scroll { overflow: hidden; }
   .navbar, .header { transition: none; }
 }
 
-/* --- Buttons --- */
+/* --- Buttons ---
+   Shared storefront button system. Sizes meet WCAG 2.2 AA touch-target
+   minimums on mobile (.btn ≥ 44px; .btn--sm ≥ 40px) and align consistently
+   when stacked via .cta-stack (below). Keep every CTA on this system —
+   bespoke per-page button styles (e.g. legacy newsletter button) should be
+   migrated to .btn + variant so hover, focus, spacing and sizing stay
+   consistent across the storefront. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   padding: 14px 36px;
+  min-height: 44px;
   font-family: var(--font-body);
   font-size: 0.72rem;
   font-weight: 500;
@@ -743,6 +782,19 @@ body.no-scroll { overflow: hidden; }
   cursor: pointer;
   white-space: nowrap;
   border: 1px solid transparent;
+  text-align: center;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+.btn[disabled],
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .btn--primary {
@@ -802,8 +854,50 @@ body.no-scroll { overflow: hidden; }
   color: #fff;
 }
 
-.btn--sm { padding: 10px 24px; font-size: 0.68rem; }
-.btn--lg { padding: 18px 48px; font-size: 0.76rem; }
+.btn--sm {
+  padding: 10px 22px;
+  min-height: 40px;
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+}
+.btn--lg {
+  padding: 18px 48px;
+  min-height: 52px;
+  font-size: 0.76rem;
+}
+
+/* ── Shared CTA stack / row utility ────────────────────────────────────────
+   Consistent gap between related buttons so every page uses the same rhythm.
+   `.cta-stack` stacks vertically (default mobile pattern); `.cta-row` flows
+   horizontally on wider screens and wraps to a stack below 480px. Buttons
+   inside a stack go full-width on narrow viewports so they align flush with
+   the surrounding form fields and content containers. */
+.cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+@media (max-width: 480px) {
+  .cta-stack > .btn,
+  .cta-row > .btn { width: 100%; }
+  .cta-row { flex-direction: column; align-items: stretch; }
+}
+
+/* On narrow viewports the .btn's generous horizontal padding (36px) can push
+   label text against the button's edge when the button is full-width inside
+   a 16px-padded container. Tighten it a touch so labels keep breathing room
+   on 320–430px screens without reducing the touch-target height. */
+@media (max-width: 480px) {
+  .btn { padding-left: 24px; padding-right: 24px; }
+  .btn--lg { padding-left: 32px; padding-right: 32px; }
+}
 .btn.btn--icon-sq {
   padding: 0;
   width: 52px;
