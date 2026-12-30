@@ -127,14 +127,40 @@ the user scrolls. Combined with the brotli win above, cold-load bytes for
 shop.html drop from "20 × ~80 KB product images" to "~4 × ~80 KB" for
 typical first-fold display.
 
+## Phase C.2 — Server-side video compression (landed)
+
+Added `server/src/lib/videoCompress.js`, a mirror of `imageDownscale.js` for
+MP4/WebM/MOV. Wired into `/api/admin/settings/upload-image`, so any sign-in
+background video is transcoded as it comes off multer and before the route
+hands back a URL.
+
+- MP4/MOV → H.264 (preset veryfast, CRF 28, +faststart), muted (audio
+  stripped: these clips always play muted anyway).
+- WebM → VP9 (CRF 32).
+- Caps the longest side at 1920 px (preserving aspect, even dims).
+- Only overwrites the upload if the transcode actually produced a smaller
+  file, keeping a 5% safety margin.
+- Hard 90 s timeout per video; any failure is swallowed so an upload never
+  fails because of this step.
+- Skips clips under 256 KB where the overhead isn't worth it.
+
+Measured impact on a synthesized 1920×1080 8-sec clip at 12 Mbps with audio
+(a reasonable phone-camera upload shape):
+
+- Before: **1.64 MB**
+- After: **0.10 MB**
+- **-93.6% reduction**
+
+Dependency cost: `ffmpeg-static` ships the ffmpeg binary, adding ~80 MB to
+the deploy footprint. Worth it for a feature that otherwise serves multi-
+megabyte video on every public sign-in page.
+
+Covered by `server/tests/videoCompress.test.js` — 5 tests, all pass (full
+server suite: 122/122).
+
 ## Phase C / D — Deferred (ranked by expected impact)
 
-1. **Server-side video compression (ffmpeg)** — the admin sign-in background
-   feature accepts MP4/WebM/MOV videos up to 40 MB with no transcode. A real
-   fix means adding `ffmpeg-static` plus a middleware similar to
-   `imageDownscale.js`. Operational cost: ffmpeg binary adds ~30 MB to the
-   deploy. Impact: cuts hero-video weight by 40–80%.
-2. **Add `defer` to storefront scripts** — they're at `</body>` already, so
+1. **Add `defer` to storefront scripts** — they're at `</body>` already, so
    this only gains the parallel-fetch window, maybe 20–100 ms. Safe, but
    needs an ordering check (`nav.js` reads globals `app.js` defines).
 3. **Database query audit** — not reached in this pass. A quick Prisma log

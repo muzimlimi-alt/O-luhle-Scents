@@ -6,6 +6,7 @@ import fs from 'fs'
 import sanitizeHtml from 'sanitize-html'
 import prisma from '../lib/prisma.js'
 import { downscaleUploads } from '../lib/imageDownscale.js'
+import { compressUploads } from '../lib/videoCompress.js'
 import { requireRole } from '../middleware/auth.js'
 import configStore from '../lib/configStore.js'
 import { storedUploadName } from '../lib/uploadNames.js'
@@ -80,7 +81,7 @@ router.get('/public', async (req, res, next) => {
 // or video (e.g. the hero background). Returns a public URL; the caller
 // still has to save it against a settings key via POST / like any other
 // content field.
-router.post('/upload-image', requireRole('admin'), upload.single('image'), downscaleUploads({ maxDim: 2048, maxBytes: 900 * 1024 }), (req, res, next) => {
+router.post('/upload-image', requireRole('admin'), upload.single('image'), downscaleUploads({ maxDim: 2048, maxBytes: 900 * 1024 }), compressUploads({ maxDim: 1920 }), (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No image file provided' })
     if (!matchesFileSignature(req.file.path, req.file.mimetype)) {
