@@ -29,7 +29,7 @@ function renderActive() {
   document.getElementById('testimonialsRole').textContent = item.designation || '';
   const imageEl = document.getElementById('testimonialsImage');
   imageEl.innerHTML = item.imagePath
-    ? `<img src="${item.imagePath}" alt="${item.name}">`
+    ? `<img src="${item.imagePath}" alt="${item.name}" loading="lazy" decoding="async">`
     : `<div class="testimonials-spotlight__monogram">${monogram(item.name)}</div>`;
 
   document.querySelectorAll('.testimonials-spotlight__dot').forEach((dot, i) => {

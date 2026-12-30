@@ -370,7 +370,7 @@ function updateCartUI() {
         <div class="cart-panel-item">
           <a href="product-detail.html?id=${item.id}" class="cart-panel-item__link">
             <div class="cart-panel-item__image">
-               <img src="images/${item.image}" alt="${item.name}" onerror="this.src='${getPlaceholderImage(item.name)}'">
+               <img src="images/${item.image}" alt="${item.name}" loading="lazy" decoding="async" onerror="this.src='${getPlaceholderImage(item.name)}'">
             </div>
             <div class="cart-panel-item__info">
               <div class="cart-panel-item__name">${item.name}</div>
@@ -405,7 +405,7 @@ function renderCartPage() {
     <tr>
       <td class="cart-table__product">
         <a href="product-detail.html?id=${item.id}" class="cart-table__link">
-          <div class="cart-table__image"><img src="images/${item.image}" alt="${item.name}"></div>
+          <div class="cart-table__image"><img src="images/${item.image}" alt="${item.name}" loading="lazy" decoding="async"></div>
           <div class="cart-table__info">
             <div class="cart-table__name">${item.name}</div>
             <div class="cart-table__size">${item.size}</div>
@@ -597,7 +597,7 @@ function renderProducts(containerId, products, limit) {
       ${soldOut ? '<span class="product-card__soldout">Sold out</span>' : ''}
       <div class="product-card__image">
         <a href="product-detail.html?id=${product.id}">
-          <img src="images/products/${product.primaryImage}" alt="${product.name}" onerror="this.src='${getPlaceholderImage(product.name, product.family)}'">
+          <img src="images/products/${product.primaryImage}" alt="${product.name}" loading="lazy" decoding="async" onerror="this.src='${getPlaceholderImage(product.name, product.family)}'">
         </a>
         <button class="product-card__wishlist js-wishlist-toggle${_wishlistProductIds.has(product.id) ? ' product-card__wishlist--saved' : ''}" data-product-id="${product.id}" aria-label="Save to favourites" title="Save to favourites" onclick="event.preventDefault();toggleWishlist('${product.id}', this)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="18" height="18">

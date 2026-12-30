@@ -418,7 +418,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <div class="col-6 col-md-4">
               <div class="product-card reveal">
                 <a href="product-detail.html?id=${p.id}" class="product-card__image">
-                    <img src="${productImage(p)}" alt="${p.name}">
+                    <img src="${productImage(p)}" alt="${p.name}" loading="lazy" decoding="async">
                 </a>
                 <div class="product-card__info">
                     <h3 class="product-card__name"><a href="product-detail.html?id=${p.id}">${p.name}</a></h3>

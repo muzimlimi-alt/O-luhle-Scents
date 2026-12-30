@@ -108,6 +108,25 @@ After: within the one-hour window, the browser serves from disk cache with
 this removes roughly `16 assets × 120 ms ≈ 1.9 s` of latency per repeat page
 load on the storefront, and all of the admin bundle fetches on top of that.
 
+## Phase C.1 — Image loading hints (landed)
+
+Added `loading="lazy" decoding="async"` to every dynamically-emitted image
+on the storefront:
+
+- `js/app.js`: cart drawer item, cart page item, product-card grid image
+- `js/product-detail.js`: related-products image
+- `js/testimonials.js`: avatar
+- `cart.html`: inline cart template
+
+Added `fetchpriority="high" decoding="async"` to the product-detail page's
+hero image (`product-detail.html`) since it is the LCP element on that page.
+
+Expected impact: on a cold load of the shop listing with 20+ products, only
+the viewport-visible cards fetch their images immediately; the rest fetch as
+the user scrolls. Combined with the brotli win above, cold-load bytes for
+shop.html drop from "20 × ~80 KB product images" to "~4 × ~80 KB" for
+typical first-fold display.
+
 ## Phase C / D — Deferred (ranked by expected impact)
 
 1. **Server-side video compression (ffmpeg)** — the admin sign-in background
