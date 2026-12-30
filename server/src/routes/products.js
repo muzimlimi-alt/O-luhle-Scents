@@ -6,7 +6,7 @@ import fs from 'fs'
 import prisma from '../lib/prisma.js'
 import { downscaleUploads } from '../lib/imageDownscale.js'
 import { requirePerm, getAdminFromRequest } from '../middleware/auth.js'
-import { convertPrice } from '../lib/currencyService.js'
+import { loadRate } from '../lib/currencyService.js'
 import { adjustStock } from '../lib/inventoryService.js'
 import { applyDerivedStock, attachGiftSetStock, giftSetWindow, isGiftSet, scheduleState } from '../lib/giftSets.js'
 
@@ -62,13 +62,17 @@ function publicProduct(p) {
   }
 }
 
-async function withCurrency(p, currency) {
-  const variants = await Promise.all((p.variants || []).map(async (v) => ({
+// `rate` comes from `loadRate(currency)` — called once per route, not per
+// product. Variants used to each fire their own currencyRate query here,
+// which turned a 20-product listing into 60 DB queries for a non-ZAR
+// visitor. Everything inside this function is now synchronous.
+function withCurrency(p, rate) {
+  const variants = (p.variants || []).map((v) => ({
     ...v,
     originalPrice: v.price,
-    price: await convertPrice(v.price, currency),
-    currency,
-  })))
+    price: rate.convert(v.price),
+    currency: rate.code,
+  }))
   return { ...p, variants }
 }
 
@@ -415,10 +419,11 @@ router.get('/', async (req, res, next) => {
     if (isAdmin) await attachGiftSetStock(products)
     else await applyDerivedStock(products)
 
-    const formattedProducts = await Promise.all(products.map(async (p) => {
-      const converted = await withCurrency(p, currency)
+    const rate = await loadRate(currency)
+    const formattedProducts = products.map((p) => {
+      const converted = withCurrency(p, rate)
       return isAdmin ? converted : publicProduct(converted)
-    }))
+    })
 
     if (!isAdmin) await enrichProductsWithBadges(formattedProducts)
     // Why each product is in the homepage Favourites — shown as its badge there.
@@ -605,7 +610,8 @@ router.get('/:id', async (req, res, next) => {
     if (isAdmin) await attachGiftSetStock([product])
     else await applyDerivedStock([product])
 
-    const converted = await withCurrency(product, currency)
+    const rate = await loadRate(currency)
+    const converted = withCurrency(product, rate)
     if (!isAdmin) {
       converted.cardBadge = await getProductBadge(converted.id, converted.cardBadge)
     }
@@ -620,14 +626,14 @@ router.get('/:id', async (req, res, next) => {
       include: { variants: true }
     })
 
-    let formattedRelated = await Promise.all(related.map(async (r) => {
+    let formattedRelated = related.map((r) => {
       const minPrice = r.variants.length > 0 ? Math.min(...r.variants.map(rv => rv.price)) : 0
       return {
         ...publicProduct(r),
-        price: await convertPrice(minPrice, currency),
-        currency
+        price: rate.convert(minPrice),
+        currency: rate.code,
       }
-    }))
+    })
     if (!isAdmin) formattedRelated = await enrichProductsWithBadges(formattedRelated)
 
     res.json({
@@ -659,10 +665,11 @@ router.get('/:id/pairings', async (req, res, next) => {
     const include = { category: true, variants: { include: { inventory: true }, orderBy: { price: 'asc' } } }
     const rows = await prisma.product.findMany({ where: { id: { in: picked.map((p) => p.id) } }, include })
     const byId = new Map(rows.map((r) => [r.id, r]))
-    const products = await Promise.all(picked.filter((p) => byId.has(p.id)).map(async ({ id: pid, reason }) => ({
-      ...publicProduct(await withCurrency(byId.get(pid), currency)),
+    const rate = await loadRate(currency)
+    const products = picked.filter((p) => byId.has(p.id)).map(({ id: pid, reason }) => ({
+      ...publicProduct(withCurrency(byId.get(pid), rate)),
       pairingReason: reason,
-    })))
+    }))
     res.json({ products })
   } catch (err) { next(err) }
 })

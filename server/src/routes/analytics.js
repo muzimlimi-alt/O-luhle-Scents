@@ -21,93 +21,61 @@ router.get('/', requireAdmin, async (req, res, next) => {
     const period = Math.min(Math.max(parseInt(req.query.period) || 30, 1), 365)
     const since  = new Date(Date.now() - period * 24 * 60 * 60 * 1000)
 
-    // ── 1. Overall revenue (from orders that have been paid or beyond) ────────
-    const revenueData = await prisma.order.aggregate({
-      where:  { status: { in: ['paid', 'shipped', 'delivered'] } },
-      _sum:   { totalAmount: true },
-      _count: { id: true },
-    })
-
-    const totalRevenue = revenueData._sum.totalAmount || 0
-    const paidCount    = revenueData._count.id || 0
-    const avgOrderValue = paidCount > 0 ? totalRevenue / paidCount : 0
-
-    // ── 2. All-time order counts by status (conversion funnel) ────────────────
-    const statusCounts = await prisma.order.groupBy({
-      by:      ['status'],
-      _count:  { id: true },
-      orderBy: { _count: { id: 'desc' } },
-    })
-    const funnel = statusCounts.map(s => ({ status: s.status, count: s._count.id }))
-    const totalOrders = funnel.reduce((s, r) => s + r.count, 0)
-
-    // ── 3. Daily orders & revenue for the selected period ─────────────────────
-    // Using $queryRaw for date truncation — Prisma groupBy doesn't support it.
-    const dailyRaw = await prisma.$queryRaw`
-      SELECT
-        date_trunc('day', "created_at" AT TIME ZONE 'UTC')::date AS day,
-        COUNT(*)::int                                            AS count,
-        COALESCE(SUM("total_amount"), 0)::float                 AS revenue
-      FROM "orders"
-      WHERE "created_at" >= ${since}
-      GROUP BY day
-      ORDER BY day ASC
-    `
-    const daily = dailyRaw.map(row => ({
-      date:    row.day.toISOString().slice(0, 10),
-      count:   Number(row.count),
-      revenue: Number(row.revenue),
-    }))
-
-    // ── 4. Top 5 products by units sold (all time) ────────────────────────────
-    // OrderItem has no productId/price column (grouped by variantId, with
-    // priceAtPurchase per unit) — and quantity*price aggregation isn't
-    // something Prisma's groupBy can express, so this is summed in JS.
-    // Uses the frozen productNameSnapshot/skuSnapshot rather than a live
-    // Product join, matching how the rest of the codebase treats historical
-    // line items (a renamed/deleted product must not rewrite past analytics).
-    const allItems = await prisma.orderItem.findMany({
-      select: {
-        variantId: true,
-        quantity: true,
-        priceAtPurchase: true,
-        productNameSnapshot: true,
-        skuSnapshot: true,
-        variant: { select: { sku: true, product: { select: { name: true } } } },
-      },
-    })
-
-    const byVariant = {}
-    for (const item of allItems) {
-      const key = item.variantId || item.skuSnapshot || item.productNameSnapshot
-      if (!key) continue
-      if (!byVariant[key]) {
-        // Snapshot fields are only populated from PIM Phase 1 onward — older
-        // rows fall back to the live variant/product relation (per the
-        // schema's own comment), and only read "(deleted)" once both the
-        // snapshot and the live relation are gone.
-        byVariant[key] = {
-          variantId:    item.variantId,
-          name:         item.productNameSnapshot || item.variant?.product?.name || '(deleted)',
-          sku:          item.skuSnapshot || item.variant?.sku || '—',
-          totalUnits:   0,
-          totalRevenue: 0,
-        }
-      }
-      byVariant[key].totalUnits   += item.quantity
-      byVariant[key].totalRevenue += item.quantity * Number(item.priceAtPurchase)
-    }
-
-    const topProducts = Object.values(byVariant)
-      .sort((a, b) => b.totalUnits - a.totalUnits)
-      .slice(0, 5)
-
-    // ── 5. This month vs last month revenue (growth) ──────────────────────────
     const now          = new Date()
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
     const startOfLast  = new Date(now.getFullYear(), now.getMonth() - 1, 1)
 
-    const [thisMonthAgg, lastMonthAgg] = await Promise.all([
+    // Independent aggregations, all read-only — fire them in parallel so the
+    // dashboard isn't 5 round-trips deep. The "retention" query that depends
+    // on the customer-id list is kept sequential after this.
+    //
+    // (4) top-products used to be an unbounded `orderItem.findMany` that
+    // joined variant+product for every historical row and aggregated in JS.
+    // It is now a single grouped SQL, with a one-shot name/SKU hydration
+    // for just the top 5. The frozen-snapshot-first rule
+    // (productNameSnapshot/skuSnapshot win over the live Product name) is
+    // preserved via COALESCE and the fallback join below.
+    const [
+      revenueData,
+      statusCounts,
+      dailyRaw,
+      topRaw,
+      thisMonthAgg,
+      lastMonthAgg,
+      recentCustomers,
+    ] = await Promise.all([
+      prisma.order.aggregate({
+        where:  { status: { in: ['paid', 'shipped', 'delivered'] } },
+        _sum:   { totalAmount: true },
+        _count: { id: true },
+      }),
+      prisma.order.groupBy({
+        by:      ['status'],
+        _count:  { id: true },
+        orderBy: { _count: { id: 'desc' } },
+      }),
+      prisma.$queryRaw`
+        SELECT
+          date_trunc('day', "created_at" AT TIME ZONE 'UTC')::date AS day,
+          COUNT(*)::int                                            AS count,
+          COALESCE(SUM("total_amount"), 0)::float                 AS revenue
+        FROM "orders"
+        WHERE "created_at" >= ${since}
+        GROUP BY day
+        ORDER BY day ASC
+      `,
+      prisma.$queryRaw`
+        SELECT
+          "variant_id"                                      AS variant_id,
+          MAX("product_name_snapshot")                      AS name_snapshot,
+          MAX("sku_snapshot")                               AS sku_snapshot,
+          SUM("quantity")::bigint                           AS total_units,
+          SUM("quantity" * "price_at_purchase")::float      AS total_revenue
+        FROM "order_items"
+        GROUP BY "variant_id"
+        ORDER BY total_units DESC NULLS LAST
+        LIMIT 5
+      `,
       prisma.order.aggregate({
         where: {
           status:    { in: ['paid', 'shipped', 'delivered'] },
@@ -122,7 +90,49 @@ router.get('/', requireAdmin, async (req, res, next) => {
         },
         _sum: { totalAmount: true },
       }),
+      prisma.order.findMany({
+        where:    { createdAt: { gte: since }, customerId: { not: null } },
+        select:   { customerId: true },
+        distinct: ['customerId'],
+      }),
     ])
+
+    const totalRevenue = revenueData._sum.totalAmount || 0
+    const paidCount    = revenueData._count.id || 0
+    const avgOrderValue = paidCount > 0 ? totalRevenue / paidCount : 0
+
+    const funnel = statusCounts.map(s => ({ status: s.status, count: s._count.id }))
+    const totalOrders = funnel.reduce((s, r) => s + r.count, 0)
+
+    const daily = dailyRaw.map(row => ({
+      date:    row.day.toISOString().slice(0, 10),
+      count:   Number(row.count),
+      revenue: Number(row.revenue),
+    }))
+
+    // Hydrate names/SKUs only for rows where the frozen snapshot is missing
+    // (pre-PIM-Phase-1 history). One follow-up query, bounded to ≤5 ids.
+    const missingNameVariantIds = topRaw
+      .filter(r => !r.name_snapshot && r.variant_id)
+      .map(r => r.variant_id)
+    const variantLookup = new Map()
+    if (missingNameVariantIds.length > 0) {
+      const rows = await prisma.productVariant.findMany({
+        where: { id: { in: missingNameVariantIds } },
+        select: { id: true, sku: true, product: { select: { name: true } } },
+      })
+      for (const v of rows) variantLookup.set(v.id, v)
+    }
+    const topProducts = topRaw.map(r => {
+      const live = r.variant_id ? variantLookup.get(r.variant_id) : null
+      return {
+        variantId:    r.variant_id,
+        name:         r.name_snapshot || live?.product?.name || '(deleted)',
+        sku:          r.sku_snapshot  || live?.sku            || '—',
+        totalUnits:   Number(r.total_units),
+        totalRevenue: Number(r.total_revenue || 0),
+      }
+    })
 
     const thisMonth  = thisMonthAgg._sum.totalAmount  || 0
     const lastMonth  = lastMonthAgg._sum.totalAmount  || 0
@@ -130,13 +140,6 @@ router.get('/', requireAdmin, async (req, res, next) => {
       ? Math.round(((thisMonth - lastMonth) / lastMonth) * 100)
       : null
 
-    // ── 6. Customer retention — of customers who ordered within the selected
-    //      period, what fraction had already ordered at least once before it ──
-    const recentCustomers = await prisma.order.findMany({
-      where:    { createdAt: { gte: since }, customerId: { not: null } },
-      select:   { customerId: true },
-      distinct: ['customerId'],
-    })
     const recentCustomerIds = recentCustomers.map(c => c.customerId)
 
     let returningCount = 0

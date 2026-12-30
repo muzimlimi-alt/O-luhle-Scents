@@ -2,7 +2,7 @@ import { Router } from 'express'
 import crypto from 'crypto'
 import prisma from '../lib/prisma.js'
 import { downscaleUploads } from '../lib/imageDownscale.js'
-import { convertPrice } from '../lib/currencyService.js'
+import { loadRate } from '../lib/currencyService.js'
 import { requirePerm } from '../middleware/auth.js'
 import { generateUniqueProductSlug } from '../lib/slug.js'
 import { syncProductMedia } from '../lib/mediaService.js'
@@ -409,7 +409,8 @@ router.get('/:productId', async (req, res, next) => {
     const setPrice = product.variants[0] ? Number(product.variants[0].price) : 0
     const buildable = buildableSets(items)
 
-    const result = await Promise.all(items.map(async (item) => ({
+    const rate = await loadRate(currency)
+    const result = items.map((item) => ({
       id: item.id,
       quantity: item.quantity,
       // Link only to products a visitor can actually open.
@@ -419,17 +420,17 @@ router.get('/:productId', async (req, res, next) => {
         size: item.variant.size,
         volume: item.variant.volume,
         uom: item.variant.uom,
-        price: await convertPrice(item.variant.price, currency),
-        currency
+        price: rate.convert(item.variant.price),
+        currency: rate.code,
       } : null
-    })))
+    }))
 
     res.json({
       items: result,
-      contentsValue: await convertPrice(round2(contentsValue), currency),
-      saving: contentsValue > setPrice ? await convertPrice(round2(contentsValue - setPrice), currency) : 0,
+      contentsValue: rate.convert(round2(contentsValue)),
+      saving: contentsValue > setPrice ? rate.convert(round2(contentsValue - setPrice)) : 0,
       inStock: buildable > 0,
-      currency,
+      currency: rate.code,
     })
   } catch (err) {
     next(err)

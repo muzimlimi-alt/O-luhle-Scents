@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import prisma from '../lib/prisma.js'
 import { loginLimiter } from '../middleware/rateLimit.js'
-import { requireAuth } from '../middleware/auth.js'
+import { requireAuth, invalidateSessionCache } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -115,6 +115,9 @@ router.post('/login', loginLimiter, async (req, res, next) => {
 router.post('/logout', requireAuth, async (req, res, next) => {
   try {
     await prisma.adminSession.deleteMany({ where: { token: req.token } })
+    // Deliberate logout bypasses the 30 s session-cache TTL so the next
+    // request with this token 401s immediately, not up to 30 s later.
+    invalidateSessionCache(req.token)
     res.json({ success: true })
   } catch (err) { next(err) }
 })

@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import prisma from '../lib/prisma.js'
-import { requireAdmin, requireRole } from '../middleware/auth.js'
+import { requireAdmin, requireRole, clearSessionCache } from '../middleware/auth.js'
 import nodemailer from 'nodemailer'
 import { adjustStock } from '../lib/inventoryService.js'
 import { postPurchaseReceivedJournal } from '../lib/accountingService.js'
@@ -899,6 +899,10 @@ router.patch('/admin-users/:id/password', requireRole('admin'), async (req, res,
         data: { adminUserId: req.adminId, action: 'RESET_PASSWORD', entity: 'AdminUser', entityId: req.params.id }
       })
     })
+    // The reset wiped session rows — drop the in-memory session cache too so
+    // the revoked tokens' cache hits don't let the previous session continue
+    // for up to the cache TTL.
+    clearSessionCache()
 
     res.json({ success: true })
   } catch (err) { next(err) }
@@ -934,6 +938,7 @@ router.post('/admin-users/:id/revoke-sessions', requireRole('admin'), async (req
       })
       return result
     })
+    clearSessionCache()
 
     res.json({ success: true, sessionsRevoked: count })
   } catch (err) { next(err) }

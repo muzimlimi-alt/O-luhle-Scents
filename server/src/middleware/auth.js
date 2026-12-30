@@ -32,11 +32,65 @@ const VALID_ADMIN_ROLES = ['admin', 'shop_manager', 'staff', 'auditor']
 // presented token still has a live one before honouring it, so deleting that
 // row (logout, or an admin force-revoking another admin's sessions) actually
 // ends the session instead of just being a cosmetic log-out button.
+//
+// This used to issue one DB query per authenticated admin request. The admin
+// dashboard fires 5–10 API calls to populate itself, which was 5–10 identical
+// lookups per page load. A 30-second in-memory cache keeps the revocation
+// window tight (admin sessions live for 7 days — a 30 s eventual-consistency
+// window is well under that threat model) while cutting DB load.
+// `invalidateSessionCache(token)` is called from the logout path so a
+// deliberate logout is still immediate.
+const SESSION_CACHE_TTL_MS = 30_000
+const sessionCache = new Map() // token -> { live: boolean, until: epoch_ms }
+
+function cacheGet(token) {
+  const hit = sessionCache.get(token)
+  if (!hit) return null
+  if (hit.until <= Date.now()) {
+    sessionCache.delete(token)
+    return null
+  }
+  return hit.live
+}
+
+function cacheSet(token, live) {
+  sessionCache.set(token, { live, until: Date.now() + SESSION_CACHE_TTL_MS })
+  // Entries are small (one bool + a number) but the map itself grows with
+  // distinct tokens. Keep it bounded so a long-lived server doesn't drift.
+  if (sessionCache.size > 500) {
+    const first = sessionCache.keys().next().value
+    sessionCache.delete(first)
+  }
+}
+
+export function invalidateSessionCache(token) {
+  if (token) sessionCache.delete(token)
+}
+
+// Called from force-revoke paths (admin kicking another admin out, or
+// password reset wiping their sessions). We don't know which tokens
+// belonged to the affected admin, so we drop the whole cache. Cheap —
+// the cache is at most ~500 entries, and a cold cache just means the
+// next few admin requests each pay for one session lookup.
+export function clearSessionCache() {
+  sessionCache.clear()
+}
+
+// Test-only probe. Not for production use — the public API is
+// `requireAdmin`/`requireAuth` wrapping JWT decode. This lets tests
+// assert cache hit/miss semantics without constructing a signed JWT.
+// Named with a leading underscore so no production caller mistakes it.
+export const _hasLiveSessionForTests = hasLiveSession
+
 async function hasLiveSession(token) {
+  const cached = cacheGet(token)
+  if (cached !== null) return cached
   const session = await prisma.adminSession.findFirst({
     where: { token, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
   })
-  return !!session
+  const live = !!session
+  cacheSet(token, live)
+  return live
 }
 
 // For public routes that show extra data to admins (drafts, costs). Returns the
