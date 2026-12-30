@@ -1418,9 +1418,17 @@
 
 .contact-form__consent a { color: var(--color-gold); text-decoration: underline; }
 
+/* On wider viewports the Send Message button sits at its natural width
+   aligned left, matching the form's content rhythm. Below 560px — where
+   the form row stacks to a single column and every input is full-width —
+   the button also goes full-width so it aligns flush with the fields
+   above it instead of floating orphaned. */
 .contact-form__submit { align-self: flex-start; }
 .contact-form__submit:disabled { opacity: 0.7; cursor: not-allowed; }
 .contact-form__spinner { border-color: rgba(255,255,255,0.3); border-top-color: #fff; }
+@media (max-width: 560px) {
+  .contact-form__submit { align-self: stretch; width: 100%; }
+}
 
 .contact-side {
   display: flex;

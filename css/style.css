@@ -1986,8 +1986,10 @@ body.no-scroll { overflow: hidden; }
 .shop-filter-toggle {
   display: none;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 9px 18px;
+  padding: 10px 22px;
+  min-height: 44px;
   font-family: inherit;
   font-size: 0.75rem;
   letter-spacing: 0.12em;
@@ -1996,7 +1998,9 @@ body.no-scroll { overflow: hidden; }
   background: transparent;
   border: 1px solid var(--color-dark);
   cursor: pointer;
+  transition: background var(--transition), color var(--transition);
 }
+.shop-filter-toggle:hover { background: var(--color-dark); color: #fff; }
 .shop-filter-toggle__count {
   display: inline-grid;
   place-items: center;
@@ -2083,6 +2087,7 @@ body.no-scroll { overflow: hidden; }
 .shop-sort select {
   min-width: 190px;
   padding: 10px 40px 10px 16px;
+  min-height: 44px;
   border: 1px solid var(--color-dark);
   border-radius: 0;
   background-color: transparent;
@@ -2095,8 +2100,17 @@ body.no-scroll { overflow: hidden; }
   background-position: right 14px center;
   cursor: pointer;
 }
+.shop-sort select:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
 @media (min-width: 768px) {
   .shop-sort select { font-size: 0.82rem; }
+}
+/* On mobile the filter button + sort select share the toolbar row; keep them
+   the same height so they visually align on short rows. */
+@media (max-width: 899px) {
+  .shop-sort select { min-width: 0; font-size: 0.82rem; padding: 10px 36px 10px 14px; }
 }
 
 /* --- Product Detail --- */
@@ -2186,7 +2200,11 @@ body.no-scroll { overflow: hidden; }
 }
 
 .size-option {
-  padding: 10px 24px;
+  padding: 10px 22px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   font-size: 0.8rem;
@@ -2195,6 +2213,10 @@ body.no-scroll { overflow: hidden; }
   transition: all var(--transition);
   background: transparent;
   color: var(--color-text);
+}
+.size-option:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
 }
 
 .size-option:hover,
@@ -2822,16 +2844,21 @@ body.no-scroll { overflow: hidden; }
   position: fixed;
   bottom: 24px;
   right: 24px;
+  left: 24px;        /* On narrow viewports the toast stretches to fit without
+                        causing a horizontal overflow. On wide viewports its
+                        max-width keeps it sized consistently at the right. */
   z-index: 9999;
   display: flex;
   flex-direction: column-reverse;
+  align-items: flex-end;
   gap: 12px;
   pointer-events: none;
 }
 
 .toast {
   pointer-events: auto;
-  min-width: 320px;
+  width: 100%;
+  min-width: 0;      /* was 320px — caused x-overflow at ≤344px viewports */
   max-width: 420px;
   background: rgba(26, 26, 26, 0.9);
   backdrop-filter: blur(12px);
