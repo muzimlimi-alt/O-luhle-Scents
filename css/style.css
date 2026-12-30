@@ -1163,7 +1163,7 @@ body.no-scroll { overflow: hidden; }
 /* --- Sale Page --- */
 .sale-hero {
   text-align: center;
-  padding: 48px 0 32px;
+  padding: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 32px) 0 32px;
   background: var(--color-bg, #fff);
 }
 .sale-hero__title {
@@ -2596,14 +2596,17 @@ body.no-scroll { overflow: hidden; }
 
 /* --- Account Auth Card (login, register, forgot-password, reset, confirm) --- */
 .account-page--auth {
-  padding-top: 80px;
+  padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 20px);
   padding-bottom: 60px;
   min-height: 72vh;
   display: flex;
   align-items: flex-start;
 }
 @media (min-width: 768px) {
-  .account-page--auth { padding-top: 120px; padding-bottom: 96px; }
+  .account-page--auth {
+    padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 56px);
+    padding-bottom: 96px;
+  }
 }
 
 /* Admin-set sign-in background (js/auth-background.js adds .has-auth-bg and
@@ -3119,7 +3122,7 @@ body.no-scroll { overflow: hidden; }
   .cart-summary { padding: 20px 16px; }
   .newsletter-optin,
   .terms-acceptance { padding: 14px 16px; }
-  .account-page { padding-top: 80px; }
+  .account-page { padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 20px); }
   .account-page__hero { margin-bottom: 28px; }
   .back-to-top { bottom: 20px; right: 20px; width: 40px; height: 40px; }
   .back-to-top svg { width: 14px; height: 14px; }

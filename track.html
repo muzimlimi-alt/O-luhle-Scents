@@ -12,12 +12,14 @@
   <link rel="stylesheet" href="css/micro-interactions.css">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <style>
+    /* Clear the fixed header + any announcement bar (measured on :root by
+       js/header.js) so the tracking title never clips under the sticky nav. */
     .tracking-page {
-      padding-top: 80px;
+      padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 20px);
       min-height: 80vh;
     }
     @media (min-width: 768px) {
-      .tracking-page { padding-top: 120px; }
+      .tracking-page { padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 56px); }
     }
 
     .tracking-container {

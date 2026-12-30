@@ -13,8 +13,19 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
   <style>
-    .account-page { padding-top: 80px; padding-bottom: 60px; min-height: 72vh; }
-    @media (min-width: 768px) { .account-page { padding-top: 120px; padding-bottom: 96px; } }
+    /* Clear the fixed header + any announcement bar (measured on :root by
+       js/header.js) so the account header never clips under the sticky nav. */
+    .account-page {
+      padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 20px);
+      padding-bottom: 60px;
+      min-height: 72vh;
+    }
+    @media (min-width: 768px) {
+      .account-page {
+        padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 56px);
+        padding-bottom: 96px;
+      }
+    }
     .account-page__hero { text-align: center; margin-bottom: 48px; }
     .account-page__hero .section-label { margin-bottom: 8px; }
     .account-page__hero h1 { font-size: clamp(2rem, 4.5vw, 3rem); margin: 0; }

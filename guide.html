@@ -82,7 +82,7 @@
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      padding-top: var(--header-height);
+      padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px));
     }
 
     .guide-hero__grid {

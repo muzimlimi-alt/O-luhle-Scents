@@ -24,7 +24,7 @@
   <script>(function(){try{var t=JSON.parse(localStorage.getItem('toca_admin_prefs')||'{}').theme;if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 
   <style>
-    .article-page { padding-top: var(--header-height, 80px); min-height: 100vh; }
+    .article-page { padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px)); min-height: 100vh; }
     .article { max-width: 720px; margin: 0 auto; padding: 48px 24px 80px; }
 
     .article-hero { text-align: center; margin-bottom: 32px; }
