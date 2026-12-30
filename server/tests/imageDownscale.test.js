@@ -96,4 +96,78 @@ describe('downscaleUploads', () => {
     assert.equal(Math.max((await dimsOf(p('m1.jpg'))).w, (await dimsOf(p('m1.jpg'))).h), 1500, 'image in array capped')
     assert.deepEqual(fs.readFileSync(p('m2.mp4')), vid, 'video in array untouched')
   })
+
+  // Phase 3 F3.2 — the downscaler also writes a WebP sibling alongside
+  // JPEG/PNG uploads so the serveModernImage middleware can prefer it.
+  // Uses a smooth gradient — photo-like content that WebP compresses better
+  // than JPEG, so the "only write if smaller" guard is satisfied.
+  test('writes a webp sibling for a JPEG upload', async () => {
+    const w = 2000, h = 2000
+    const pixels = Buffer.alloc(w * h * 3)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 3
+        pixels[i]     = Math.floor(255 * (x / w))               // smooth R gradient
+        pixels[i + 1] = Math.floor(255 * (y / h))               // smooth G gradient
+        pixels[i + 2] = Math.floor(255 * ((x + y) / (w + h)))   // smooth B gradient
+      }
+    }
+    await sharp(pixels, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 100 }).toFile(p('sibling.jpg'))
+
+    await run([fileObj('sibling.jpg', 'image/jpeg')], { maxDim: 2000 })
+
+    assert.ok(fs.existsSync(p('sibling.jpg')), 'original JPEG preserved')
+    assert.ok(fs.existsSync(p('sibling.webp')), 'webp sibling written')
+
+    const jpegBytes = sizeOf(p('sibling.jpg'))
+    const webpBytes = sizeOf(p('sibling.webp'))
+    assert.ok(webpBytes < jpegBytes, `webp smaller than JPEG (${webpBytes} < ${jpegBytes})`)
+
+    // Sibling has the SAME dimensions as the final original — never mismatched.
+    const [oDim, sDim] = await Promise.all([dimsOf(p('sibling.jpg')), dimsOf(p('sibling.webp'))])
+    assert.deepEqual(sDim, oDim, 'sibling dimensions match the final original')
+  })
+
+  test('skips the webp sibling when WebP would be larger than the JPEG', async () => {
+    // Pure noise: JPEG compresses it better than WebP. The downscaler must
+    // NOT write a sibling that would waste space. (The "only if smaller"
+    // guard protects us here.)
+    const noise = Buffer.alloc(2000 * 2000 * 3)
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 12345) & 0xff
+    await sharp(noise, { raw: { width: 2000, height: 2000, channels: 3 } }).jpeg({ quality: 100 }).toFile(p('noise-sibling.jpg'))
+
+    await run([fileObj('noise-sibling.jpg', 'image/jpeg')], { maxDim: 2000 })
+
+    assert.ok(fs.existsSync(p('noise-sibling.jpg')), 'original JPEG preserved')
+    assert.ok(!fs.existsSync(p('noise-sibling.webp')), 'no WebP sibling written when WebP would be bigger')
+  })
+
+  test('writes a webp sibling for a PNG upload', async () => {
+    await sharp({ create: { width: 1200, height: 1200, channels: 4, background: { r: 180, g: 140, b: 60, alpha: 1 } } })
+      .composite([{ input: Buffer.from(`<svg><circle cx="600" cy="600" r="500" fill="#fff"/></svg>`), top: 0, left: 0 }])
+      .png({ compressionLevel: 0 }).toFile(p('png-sibling.png'))
+
+    await run([fileObj('png-sibling.png', 'image/png')], { maxDim: 2048 })
+
+    assert.ok(fs.existsSync(p('png-sibling.webp')), 'webp sibling written for PNG upload')
+    assert.ok(sizeOf(p('png-sibling.webp')) < sizeOf(p('png-sibling.png')), 'webp smaller than PNG')
+  })
+
+  test('does not write a sibling when the input is already WebP', async () => {
+    await sharp({ create: { width: 800, height: 800, channels: 3, background: { r: 60, g: 60, b: 60 } } })
+      .webp({ quality: 85 }).toFile(p('already.webp'))
+
+    await run([fileObj('already.webp', 'image/webp')], { maxDim: 2000 })
+
+    // Only the original exists — no sibling for a webp input.
+    const files = fs.readdirSync(dir).filter(f => f.startsWith('already'))
+    assert.deepEqual(files, ['already.webp'], 'no sibling for a WebP input')
+  })
+
+  test('does not write a sibling for a video upload', async () => {
+    const before = fs.readdirSync(dir).filter(f => f.startsWith('clip'))
+    await run([fileObj('clip.mp4', 'video/mp4')], { maxDim: 2000 })
+    const after = fs.readdirSync(dir).filter(f => f.startsWith('clip'))
+    assert.deepEqual(after, before, 'no files added for a video upload')
+  })
 })

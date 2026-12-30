@@ -58,8 +58,10 @@ async function optimiseOne(file, maxDim, maxBytes) {
 
   let targetDim = Math.max(meta.width, meta.height)
   let out = null
+  let finalDim = 0
   for (let attempt = 0; attempt < 6; attempt++) {
     const dim = Math.min(targetDim, maxDim)
+    finalDim = dim
     // .rotate() with no args bakes in EXIF orientation before metadata is
     // stripped on encode, so a resized photo never comes out sideways.
     const pipeline = sharp(original, { failOn: 'error' })
@@ -77,6 +79,28 @@ async function optimiseOne(file, maxDim, maxBytes) {
       file.size = out.length
     } catch { /* keep the original on a write failure */ }
   }
+
+  // Phase 3 F3.2 — also write a `.webp` sibling for JPEG/PNG uploads so the
+  // serveModernImage middleware can transparently prefer it on modern
+  // browsers. Nothing to do for a webp input (the original already serves).
+  if (ext === '.webp') return
+  try {
+    const siblingPath = filePath.slice(0, -ext.length) + '.webp'
+    // Re-encode from the SAME source bytes the final in-place file came
+    // from, at the same resized dimension, so visitors never see the WebP
+    // sibling at a different dimension to the fallback original.
+    const siblingBuf = await sharp(original, { failOn: 'error' })
+      .rotate()
+      .resize(finalDim, finalDim, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 80, effort: 4 })
+      .toBuffer()
+    // Write only if it's genuinely smaller than the final original —
+    // tiny PNGs can round-trip larger as WebP.
+    const finalSize = out && out.length < original.length ? out.length : original.length
+    if (siblingBuf.length < finalSize) {
+      await fs.promises.writeFile(siblingPath, siblingBuf)
+    }
+  } catch { /* sibling generation must never block an upload */ }
 }
 
 /**
