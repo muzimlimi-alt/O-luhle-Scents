@@ -425,7 +425,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
   text-align: center;
   max-width: 720px;
   margin: 0 auto;
-  padding: calc(var(--header-height, 72px) + 56px) 24px 44px;
+  padding: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 56px) 24px 44px;
 }
 .page-hero__eyebrow {
   font-size: var(--hero-eyebrow-size);
@@ -451,7 +451,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.4rem); }
 }
 .page-hero__lead + .page-hero__lead { margin-top: 10px; }
 @media (max-width: 600px) {
-  .page-hero { padding: calc(var(--header-height, 72px) + 28px) 16px 28px; }
+  .page-hero { padding: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 28px) 16px 28px; }
 }
 
 .nav-icon__badge {
@@ -1701,16 +1701,23 @@ body.no-scroll { overflow: hidden; }
   color: var(--color-gold);
 }
 
-/* --- Page Banner --- */
+/* --- Page Banner ---
+   Sits at the very top of non-hero pages (shop, discover, cart, track, …),
+   directly under the fixed header. Top padding has to clear both the header
+   (var(--header-height)) and any announcement bar (var(--announcement-h,
+   set on :root by js/header.js) or the H1 gets clipped by the sticky nav
+   on mobile. Falls back to 0 for the announcement bar when there is none. */
 .page-banner {
   position: relative;
-  padding: 100px 0 48px;
+  padding: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 32px) 0 48px;
   background: var(--color-dark);
   text-align: center;
   overflow: hidden;
 }
 @media (min-width: 768px) {
-  .page-banner { padding: 160px 0 80px; }
+  .page-banner {
+    padding: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 64px) 0 80px;
+  }
 }
 
 .page-banner::before {
@@ -2140,12 +2147,16 @@ body.no-scroll { overflow: hidden; }
   .shop-sort select { min-width: 0; font-size: 0.82rem; padding: 10px 36px 10px 14px; }
 }
 
-/* --- Product Detail --- */
+/* --- Product Detail ---
+   Clears the fixed header + any announcement bar so the gallery / title
+   never slips under the sticky nav on mobile. */
 .product-detail {
-  padding-top: 80px;
+  padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 12px);
 }
 @media (min-width: 768px) {
-  .product-detail { padding-top: 120px; }
+  .product-detail {
+    padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 44px);
+  }
 }
 
 .product-detail__grid {
@@ -2656,7 +2667,9 @@ body.no-scroll { overflow: hidden; }
 .account-form-links__row a { color: var(--color-gold); }
 
 /* --- Checkout mobile-first --- */
-.checkout-page { padding-top: 80px; }
+/* Checkout has no page-banner — it starts right at the top, so clear the
+   fixed header + any announcement bar the same way product-detail does. */
+.checkout-page { padding-top: calc(var(--header-height, 72px) + var(--announcement-h, 0px) + 20px); }
 @media (min-width: 768px) { .checkout-page { padding-top: 120px; } }
 .checkout-page__heading { margin-bottom: 28px; }
 @media (min-width: 768px) { .checkout-page__heading { margin-bottom: 48px; } }
