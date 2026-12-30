@@ -5,6 +5,7 @@ import dotenv from 'dotenv'
 import express from 'express'
 import cors from 'cors'
 import compression from 'compression'
+import { serveModernImage } from './middleware/serveModernImage.js'
 import cron from 'node-cron'
 import prisma from './lib/prisma.js'
 import { DATA_ROOT, dataDir } from './lib/paths.js'
@@ -301,6 +302,17 @@ const imageAssetOpts = { maxAge: '7d', setHeaders: (res) => { res.setHeader('Cac
 // Explicitly serve specific directories to prevent project source exposure
 app.use('/css', express.static(path.join(rootDir, 'css'), textAssetOpts))
 app.use('/js', express.static(path.join(rootDir, 'js'), textAssetOpts))
+// Phase 3 F3.1 — transparent WebP content negotiation. For `/images/foo.jpg`
+// requests whose Accept header lists image/webp, serve the pre-generated
+// `foo.webp` sibling instead. Vary: Accept is set so any upstream cache keys
+// the two representations separately. Falls through to the static handler
+// below when no sibling exists or the client cannot accept WebP.
+if (DATA_ROOT !== rootDir) {
+  for (const sub of ['products', 'collections', 'campaigns', 'journal', 'categories', 'site', 'testimonials', 'newsletter']) {
+    app.use(`/images/${sub}`, serveModernImage(dataDir('images', sub)))
+  }
+}
+app.use('/images', serveModernImage(path.join(rootDir, 'images')))
 // Admin-uploaded images are written under DATA_ROOT (a persistent disk in
 // hosted environments). Serve those first so a freshly uploaded or replaced
 // image wins; express.static calls next() when a file is absent, so anything
