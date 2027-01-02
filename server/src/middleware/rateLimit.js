@@ -1,5 +1,23 @@
 import rateLimit from 'express-rate-limit'
 
+// Phase 7 F7.1 — load-testing bypass for cart/preview/order endpoints.
+//
+// When PERF_BYPASS_TOKEN is set in the server's environment, a request
+// carrying a matching `x-perf-bypass` header skips the rate limiter.
+// Used only by the k6 runbook against a staging/local target so one IP
+// can generate realistic traffic without tripping the per-IP cap.
+//
+// NEVER set this variable in production. A no-op in prod: if the env
+// var is empty, the skip always returns false — even if an attacker
+// sends any `x-perf-bypass` value, the strict equality against `''`
+// against a present header returns false, so the limiter still applies.
+function perfBypass(req) {
+  const expected = process.env.PERF_BYPASS_TOKEN
+  if (!expected) return false
+  const provided = req.headers['x-perf-bypass']
+  return typeof provided === 'string' && provided === expected
+}
+
 // Admin login is brute-forceable — this panel holds bank details and order data.
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -69,6 +87,7 @@ export const orderCreationLimiter = rateLimit({
   limit: 15,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: perfBypass,
   message: { error: 'Too many orders. Please try again later.' },
 })
 
@@ -79,6 +98,7 @@ export const cartLimiter = rateLimit({
   limit: 60,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: perfBypass,
   message: { error: 'Too many requests. Please slow down.' },
 })
 
