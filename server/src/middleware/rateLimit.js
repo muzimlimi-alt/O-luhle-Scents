@@ -102,6 +102,20 @@ export const cartLimiter = rateLimit({
   message: { error: 'Too many requests. Please slow down.' },
 })
 
+// Phase 8 F8.1 — Real-user Web Vitals ingestion. A visitor contributes
+// at most 5 metrics per page load (LCP/CLS/INP/FCP/TTFB), so 30/min lets
+// one IP serve ~6 page loads/min before rate-limiting — well above a
+// human pace, below a flood. The endpoint stores a strictly-validated
+// row and nothing else, so the limiter's job is purely to cap the
+// write rate.
+export const rumLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many RUM samples. Please slow down.' },
+})
+
 // Courier webhooks are unauthenticated public endpoints (TCG does not sign its
 // webhooks), so they're a spoofing/flood target. express-rate-limit keys by IP,
 // and every legitimate TCG webhook arrives from TCG's own address — so a flood
