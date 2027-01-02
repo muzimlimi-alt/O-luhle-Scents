@@ -9,8 +9,15 @@
   <link rel="stylesheet" href="css/bootstrap-grid.min.css">
   <link rel="stylesheet" href="css/bootstrap-bridge.css">
   <link rel="stylesheet" href="css/style.css">
+  <!-- Phase 4 F4.2 — preconnect + parallel font fetch. The old @import
+       in style.css serialised three round trips to Google; this hoists
+       the stylesheet alongside style.css so they download in parallel. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=Outfit:wght@200;300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/modern-extensions.css">
-  <link rel="stylesheet" href="css/micro-interactions.css">
+  <link rel="stylesheet" href="css/micro-interactions.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="css/micro-interactions.css"></noscript>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
 </head>
 <body>
@@ -237,10 +244,10 @@
       });
   }());
   </script>
-  <script src="js/footer.js"></script>
-  <script src="js/cookie-consent.js"></script>
-  <script src="js/header.js"></script>
+  <script src="js/footer.js" defer></script>
+  <script src="js/cookie-consent.js" defer></script>
+  <script src="js/header.js" defer></script>
 
-  <script src="js/micro-interactions.js"></script>
+  <script src="js/micro-interactions.js" defer></script>
 </body>
 </html>
