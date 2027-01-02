@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DateTime } from 'luxon';
 import { metricsApi, ordersApi, testimonialsApi } from '../services/api';
@@ -39,20 +39,12 @@ import {
   UserPlus,
   ArrowRight
 } from 'lucide-react';
-import { Line } from 'react-chartjs-2';
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
-  Legend,
-  Filler
-} from 'chart.js';
-
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, Filler);
+// Phase 5 F5.1 — chart.js + react-chartjs-2 are loaded lazily by
+// LazyRevenueChart so they don't ship with the initial Dashboard chunk.
+import { LazyRevenueChart, RevenueChartFallback } from '../components/LazyRevenueChart';
+// Phase 5 F5.2 — warm the next most-likely routes from Dashboard's
+// idle time, so a click on Orders/Products is instant.
+import { useRoutePrefetch } from '../hooks/useRoutePrefetch';
 
 const STATUS_TONE = {
   pending: 'neutral',
@@ -94,7 +86,17 @@ function greetingWord() {
 }
 
 
+// Phase 5 F5.2 — idle-prefetch factories. Staff most-commonly navigate
+// from Dashboard → Orders (morning triage) or Dashboard → Products
+// (stock edits). Prefetching these during Dashboard's idle time makes
+// the first click into either feel instant without delaying anything.
+const DASHBOARD_NEXT_ROUTES = [
+  () => import('./Orders'),
+  () => import('./Products'),
+];
+
 export function Dashboard() {
+  useRoutePrefetch(DASHBOARD_NEXT_ROUTES);
   const { showMessage } = useMessaging();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -405,29 +407,31 @@ export function Dashboard() {
               )}
             >
               <div className="dash-chart">
-                <Line
-                  key={`${appearance.finish}-${appearance.accent}-${period}`}
-                  data={revenueChartData}
-                  options={{
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                      y: {
-                        grid: { color: chartColors.grid },
-                        ticks: { color: chartColors.textMuted }
+                <Suspense fallback={<RevenueChartFallback />}>
+                  <LazyRevenueChart
+                    key={`${appearance.finish}-${appearance.accent}-${period}`}
+                    data={revenueChartData}
+                    options={{
+                      responsive: true,
+                      maintainAspectRatio: false,
+                      scales: {
+                        y: {
+                          grid: { color: chartColors.grid },
+                          ticks: { color: chartColors.textMuted }
+                        },
+                        x: {
+                          grid: { display: false },
+                          ticks: { color: chartColors.textMuted }
+                        }
                       },
-                      x: {
-                        grid: { display: false },
-                        ticks: { color: chartColors.textMuted }
+                      plugins: {
+                        legend: {
+                          labels: { color: chartColors.heading }
+                        }
                       }
-                    },
-                    plugins: {
-                      legend: {
-                        labels: { color: chartColors.heading }
-                      }
-                    }
-                  }}
-                />
+                    }}
+                  />
+                </Suspense>
               </div>
             </WorkspaceCard>
 

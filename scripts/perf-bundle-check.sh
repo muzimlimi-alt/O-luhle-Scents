@@ -60,3 +60,13 @@ if (( FAIL )); then
   exit 1
 fi
 echo "perf-bundle-check: all admin bundles within budget"
+
+# Phase 5 F5.3 — surface the 10 heaviest chunks so a CI log line catches
+# unexpected growth (a vendor slip, a lazy chunk brushing its budget)
+# even when everything is still technically within limits.
+echo
+echo "Top 10 chunks by gzip size:"
+for f in "$DIST"/assets/*.js; do
+  gz=$(gzip -9c "$f" | wc -c | tr -d ' ')
+  printf '%12d  %s\n' "$gz" "$(basename "$f")"
+done | sort -nr | head -10 | awk '{printf "  %7.2f KB  %s\n", $1/1024, $2}'
