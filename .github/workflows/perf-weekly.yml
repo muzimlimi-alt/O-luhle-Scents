@@ -1,0 +1,40 @@
+name: Perf weekly Lighthouse
+
+# Phase 8 F8.2 — Sunday-night Lighthouse run against the deployed URL.
+# Low-traffic window; non-blocking (runs on schedule, not a PR gate).
+# Artefact is retained for 90 days so drift week-over-week is visible
+# without committing generated reports into the repo.
+on:
+  schedule:
+    # 02:00 UTC every Sunday = 04:00 SAST. Production is quiet.
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Deployed URL to run Lighthouse against'
+        default: 'https://toca-eh6i.onrender.com'
+
+jobs:
+  lighthouse:
+    name: Weekly Lighthouse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Lighthouse CI
+        run: npm install -g @lhci/cli@latest
+      - name: Run Lighthouse against production
+        env:
+          LHCI_TARGET_URL: ${{ github.event.inputs.target_url || 'https://toca-eh6i.onrender.com' }}
+        # || true: the weekly run must never fail the workflow — it's a
+        # drift-alert, not a gate. The PR-time workflow is the gate.
+        run: lhci autorun --config=.lighthouserc.cjs || true
+      - name: Upload report artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-weekly-${{ github.run_id }}
+          path: .lighthouseci/
+          retention-days: 90

@@ -11,7 +11,7 @@ import prisma from './lib/prisma.js'
 import { DATA_ROOT, dataDir } from './lib/paths.js'
 import { sweepExpiredReservations } from './lib/inventoryService.js'
 import { sendPaymentReminders } from './lib/paymentReminderService.js'
-import { runRetentionSweep, purgeExpiredAdminSessions } from './lib/retentionService.js'
+import { runRetentionSweep, purgeExpiredAdminSessions, purgeOldPerfRumSamples } from './lib/retentionService.js'
 import authRoutes from './routes/auth.js'
 import productRoutes from './routes/products.js'
 import orderRoutes from './routes/orders.js'
@@ -444,5 +444,13 @@ cron.schedule('0 3 * * *', async () => {
     if (purged > 0) console.log(`[RetentionSweep] Purged ${purged} expired admin session(s).`)
   } catch (err) {
     console.error('[RetentionSweep] Admin session purge failed:', err)
+  }
+
+  // Phase 8 F8.1 — RUM sample housekeeping. 30-day rolling window.
+  try {
+    const purged = await purgeOldPerfRumSamples(30)
+    if (purged > 0) console.log(`[RetentionSweep] Purged ${purged} RUM sample(s) older than 30 days.`)
+  } catch (err) {
+    console.error('[RetentionSweep] RUM sample purge failed:', err)
   }
 })

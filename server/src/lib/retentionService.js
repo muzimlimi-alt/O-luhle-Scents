@@ -56,3 +56,13 @@ export async function purgeExpiredAdminSessions() {
   const { count } = await prisma.adminSession.deleteMany({ where: { expiresAt: { lt: new Date() } } })
   return count
 }
+
+// Phase 8 F8.1 — RUM sample retention. The table is PII-free by schema
+// design, so this is operational housekeeping rather than a compliance
+// purge: 30-day window keeps the rolling trend visible while capping
+// the row count. Called from the same daily cron as the rest.
+export async function purgeOldPerfRumSamples(retentionDays = 30) {
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+  const { count } = await prisma.perfRumSample.deleteMany({ where: { createdAt: { lt: cutoff } } })
+  return count
+}

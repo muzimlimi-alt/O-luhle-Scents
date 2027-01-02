@@ -2012,3 +2012,22 @@ model CustomerEvent {
   @@index([type, createdAt])
   @@map("customer_events")
 }
+
+// Phase 8 F8.1 — Real-user Core Web Vitals samples beaconed from the
+// storefront via js/rum.js (which uses google/web-vitals). Deliberately
+// PII-free by schema: no customer id, session token, IP, user agent,
+// or referer is ever persisted here. The ingest endpoint strictly
+// whitelists the four fields below; anything else is dropped with 400.
+// Retention: 30 days, swept by runRetentionSweep.
+model PerfRumSample {
+  id         String   @id @default(uuid()) @db.Uuid
+  metric     String   @db.VarChar(8)   // LCP / CLS / INP / FCP / TTFB
+  value      Float                      // metric value in ms (or CLS unitless)
+  path       String   @db.VarChar(200)  // URL path, no query string
+  deviceType String   @map("device_type") @db.VarChar(10) // desktop/mobile/tablet
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([metric, createdAt])
+  @@index([path, metric])
+  @@map("perf_rum_samples")
+}
