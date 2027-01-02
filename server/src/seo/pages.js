@@ -57,11 +57,59 @@ export const PLAIN_PAGES = [
   'policy.html',
 ]
 
+// Phase 6 F6.1 — which storefront URLs are safe to cache at the CDN edge.
+//
+// TOCA is cookie-free on the server: every personalisation path
+// (cart count, "welcome back …", wishlist state) is hydrated by JS
+// from Authorization-header APIs, never rendered into the HTML body.
+// That means byte-for-byte response equality for every visitor at the
+// same URL — a requirement for shared-cache safety.
+//
+// A page listed here gets
+//   `Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=3600`
+// (browsers always revalidate; a CDN keeps a copy for 5 min and serves
+// stale-while-revalidate for 1 hour). Everything NOT listed gets
+// `private, no-store` — never cached by anything.
+//
+// Explicit lists (not a negated blocklist) because "forgot to list it"
+// must fail SAFE: an unclassified new page is private, not public.
+export const PUBLIC_CACHEABLE_HTML_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/shop.html',
+  '/product-detail.html',
+  '/sale.html',
+  '/discover.html',
+  '/guide.html',
+  '/journal.html',
+  '/journal-article.html',
+  '/contact.html',
+  '/policy.html',
+])
+
+const PUBLIC_HTML_CACHE_DIRECTIVE = 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
+const PRIVATE_HTML_CACHE_DIRECTIVE = 'private, no-store'
+
+export function isCacheableHtmlPath(pathname) {
+  if (!pathname) return false
+  if (PUBLIC_CACHEABLE_HTML_PATHS.has(pathname)) return true
+  // Clean-URL policy routes (/:slug). These are registered one-per-slug
+  // with render('policy.html'); caching them needs the same TTL as the
+  // underlying policy page.
+  if (POLICY_SLUGS.includes(pathname.slice(1))) return true
+  return false
+}
+
 export function createSeoRouter({ rootDir }) {
   const router = Router()
   const readTemplate = (file) => fs.readFile(path.join(rootDir, file), 'utf8')
 
-  const send = (res, html, status = 200) => {
+  // Phase 6 F6.1 — every HTML response gets an explicit Cache-Control.
+  // Without this, Cloudflare falls back to DYNAMIC for the whole path;
+  // with it, the CDN rule in docs/perf/cloudflare-cache-rules.md can
+  // safely edge-cache the public template pages.
+  const send = (res, html, status = 200, { cacheable } = {}) => {
+    res.setHeader('Cache-Control', cacheable ? PUBLIC_HTML_CACHE_DIRECTIVE : PRIVATE_HTML_CACHE_DIRECTIVE)
     res.status(status).type('html').send(html)
   }
 
@@ -77,14 +125,19 @@ export function createSeoRouter({ rootDir }) {
     // The admin-set favicon goes into every page, including the plain
     // template served when the metadata render below fails.
     const page = applySiteIcon(rewriteOrigin(template), await getSiteIconUrl())
+    // Phase 6 F6.1 — the cacheability decision is by REQUEST path, not
+    // by source file. `policy.html` serves both `/policy.html` (public)
+    // and `/:slug` clean URLs (also public), while `checkout.html` is
+    // always private. isCacheableHtmlPath() holds the classification.
+    const cacheable = isCacheableHtmlPath(req.path)
     try {
       const out = transform ? await transform(page, req, res) : page
       if (out == null) return // transform already responded (e.g. redirect)
-      if (typeof out === 'string') return send(res, out)
-      return send(res, out.html, out.status || 200)
+      if (typeof out === 'string') return send(res, out, 200, { cacheable })
+      return send(res, out.html, out.status || 200, { cacheable })
     } catch (err) {
       console.error(`[seo] ${file} metadata render failed, serving plain template:`, err.message)
-      return send(res, page)
+      return send(res, page, 200, { cacheable })
     }
   }
 

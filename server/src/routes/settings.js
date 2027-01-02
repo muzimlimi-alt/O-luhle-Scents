@@ -72,7 +72,11 @@ router.get('/public', async (req, res, next) => {
       select: { key: true, value: true },
     })
     const map = Object.fromEntries(rows.map(r => [r.key, r.value]))
-    res.set('Cache-Control', 'public, max-age=60')
+    // Phase 6 F6.2 — byte-identical for every visitor (admin-set public
+    // settings only). s-maxage lets a CDN edge-cache it for 60s;
+    // stale-while-revalidate keeps it usable for up to 5 min while the
+    // edge revalidates in the background.
+    res.set('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300')
     res.json(map)
   } catch (err) { next(err) }
 })
